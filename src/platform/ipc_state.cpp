@@ -276,6 +276,16 @@ void add_settings(JsonBuilder *builder, Server &server) {
 		json_builder_end_object(builder);
 	}
 	json_builder_end_array(builder);
+	json_builder_set_member_name(builder, "actions");
+	json_builder_begin_array(builder);
+	for (const settings::PluginAction &line : server.conf.resolved.plugin_actions) {
+		json_builder_begin_object(builder);
+		json_builder_set_member_name(builder, "keys");
+		json_builder_add_string_value(builder, settings::chord_text(line.chord).c_str());
+		add_string("action", line.action);
+		json_builder_end_object(builder);
+	}
+	json_builder_end_array(builder);
 	// [gestures], [input] and [session]: each setting's value, a section at a time.
 	std::string_view section;
 	for (const settings::Field &field : settings::fields) {

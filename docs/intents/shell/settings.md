@@ -44,7 +44,7 @@ window while it is open.
 
 | Page | Holds | Writes |
 |---|---|---|
-| Shortcuts | The file's errors first, if any. Then every action by group in the bindings table's order, the overview's last: its label and its keys, or None. A click records new keys; reset puts the defaults back; clear leaves it without keys. Then the commands: each one's keys, recorded the same way, and its command line; add and remove | `canvas.conf`: `[shortcuts]`, `[overview]`, `[commands]` |
+| Shortcuts | The file's errors first, if any. Then every action by group in the bindings table's order, the overview's last: its label and its keys, or None. A click records new keys; reset puts the defaults back; clear leaves it without keys. Then the commands: each one's keys, recorded the same way, and its command line; add and remove. Then the plugin actions: each one's keys and the `<plugin id>/<action id>` it runs, added, edited and removed the same way; a row whose action no plugin declares says so | `canvas.conf`: `[shortcuts]`, `[overview]`, `[commands]`, `[actions]` |
 | Session | The minutes of idleness before the screen locks, or never ([lock.md](lock.md)), and before the screens turn off, or never ([../platform/outputs.md](../platform/outputs.md)); the night light's switch and temperature ([../render/night-light.md](../render/night-light.md)) | `canvas.conf`: `[session]` |
 | Gestures | The three swipe presets, a line each saying what it does; the switch "Pinch to scale a desktop (Super + 2 fingers)"; then the directions, a two-way choice each with a line saying which way it moves: the mouse wheel and the touchpad, each natural or traditional; looking away, natural or traditional; the overview swipe, up or down; the hops, toward the fingers or away from them ([../input/gestures.md](../input/gestures.md)) | `canvas.conf`: `[gestures]` |
 | Toolbar | The toolbar's edge: right, left, top or bottom; then the app bar's switch and its own edge, left by default ([app-bar.md](app-bar.md)) | `shell.json`: `toolbar.position`, `appbar.enabled`, `appbar.position` |
@@ -57,7 +57,7 @@ window while it is open.
 | Input | What happens |
 |---|---|
 | A click on the action's row | The row says "Press the new keys — Esc cancels"; from then on the compositor takes every key until a chord is pressed |
-| A chord | It replaces that action's keys; a chord another action or command held is taken from it, and the row says where it came from |
+| A chord | It replaces that action's keys; a chord another action, command or plugin action held is taken from it, and the row says where it came from |
 | Super pressed and released alone | The tap, `Super`, once the double-tap interval has passed without a second |
 | Super tapped twice within that interval | The double tap, `Super Super` |
 | Esc alone | Cancels; the keys stay |

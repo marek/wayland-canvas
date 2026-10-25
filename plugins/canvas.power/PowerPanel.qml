@@ -1,4 +1,3 @@
-import Quickshell.Io
 import Quickshell.Services.UPower
 import QtQuick
 import WaylandCanvas.Ui
@@ -71,10 +70,6 @@ PanelCard {
 		}
 	}
 
-	Process {
-		id: systemctl
-	}
-
 	// The battery: everything the bar glyph says, spelled out.
 	PanelHero {
 		glyph: root.present ? PowerState.glyph() : "󰁹"
@@ -104,32 +99,41 @@ PanelCard {
 		text: "Session"
 	}
 
-	PanelRow {
-		label: "Suspend"
-		onClicked: {
-			systemctl.command = ["systemctl", "suspend"]
-			systemctl.running = true
-		}
+	// Suspend runs at once; the rest ask first. Log out takes the
+	// compositor's asking way out (it closes the windows, then ends the
+	// session) rather than ending it at once.
+	PowerAction {
+		api: root.api
+		shown: root.open
+		title: "Suspend"
+		confirm: false
+		command: ["systemctl", "suspend"]
 	}
 
-	PanelRow {
-		label: "Restart"
-		onClicked: {
-			systemctl.command = ["systemctl", "reboot"]
-			systemctl.running = true
-		}
+	PowerAction {
+		api: root.api
+		shown: root.open
+		title: "Restart"
+		question: "Restart?"
+		verb: "Restart"
+		command: ["systemctl", "reboot"]
 	}
 
-	PanelRow {
-		label: "Power off"
-		onClicked: {
-			systemctl.command = ["systemctl", "poweroff"]
-			systemctl.running = true
-		}
+	PowerAction {
+		api: root.api
+		shown: root.open
+		title: "Power off"
+		question: "Power off?"
+		verb: "Power off"
+		command: ["systemctl", "poweroff"]
 	}
 
-	PanelRow {
-		label: "Log out"
-		onClicked: api.compositor.call("quit")
+	PowerAction {
+		api: root.api
+		shown: root.open
+		title: "Log out"
+		question: "Log out?"
+		verb: "Log out"
+		method: "logout"
 	}
 }

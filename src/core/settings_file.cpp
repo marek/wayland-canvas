@@ -201,6 +201,18 @@ void File::take_from_actions(const std::vector<Chord> &chords, Scope scope,
 	}
 }
 
+std::vector<int> File::chord_lines(std::string_view section, Chord chord) const {
+	std::vector<int> out;
+	for (int index : entry_lines(section)) {
+		auto line_chord = parse_chord(line_name(lines_[static_cast<std::size_t>(index)]),
+			Scope::global);
+		if (line_chord.has_value() && *line_chord == chord) {
+			out.push_back(index);
+		}
+	}
+	return out;
+}
+
 void File::take_from_commands(const std::vector<Chord> &chords,
 		std::vector<Moved> &moved) {
 	std::vector<int> doomed;
@@ -210,13 +222,24 @@ void File::take_from_commands(const std::vector<Chord> &chords,
 		}
 		moved.push_back({.scope = Scope::global, .action = {},
 			.keys = {command.chord}, .command = command.command});
-		for (int index : entry_lines("commands")) {
-			auto chord = parse_chord(line_name(lines_[static_cast<std::size_t>(index)]),
-				Scope::global);
-			if (chord.has_value() && *chord == command.chord) {
-				doomed.push_back(index);
-			}
+		std::vector<int> lines = chord_lines("commands", command.chord);
+		doomed.insert(doomed.end(), lines.begin(), lines.end());
+	}
+	std::ranges::sort(doomed);
+	erase_lines(doomed);
+}
+
+void File::take_from_plugin_actions(const std::vector<Chord> &chords,
+		std::vector<Moved> &moved) {
+	std::vector<int> doomed;
+	for (const PluginAction &line : resolved_.plugin_actions) {
+		if (std::find(chords.begin(), chords.end(), line.chord) == chords.end()) {
+			continue;
 		}
+		moved.push_back({.scope = Scope::global, .action = {},
+			.keys = {line.chord}, .plugin_action = line.action});
+		std::vector<int> lines = chord_lines("actions", line.chord);
+		doomed.insert(doomed.end(), lines.begin(), lines.end());
 	}
 	std::ranges::sort(doomed);
 	erase_lines(doomed);
@@ -238,6 +261,7 @@ std::expected<Edit, std::string> File::set_action(Scope scope,
 	std::vector<Moved> moved;
 	take_from_actions(write, scope, action, moved);
 	take_from_commands(write, moved);
+	take_from_plugin_actions(write, moved);
 	rejoin();
 	return Edit{text_, std::move(moved)};
 }
@@ -253,6 +277,7 @@ std::expected<Edit, std::string> File::set_commands(
 	}
 	std::vector<Moved> moved;
 	take_from_actions(chords, Scope::global, {}, moved);
+	take_from_plugin_actions(chords, moved);
 	// The section's entries are replaced; its comments stay.
 	erase_lines(entry_lines("commands"));
 	ensure_section("commands");
@@ -260,6 +285,35 @@ std::expected<Edit, std::string> File::set_commands(
 	for (const Command &command : commands) {
 		lines_.insert(lines_.begin() + at + 1,
 			std::format("{} = {}", chord_text(command.chord), command.command));
+		at++;
+	}
+	rejoin();
+	return Edit{text_, std::move(moved)};
+}
+
+std::expected<Edit, std::string> File::set_plugin_actions(
+		const std::vector<PluginAction> &actions) {
+	std::vector<Chord> chords;
+	for (const PluginAction &line : actions) {
+		if (!is_plugin_action_name(line.action)) {
+			return std::unexpected(std::format(
+				"'{}' is not a plugin action: write <plugin id>/<action id>", line.action));
+		}
+		chords.push_back(line.chord);
+	}
+	if (auto repeat = reject_repeats(chords); !repeat.has_value()) {
+		return std::unexpected(repeat.error());
+	}
+	std::vector<Moved> moved;
+	take_from_actions(chords, Scope::global, {}, moved);
+	take_from_commands(chords, moved);
+	// The section's entries are replaced; its comments stay.
+	erase_lines(entry_lines("actions"));
+	ensure_section("actions");
+	int at = append_after("actions");
+	for (const PluginAction &line : actions) {
+		lines_.insert(lines_.begin() + at + 1,
+			std::format("{} = {}", chord_text(line.chord), line.action));
 		at++;
 	}
 	rejoin();

@@ -695,6 +695,181 @@ void overview_resolution() {
 		"overview lines leave global actions alone");
 }
 
+// [actions]: a chord that runs a plugin's action.
+void actions_parse_and_resolve() {
+	settings::Parsed parsed = settings::parse(
+		"[actions]\n"
+		"Super+Shift+M = canvas.audio/volume-mute\n"
+		"Ctrl+Alt+B = canvas.brightness/brightness-up\n");
+	check(parsed.errors.empty(), "an [actions] section parses clean");
+	settings::Resolved resolved = settings::resolve(parsed);
+	check(resolved.plugin_actions.size() == 2
+			&& settings::chord_text(resolved.plugin_actions[0].chord) == "Super+Shift+M"
+			&& resolved.plugin_actions[0].action == "canvas.audio/volume-mute"
+			&& settings::chord_text(resolved.plugin_actions[1].chord) == "Ctrl+Alt+B"
+			&& resolved.plugin_actions[1].action == "canvas.brightness/brightness-up",
+		"the actions resolve in file order with their chords");
+	check(settings::resolve(settings::parse("")).plugin_actions.empty(),
+		"a file with no [actions] binds nothing");
+
+	settings::Parsed padded = settings::parse("[actions]\n  Super+Y   =   canvas.x/y  \n");
+	check(padded.errors.empty() && padded.actions.size() == 1
+			&& padded.actions[0].value == "canvas.x/y",
+		"spaces round the chord and the action are trimmed");
+}
+
+void actions_bad_lines() {
+	settings::Parsed parsed = settings::parse(
+		"[actions]\n"
+		"Super+Shift+M = canvas.audio/volume-mute\n"
+		"Super+Nope+K = canvas.x/y\n"
+		"Super+K = nothing\n"
+		"Super+L = a/b/c\n"
+		"Super+J = /b\n"
+		"Super+H = a/\n"
+		"Super+G = two words/here\n"
+		"K = canvas.x/y\n");
+	check(error_on_line(parsed, 3), "a chord that does not parse is an error on its line");
+	check(error_at(parsed, 4,
+			"'nothing' is not a plugin action: write <plugin id>/<action id>"),
+		"a value without a slash is not a plugin action");
+	check(error_on_line(parsed, 5) && error_on_line(parsed, 6) && error_on_line(parsed, 7)
+			&& error_on_line(parsed, 8),
+		"a name with two slashes, an empty side or a space is not a plugin action");
+	check(error_on_line(parsed, 9), "the global chord rules apply: a bare key needs a modifier");
+	check(parsed.actions.size() == 1 && parsed.actions[0].name == "Super+Shift+M",
+		"the good line stands among the bad ones");
+	check(settings::is_plugin_action_name("canvas.audio/volume-up")
+			&& !settings::is_plugin_action_name("canvas.audio")
+			&& !settings::is_plugin_action_name("/")
+			&& !settings::is_plugin_action_name(""),
+		"is_plugin_action_name wants <plugin id>/<action id>");
+}
+
+void actions_share_the_chord_table() {
+	// One chord, three lines of one scope: the first line keeps it.
+	settings::Parsed parsed = settings::parse(
+		"[shortcuts]\nterminal = Super+T\n"
+		"[commands]\nSuper+T = foot\nSuper+U = foot\n"
+		"[actions]\nSuper+U = canvas.x/y\nSuper+V = canvas.x/y\n");
+	check(error_at(parsed, 4, "chord 'Super+T' is already bound on line 2"),
+		"a command may not take a chord an earlier action line holds");
+	check(error_at(parsed, 7, "chord 'Super+U' is already bound on line 5"),
+		"a plugin action may not take a chord an earlier command line holds");
+	settings::Resolved resolved = settings::resolve(parsed);
+	check(resolved.plugin_actions.size() == 1
+			&& settings::chord_text(resolved.plugin_actions[0].chord) == "Super+V",
+		"the plugin action that lost its only chord is not bound");
+
+	// A chord given to a plugin action is taken from the action holding it
+	// only by default.
+	settings::Resolved taken = settings::resolve(settings::parse(
+		"[actions]\nSuper+Space = canvas.x/y\n"));
+	check(keys_of(taken, settings::Scope::global, "launcher").empty(),
+		"a chord given to a plugin action is taken from an action holding it by default");
+	check(keys_of(taken, settings::Scope::global, "terminal")
+			== std::vector<std::string>{"Super+Return"},
+		"other defaults are untouched");
+	// The same chord given to an action by its own line is a duplicate on the
+	// later line, and the first keeps it.
+	settings::Parsed own = settings::parse(
+		"[shortcuts]\nlauncher = Super+Space\n[actions]\nSuper+Space = canvas.x/y\n");
+	check(error_on_line(own, 4) && settings::resolve(own).plugin_actions.empty(),
+		"an action's own line beats a later [actions] line for a chord");
+}
+
+void actions_template() {
+	std::string text = settings::template_text();
+	check(text.find("\n[actions]\n") != std::string::npos
+			&& text.find("# Super+Shift+M = canvas.audio/volume-mute") != std::string::npos,
+		"the template holds an [actions] section with a commented example");
+	settings::Parsed parsed = settings::parse(text);
+	check(parsed.errors.empty() && parsed.actions.empty(),
+		"the template's [actions] binds nothing and parses clean");
+}
+
+void actions_edits() {
+	// A missing section is appended; the entries replace each other, the
+	// comments stay.
+	settings::File file{"[shortcuts]\nlauncher = Super+Space\n"};
+	auto first = file.set_plugin_actions({{chord("Super+Shift+M"), "canvas.audio/volume-mute"}});
+	check(first.has_value() && first->text ==
+			"[shortcuts]\nlauncher = Super+Space\n\n[actions]\n"
+			"Super+Shift+M = canvas.audio/volume-mute\n",
+		"set_plugin_actions appends the section and the line");
+	settings::File second{
+		"[actions]\n# keep me\nSuper+Shift+M = canvas.audio/volume-mute\n\n[commands]\nSuper+B = foot\n"};
+	auto replaced = second.set_plugin_actions({
+		{chord("Super+Shift+M"), "canvas.audio/volume-up"},
+		{chord("Super+Shift+N"), "canvas.audio/volume-down"}});
+	check(replaced.has_value() && replaced->text ==
+			"[actions]\n# keep me\nSuper+Shift+M = canvas.audio/volume-up\n"
+			"Super+Shift+N = canvas.audio/volume-down\n\n[commands]\nSuper+B = foot\n",
+		"the section's entries are replaced in place, its comment and the rest of the file stay");
+	settings::File reloaded{replaced->text};
+	check(reloaded.resolved().plugin_actions.size() == 2
+			&& reloaded.resolved().plugin_actions[1].action == "canvas.audio/volume-down",
+		"the written file resolves to what was set");
+	auto emptied = second.set_plugin_actions({});
+	check(emptied.has_value() && emptied->text ==
+			"[actions]\n# keep me\n\n[commands]\nSuper+B = foot\n",
+		"an empty list removes the entries and keeps the section");
+
+	// Taking chords: from an action with a file line, and from a command.
+	settings::File holders{
+		"[shortcuts]\nterminal = Super+Return\n\n[commands]\nSuper+K = foot\n\n[actions]\n"};
+	auto taking = holders.set_plugin_actions({
+		{chord("Super+Return"), "canvas.x/y"}, {chord("Super+K"), "canvas.x/z"}});
+	check(taking.has_value() && taking->moved.size() == 2
+			&& taking->moved[0].action == "terminal"
+			&& taking->moved[1].action.empty() && taking->moved[1].command == "foot",
+		"the actions taking an action's chord and a command's chord report both losers");
+	check(taking->text == "[shortcuts]\n\n[commands]\n\n[actions]\n"
+			"Super+Return = canvas.x/y\nSuper+K = canvas.x/z\n",
+		"the losers' lines went, the plugin actions were written");
+}
+
+void actions_are_taken_from() {
+	std::string held =
+		"[shortcuts]\nlauncher = Super+Space\n\n[actions]\nSuper+K = canvas.x/y\n"
+		"Super+J = canvas.x/z\n";
+	// A registry action taking a chord from a plugin action.
+	settings::File by_action{held};
+	auto action_edit = by_action.set_action(settings::Scope::global, "terminal",
+		std::optional{chords({"Super+K"})});
+	check(action_edit.has_value() && action_edit->moved.size() == 1
+			&& action_edit->moved[0].action.empty()
+			&& action_edit->moved[0].plugin_action == "canvas.x/y"
+			&& action_edit->moved[0].keys == chords({"Super+K"}),
+		"an action taking a plugin action's chord reports the plugin action");
+	check(action_edit->text ==
+			"[shortcuts]\nlauncher = Super+Space\nterminal = Super+K\n\n[actions]\n"
+			"Super+J = canvas.x/z\n",
+		"the plugin action's line went, the other stays");
+	// [commands] taking one.
+	settings::File by_commands{held};
+	auto commands_edit = by_commands.set_commands({{chord("Super+J"), "foot"}});
+	check(commands_edit.has_value() && commands_edit->moved.size() == 1
+			&& commands_edit->moved[0].plugin_action == "canvas.x/z",
+		"a command taking a plugin action's chord reports the plugin action");
+	check(commands_edit->text ==
+			"[shortcuts]\nlauncher = Super+Space\n\n[actions]\nSuper+K = canvas.x/y\n"
+			"\n[commands]\nSuper+J = foot\n",
+		"the command was written, the plugin action's line went");
+}
+
+void actions_edit_errors() {
+	settings::File file{settings::template_text()};
+	auto dup = file.set_plugin_actions({
+		{chord("Super+B"), "canvas.x/y"}, {chord("Super+B"), "canvas.x/z"}});
+	check(!dup.has_value() && dup.error() == "chord 'Super+B' given twice",
+		"a chord twice in the new plugin actions is an error");
+	auto bad = file.set_plugin_actions({{chord("Super+B"), "volume-up"}});
+	check(!bad.has_value()
+			&& bad.error() == "'volume-up' is not a plugin action: write <plugin id>/<action id>",
+		"a name that is no plugin action's is an error");
+}
+
 void scope_names_round_trip() {
 	for (settings::Scope scope : {settings::Scope::global, settings::Scope::overview}) {
 		check(settings::parse_scope(settings::scope_name(scope)) == scope,
@@ -887,6 +1062,13 @@ int main() {
 	edit_back_to_defaults();
 	edit_errors();
 	overview_resolution();
+	actions_parse_and_resolve();
+	actions_bad_lines();
+	actions_share_the_chord_table();
+	actions_template();
+	actions_edits();
+	actions_are_taken_from();
+	actions_edit_errors();
 	scope_names_round_trip();
 	input_defaults();
 	input_values_resolve();

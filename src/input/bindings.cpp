@@ -614,6 +614,8 @@ void Bindings::apply(const settings::Resolved &resolved) {
 	overview_.clear();
 	commands_.clear();
 	command_lines_.clear();
+	plugin_actions_.clear();
+	plugin_action_names_.clear();
 
 	// Shift+Print is Sys_Req on most layouts, so both keysyms are bound.
 	auto add = [](std::vector<Bind> &table, const settings::Chord &chord,
@@ -662,6 +664,11 @@ void Bindings::apply(const settings::Resolved &resolved) {
 		add(commands_, command.chord,
 			{.command = static_cast<int>(command_lines_.size() - 1)});
 	}
+	for (const settings::PluginAction &line : resolved.plugin_actions) {
+		plugin_action_names_.push_back(line.action);
+		add(plugin_actions_, line.chord,
+			{.plugin_action = static_cast<int>(plugin_action_names_.size() - 1)});
+	}
 }
 
 const Bindings::Bind *Bindings::find(xkb_keysym_t sym, uint32_t mods,
@@ -680,6 +687,12 @@ void Bindings::run(const Bind &bind, Output *output) {
 	pressed_ = {.mods = bind.mods, .key = bind.key, .twice = bind.twice};
 	if (bind.command >= 0) {
 		act_spawn(server_, output, command_lines_[bind.command].c_str());
+		return;
+	}
+	if (bind.plugin_action >= 0) {
+		// As `action.run` does: the shell finds the plugin and reports an
+		// action nobody declares.
+		server_.ipc_events.emit_action(plugin_action_names_[bind.plugin_action], "{}");
 		return;
 	}
 	const Runner &runner = runners[bind.runner];
@@ -701,7 +714,8 @@ bool Bindings::handle(xkb_keysym_t sym, uint32_t mods, Output *output) {
 		return true;
 	}
 	return run_found(global_, sym, mods, output)
-		|| run_found(commands_, sym, mods, output);
+		|| run_found(commands_, sym, mods, output)
+		|| run_found(plugin_actions_, sym, mods, output);
 }
 
 std::optional<int> Bindings::vt_of(xkb_keysym_t sym, uint32_t mods) {
@@ -737,8 +751,8 @@ bool Bindings::handle_overview(xkb_keysym_t sym, uint32_t mods, Output &output) 
 		return true;
 	}
 	// ...then the chords that reach everywhere, the global actions that
-	// reach the overview and the [commands] chords. Every other key does
-	// nothing there.
+	// reach the overview and the [commands] and [actions] chords. Every
+	// other key does nothing there.
 	if (handle_everywhere(sym, mods, &output)) {
 		return true;
 	}
@@ -748,7 +762,8 @@ bool Bindings::handle_overview(xkb_keysym_t sym, uint32_t mods, Output &output) 
 			return true;
 		}
 	}
-	return run_found(commands_, sym, mods, &output);
+	return run_found(commands_, sym, mods, &output)
+		|| run_found(plugin_actions_, sym, mods, &output);
 }
 
 const Bindings::Bind *Bindings::tap_bind(Output *output, bool twice) const {

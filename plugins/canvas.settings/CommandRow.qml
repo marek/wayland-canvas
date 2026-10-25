@@ -4,11 +4,16 @@ import WaylandCanvas.Ui
 // One command row in the Shortcuts tab: its chord as a chip (a click on
 // the chip records a new one), the command in a field (Enter saves) and
 // a Remove button. A fault — a recording or a save that failed — shows
-// its line under the row.
+// its line under the row. The plugin actions' rows are the same row with
+// the entry's `action` member in the field (`valueKey`), and the line a
+// `warning` gives when no plugin declares the action.
 Item {
 	id: root
 
-	property var command: null // {keys, command}; a draft holds keys ""
+	property var command: null // {keys, command} or {keys, action}; a draft holds keys ""
+	property string valueKey: "command" // the member of `command` the field edits
+	property string placeholder: ""
+	property string warning: "" // shown under the row while nothing else is
 	property bool draft: false
 	property bool recording: false
 	property string fault: ""
@@ -22,7 +27,7 @@ Item {
 
 	readonly property string detail: root.fault !== ""
 		? root.fault
-		: root.recording ? "Press the new keys — Esc cancels" : ""
+		: root.recording ? "Press the new keys — Esc cancels" : root.warning
 
 	Rectangle {
 		anchors.fill: parent
@@ -59,7 +64,8 @@ Item {
 		anchors.rightMargin: UiTheme.rowInset
 		anchors.verticalCenter: parent.verticalCenter
 		height: UiTheme.controlHeight
-		text: root.command ? root.command.command : ""
+		placeholderText: root.placeholder
+		text: root.command && root.command[root.valueKey] ? root.command[root.valueKey] : ""
 		onAccepted: root.save(text)
 	}
 

@@ -95,8 +95,8 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
 - Super+Ctrl+arrows and its kin are Windows' own virtual-desktop keys.
 - Alt+F4 and Alt+Tab are the default bindings without Super, for Windows parity: Alt+F4 closes the window, Alt+Tab (with Shift) switches windows.
 - In the overview its own keys come first, then the capture chords, the
-  launcher, the terminal and the `[commands]` chords; every other key does
-  nothing there. The capture chords also work while the capture UI holds
+  launcher, the terminal, and the `[commands]` and `[actions]` chords; every
+  other key does nothing there. The capture chords also work while the capture UI holds
   the keyboard, so the chord that opened it closes it.
 - The media keys (volume, mute, microphone, brightness, play/pause, next,
   previous) reach everywhere the capture chords do, and also while a panel
@@ -104,7 +104,9 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
   with a window, the overview or a panel in front. Only the lock keeps them
   from the session. Each runs a plugin action
   ([../shell/plugins.md](../shell/plugins.md)): the compositor holds the key,
-  the audio and brightness plugins do the work.
+  the audio and brightness plugins do the work. Any plugin action can take
+  a chord the same way, in `[actions]` of `canvas.conf`
+  ([config-file.md](config-file.md)).
 - An action says where its chords apply (the capture actions' before all
   else, as are the media keys', the launcher's and the terminal's also in the overview); the group
   the settings window files it under decides nothing about a key. Every

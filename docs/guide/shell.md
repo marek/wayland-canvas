@@ -10,7 +10,7 @@ and your own.
   right-click: terminal), clock and weather centred; tray, Bluetooth, network,
   audio, brightness, battery and the light/dark switch right. Each indicator
   opens its panel under it (Wi-Fi networks, Bluetooth devices, volume and the
-  output device, the backlight, power profiles and the session menu, the
+  output device, the backlight, power profiles and the session menu (Suspend at once; Restart, Power off and Log out ask first), the
   forecast, a calendar); widgets without a working source hide themselves.
 - **Media keys**: the volume, mute, microphone, brightness and play/pause,
   next and previous keys work wherever you are, even in the overview, and
@@ -49,7 +49,9 @@ config is `$XDG_CONFIG_HOME/wayland-canvas/shell.json` (see
 plugin off, `bar.layout` and `toolbar.order` arrange widgets and buttons, and
 edits to it or to a plugin apply while the shell runs.
 [../intents/shell/plugins.md](../intents/shell/plugins.md) has the manifest,
-the API and the UI kit. The shell itself is found beside the compositor
+the API and the UI kit. A plugin's actions can be bound to a chord: an
+`[actions]` line of `canvas.conf` (`Super+Shift+M = canvas.audio/volume-mute`)
+or the settings window's Shortcuts tab. The shell itself is found beside the compositor
 binary (build tree or install prefix) or at `$WAYLAND_CANVAS_SHELL_DIR`.
 
 ## See also

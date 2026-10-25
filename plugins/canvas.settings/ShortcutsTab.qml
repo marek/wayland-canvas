@@ -3,8 +3,8 @@ import WaylandCanvas.Ui
 import "."
 
 // The Shortcuts tab: the file's complaints, every action's row grouped as
-// settings.get lists them, and the commands. The list scrolls: the rows
-// together are taller than an output.
+// settings.get lists them, the commands and the plugin actions. The list
+// scrolls: the rows together are taller than an output.
 Flickable {
 	id: root
 
@@ -152,6 +152,51 @@ Flickable {
 			glyph: "+"
 			label: "Add a command"
 			onClicked: root.model.draft = {keys: "", command: ""}
+		}
+
+		PanelSectionHeader {
+			text: "Plugin actions"
+		}
+
+		Repeater {
+			model: root.model.pluginActions()
+
+			CommandRow {
+				id: actionBinding
+				required property var modelData
+				required property int index
+				command: modelData
+				valueKey: "action"
+				placeholder: "plugin-id/action-id"
+				warning: root.model.pluginActionWarning(modelData)
+				draft: root.model.actionDraft != null
+					&& index === root.model.pluginActionCount()
+				recording: root.model.recording != null
+					&& root.model.recording.action === "action" + index
+				fault: root.model.faultRow != null && root.model.faultRow.scope === "actions"
+					? root.model.faultText : ""
+				onRecord: function(text) {
+					var at = actionBinding.index
+					root.model.holdActionDraftText(at, text)
+					root.model.capture("global", "action" + at, function(keys, fault) {
+						if (fault !== "") {
+							root.model.fail({scope: "actions"}, fault)
+							return
+						}
+						if (keys != null) {
+							root.model.pluginActionKeys(at, keys)
+						}
+					})
+				}
+				onSave: function(text) { root.model.pluginActionName(actionBinding.index, text) }
+				onRemove: root.model.removePluginAction(actionBinding.index)
+			}
+		}
+
+		PanelRow {
+			glyph: "+"
+			label: "Add a plugin action"
+			onClicked: root.model.actionDraft = {keys: "", action: ""}
 		}
 	}
 }

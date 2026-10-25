@@ -57,14 +57,15 @@ struct Error {
 	std::string text;
 };
 
-// A `name = value` line of [shortcuts], [overview] or [commands] that parsed
-// cleanly, with its 1-based line number. `name` is the action name, or the
-// chord text ([commands], where the chord names the line).
+// A `name = value` line of [shortcuts], [overview], [commands] or [actions]
+// that parsed cleanly, with its 1-based line number. `name` is the action
+// name, or the chord text ([commands] and [actions], where the chord names
+// the line).
 struct Entry {
 	int line = 0;
 	std::string name;
-	std::vector<Chord> chords; // [shortcuts], [overview] and [commands]
-	std::string value;         // [commands]: the command text
+	std::vector<Chord> chords; // [shortcuts], [overview], [commands] and [actions]
+	std::string value;         // [commands]: the command text; [actions]: the plugin action
 	bool none = false;         // `= none`: the action has no keys
 };
 
@@ -75,14 +76,29 @@ struct Command {
 	friend bool operator==(const Command &, const Command &) = default;
 };
 
+// One [actions] line: a chord that runs a plugin's action, named
+// `<plugin id>/<action id>` as `action.run` names it.
+struct PluginAction {
+	Chord chord;
+	std::string action;
+
+	friend bool operator==(const PluginAction &, const PluginAction &) = default;
+};
+
+// Whether `text` can name a plugin action: `<plugin id>/<action id>`, both
+// parts non-empty and no space in it. Whether a plugin declares it is the
+// shell's to say.
+bool is_plugin_action_name(std::string_view text);
+
 // The effective settings: one key list per registry action (registry order),
-// the commands in file order, and one member per row of `fields` below. The
-// constructor puts every setting at its default.
+// the commands and the plugin actions in file order, and one member per row
+// of `fields` below. The constructor puts every setting at its default.
 struct Resolved {
 	Resolved();
 
 	std::vector<std::vector<Chord>> keys;
 	std::vector<Command> commands;
+	std::vector<PluginAction> plugin_actions;
 	SwipePreset swipes{};
 	bool pinch_scale{};
 	// The direction switches, each true when set the other way from its
@@ -326,6 +342,7 @@ struct Parsed {
 	std::vector<Entry> shortcuts;
 	std::vector<Entry> overview;
 	std::vector<Entry> commands;
+	std::vector<Entry> actions;
 	std::vector<Setting> settings; // [gestures], [input] and [session]
 	std::vector<Error> errors;
 };
@@ -336,9 +353,9 @@ Parsed parse(std::string_view text);
 int line_of(const Parsed &parsed, const Field &field);
 
 // Resolution per scope: an action's keys are its line's when the file has one,
-// else its defaults, but a chord the file gives to another action or command
-// is taken from any action that holds it only by default; a repeated chord on
-// a later line of one scope is dropped by `parse`. A setting is its first
+// else its defaults, but a chord the file gives to another action, command or
+// plugin action is taken from any action that holds it only by default; a
+// repeated chord on a later line of one scope is dropped by `parse`. A setting is its first
 // line's, else its default.
 Resolved resolve(const Parsed &parsed);
 

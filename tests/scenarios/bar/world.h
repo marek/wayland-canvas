@@ -852,6 +852,7 @@ std::vector<harness::Step> screenshots_steps();
 std::vector<harness::Step> shared_steps();
 std::vector<harness::Step> handover_steps();
 std::vector<harness::Step> settings_key_steps();
+std::vector<harness::Step> power_steps();
 std::vector<harness::Step> media_steps();
 
 // Called before the harness starts; what the bring-up and the run share.

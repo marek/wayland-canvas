@@ -2,8 +2,8 @@ import QtQuick
 
 // The settings window's model: canvas.conf as the compositor reports it
 // (`settings.get`, kept current by the `settings` event), the chord
-// recording that rides the same socket, the commands list's draft, and the
-// one write that changes the file, `set`. The tabs read this and write
+// recording that rides the same socket, the drafts of the commands and
+// plugin actions lists, and the one write that changes the file, `set`. The tabs read this and write
 // through it; none of them speaks to the socket itself.
 Item {
 	id: root
@@ -93,7 +93,7 @@ Item {
 	}
 
 	// The fault line and the moved-chord line: one row each, the latest.
-	property var faultRow: null // {scope, action} or {what} or {scope: "commands"}
+	property var faultRow: null // {scope, action} or {what} or {scope: "commands"} or {scope: "actions"}
 	property string faultText: ""
 	property var movedRow: null // {scope, action} of the last successful set
 	property string movedText: ""
@@ -126,8 +126,9 @@ Item {
 		return ""
 	}
 
-	// Where a moved chord came from: the loser action's label, or the
-	// command text when the loser was a [commands] entry.
+	// Where a moved chord came from: the loser action's label, the command
+	// text when the loser was a [commands] entry, or the plugin action when
+	// it was an [actions] entry.
 	function movedFrom(moved) {
 		var shortcuts = settings && settings.shortcuts ? settings.shortcuts : []
 		for (var i = 0; i < shortcuts.length; i++) {
@@ -135,6 +136,9 @@ Item {
 					&& shortcuts[i].action === moved.action) {
 				return shortcuts[i].label
 			}
+		}
+		if (moved.pluginAction) {
+			return "the action " + moved.pluginAction
 		}
 		return "the command " + (moved.command || "")
 	}
@@ -145,7 +149,7 @@ Item {
 	}
 
 	// One write to canvas.conf. A failure shows on the row `faultKey` names
-	// ({scope, action}, {scope: "commands"} or {what}); an answer replaces
+	// ({scope, action}, {scope: "commands"}, {scope: "actions"} or {what}); an answer replaces
 	// the settings and clears the fault line, and `then` sees it.
 	function set(params, faultKey, then) {
 		api.compositor.call("settings.set", params, function(result, error) {
@@ -256,12 +260,23 @@ Item {
 
 	// A recorded command lands in the file: the draft it filled is the
 	// real row now. Watch the settings, not the draft, for when that is.
-	onSettingsChanged: if (draft != null && draft.keys != null && draft.keys !== "") {
-		var real = settings && settings.commands ? settings.commands : []
-		for (var i = 0; i < real.length; i++) {
-			if (real[i].keys === draft.keys) {
-				draft = null
-				break
+	onSettingsChanged: {
+		if (draft != null && draft.keys != null && draft.keys !== "") {
+			var real = settings && settings.commands ? settings.commands : []
+			for (var i = 0; i < real.length; i++) {
+				if (real[i].keys === draft.keys) {
+					draft = null
+					break
+				}
+			}
+		}
+		if (actionDraft != null && actionDraft.keys != null && actionDraft.keys !== "") {
+			var bound = settings && settings.actions ? settings.actions : []
+			for (var j = 0; j < bound.length; j++) {
+				if (bound[j].keys === actionDraft.keys) {
+					actionDraft = null
+					break
+				}
 			}
 		}
 	}
@@ -278,6 +293,98 @@ Item {
 		if (index < commands.length) {
 			commands.splice(index, 1)
 			saveCommands(commands)
+		}
+	}
+
+	// The plugin actions ([actions]) are the same kind of list as the
+	// commands: a chord and the `<plugin id>/<action id>` it runs. A row
+	// being added waits here until both are given.
+	property var actionDraft: null // {keys, action}, either still ""
+
+	function pluginActions() {
+		var real = settings && settings.actions ? settings.actions : []
+		return actionDraft != null ? real.concat([actionDraft]) : real
+	}
+
+	function pluginActionCount() {
+		return settings && settings.actions ? settings.actions.length : 0
+	}
+
+	function clearPluginActionsFault() {
+		if (faultRow != null && faultRow.scope === "actions") {
+			faultRow = null
+		}
+	}
+
+	function savePluginActions(actions) {
+		set({actions: actions}, {scope: "actions"})
+	}
+
+	// What the row says about its action when no plugin declares it: the
+	// shell logs the first run of such a line and does nothing else.
+	function pluginActionWarning(entry) {
+		if (entry == null || !entry.action || entry.action.trim() === "") {
+			return ""
+		}
+		return api.actions.declared(entry.action) ? "" : "No plugin declares this action"
+	}
+
+	function holdActionDraftText(index, text) {
+		if (actionDraft != null && index === pluginActionCount()) {
+			actionDraft.action = text
+		}
+	}
+
+	function pluginActionKeys(index, keys) {
+		var actions = settings && settings.actions ? settings.actions.slice() : []
+		if (actionDraft != null && index === actions.length) {
+			clearPluginActionsFault()
+			actionDraft = {keys: keys, action: actionDraft.action}
+			if (actionDraft.action.trim() !== "") {
+				actions.push({keys: keys, action: actionDraft.action})
+				savePluginActions(actions)
+			}
+			return
+		}
+		if (index < actions.length) {
+			actions[index] = {keys: keys, action: actions[index].action}
+			savePluginActions(actions)
+		}
+	}
+
+	function pluginActionName(index, text) {
+		if (text.trim() === "") {
+			return // an emptied field is not an action; the file keeps its line
+		}
+		var actions = settings && settings.actions ? settings.actions.slice() : []
+		if (actionDraft != null && index === actions.length) {
+			actionDraft = {keys: actionDraft.keys, action: text}
+			if (actionDraft.keys == null || actionDraft.keys === "") {
+				fail({scope: "actions"}, "Record a chord first")
+				return
+			}
+			actions.push({keys: actionDraft.keys, action: text})
+			savePluginActions(actions)
+			return
+		}
+		if (index < actions.length) {
+			actions[index] = {keys: actions[index].keys, action: text}
+			savePluginActions(actions)
+		}
+	}
+
+	function removePluginAction(index) {
+		if (actionDraft != null) {
+			if (index === pluginActionCount()) {
+				actionDraft = null
+				return
+			}
+			actionDraft = null // a remove also drops an unfilled draft
+		}
+		var actions = settings && settings.actions ? settings.actions.slice() : []
+		if (index < actions.length) {
+			actions.splice(index, 1)
+			savePluginActions(actions)
 		}
 	}
 }

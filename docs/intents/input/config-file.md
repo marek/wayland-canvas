@@ -49,7 +49,7 @@ the same file, so the two never disagree.
 | Subject | Rule |
 |---|---|
 | Place | `$XDG_CONFIG_HOME/wayland-canvas/canvas.conf` (default `~/.config/wayland-canvas/canvas.conf`) |
-| First run | Missing at start, it is written, its directory created: a header saying how the file works, then every section with every action at its defaults in the order of the bindings table, a comment naming each group, an empty `[commands]` with a commented example, `[gestures]` at its defaults with a comment per choice, and `[session]` likewise. A file that exists is never rewritten whole |
+| First run | Missing at start, it is written, its directory created: a header saying how the file works, then every section with every action at its defaults in the order of the bindings table, a comment naming each group, an empty `[commands]` and an empty `[actions]`, each with a commented example, `[gestures]` at its defaults with a comment per choice, and `[session]` likewise. A file that exists is never rewritten whole |
 | Reload | Saving it — written in place or renamed over, as editors do — applies it to the running session; deleting it puts every default back |
 | Syntax | `[section]` headers, `name = value` lines, whole-line `#` comments, blank lines; a `#` inside a value is part of the value |
 
@@ -60,6 +60,7 @@ the same file, so the two never disagree.
 | `[shortcuts]` | `<action> = <chords>` | That action's keys everywhere but in the overview ([keyboard-and-pointer.md](keyboard-and-pointer.md)) |
 | `[overview]` | `<action> = <chords>` | That action's keys while the overview is open ([../canvas/overview.md](../canvas/overview.md)) |
 | `[commands]` | `<chord> = <command>` | The chord runs the command through `/bin/sh`, as the terminal shortcut runs its own: started from the overview, its windows open in the overview's target |
+| `[actions]` | `<chord> = <plugin id>/<action id>` | The chord runs that plugin action as the control socket's `action.run` does, from the overview too, so any action a plugin declares can be bound ([../shell/plugins.md](../shell/plugins.md)). A line naming an action no plugin declares is valid: the shell logs it when the chord is pressed and does nothing else |
 | `[gestures]` | `swipes = three-finger-hops`, `four-finger-hops` or `off`; `pinch-scale = on` or `off`; `mouse-scroll`, `touchpad-scroll` and `pan = natural` or `traditional`; `overview-swipe = up` or `down`; `hop-swipe = toward` or `away` | The gesture choices and the direction of each kind of scroll and swipe ([gestures.md](gestures.md)) |
 | `[input]` | `keyboard-layout`, `keyboard-variant`, `keyboard-model`, `keyboard-options` = xkbcommon names (empty is its default, which honours `XKB_DEFAULT_*`); `repeat-rate = <per second>` or `off`; `repeat-delay = <ms>`; `tap-to-click`, `disable-while-typing`, `left-handed = on` or `off`; `touchpad-click = fingers` or `areas`; `mouse-speed`, `touchpad-speed = -100 … 100`; `mouse-acceleration`, `touchpad-acceleration = adaptive` or `flat` | The keyboard layouts and key repeat, applied live to every keyboard and to ones that connect later, and the mouse and touchpad settings applied live to every pointer device ([keyboard-and-pointer.md](keyboard-and-pointer.md)) |
 | `[session]` | `lock-idle = <minutes>` or `off`; `screen-off-idle = <minutes>` or `off`; `night-light = on` or `off`; `night-light-temperature = <kelvin>` | How long the session may idle before it locks ([../shell/lock.md](../shell/lock.md)) and before the screens turn off, 10 minutes by default ([../platform/outputs.md](../platform/outputs.md)), and the night light ([../render/night-light.md](../render/night-light.md)) |
@@ -82,7 +83,7 @@ the same file, so the two never disagree.
 | The file has a line for the action | That line's chords |
 | It has none | The action's defaults, less every chord the file gives to something else in the same scope |
 | One chord on two lines of a scope | The first line keeps it; the later one is an error |
-| Scopes | `[shortcuts]` and `[commands]` share one; `[overview]` is its own, so Super+Tab is the overview shortcut outside the overview and leaves it inside |
+| Scopes | `[shortcuts]`, `[commands]` and `[actions]` share one; `[overview]` is its own, so Super+Tab is the overview shortcut outside the overview and leaves it inside |
 
 ### Errors
 
@@ -98,7 +99,7 @@ action 'lancher'`, with how many more).
 | Subject | Rule |
 |---|---|
 | A change | Replaces the line that sets that entry, else is added at the end of its section — the section at the end of the file when missing. Every other byte stays |
-| A chord taken | Setting a chord that another action or command holds takes it from there, rewriting that line too, and the window says where it came from |
+| A chord taken | Setting a chord that another action, command or plugin action holds takes it from there, rewriting that line too, and the window says where it came from |
 | Reset | Writes the action's defaults into its line |
 | Writing | The new file is written beside the old one and renamed over it, so neither an editor nor a crash sees half a file; the change applies at once |
 

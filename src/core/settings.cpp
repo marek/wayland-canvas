@@ -382,6 +382,13 @@ std::optional<Scope> parse_scope(std::string_view name) {
 	return std::nullopt;
 }
 
+bool is_plugin_action_name(std::string_view text) {
+	std::size_t slash = text.find('/');
+	return slash != std::string_view::npos && slash > 0 && slash + 1 < text.size()
+		&& text.find('/', slash + 1) == std::string_view::npos
+		&& text.find_first_of(" \t\r\n") == std::string_view::npos;
+}
+
 std::string_view section_name(Scope scope) {
 	return scope == Scope::global ? "shortcuts" : "overview";
 }
@@ -412,17 +419,15 @@ void parse_action_line(std::vector<Entry> &entries, std::vector<Error> &errors,
 	entries.push_back(std::move(entry));
 }
 
-// The same chord on two file lines of one scope (actions and commands
-// together): the first line keeps it; on the later line it is an error and
-// ignored, and the rest of that line stands.
-void dedupe(std::vector<Entry> &actions, const std::vector<Entry> &commands,
-		std::vector<Error> &errors) {
+// The same chord on two file lines of one scope (actions, commands and
+// plugin actions together): the first line keeps it; on the later line it is
+// an error and ignored, and the rest of that line stands.
+void dedupe(std::initializer_list<std::vector<Entry> *> sections, std::vector<Error> &errors) {
 	std::vector<std::pair<int, Entry *>> lines;
-	for (Entry &entry : actions) {
-		lines.push_back({entry.line, &entry});
-	}
-	for (const Entry &entry : commands) {
-		lines.push_back({entry.line, const_cast<Entry *>(&entry)});
+	for (std::vector<Entry> *section : sections) {
+		for (Entry &entry : *section) {
+			lines.push_back({entry.line, &entry});
+		}
 	}
 	std::sort(lines.begin(), lines.end());
 	std::vector<std::pair<Chord, int>> claimed;
@@ -487,7 +492,7 @@ bool is_text_key(std::string_view section, std::string_view key) {
 
 Parsed parse(std::string_view text) {
 	Parsed out;
-	enum class Section { none, shortcuts, overview, commands, setting, unknown };
+	enum class Section { none, shortcuts, overview, commands, actions, setting, unknown };
 	Section section = Section::none;
 	std::string_view setting_section; // [gestures], [input] or [session], while in one
 	int line_no = 0;
@@ -508,6 +513,8 @@ Parsed parse(std::string_view text) {
 				section = Section::overview;
 			} else if (name == "commands") {
 				section = Section::commands;
+			} else if (name == "actions") {
+				section = Section::actions;
 			} else if (is_setting_section(name)) {
 				section = Section::setting;
 				setting_section = name;
@@ -558,13 +565,31 @@ Parsed parse(std::string_view text) {
 			out.commands.push_back(std::move(entry));
 			break;
 		}
+		case Section::actions: {
+			auto chord = parse_chord(name, Scope::global);
+			if (!chord.has_value()) {
+				out.errors.push_back({.line = line_no, .text = std::format(
+					"bad chord '{}': {}", name, chord.error())});
+				break;
+			}
+			if (!is_plugin_action_name(value)) {
+				out.errors.push_back({.line = line_no, .text = std::format(
+					"'{}' is not a plugin action: write <plugin id>/<action id>", value)});
+				break;
+			}
+			Entry entry{.line = line_no, .name = std::string{name}};
+			entry.chords.push_back(*chord);
+			entry.value = std::string{value};
+			out.actions.push_back(std::move(entry));
+			break;
+		}
 		case Section::setting:
 			parse_setting_line(out, line_no, setting_section, name, value);
 			break;
 		}
 	}
-	dedupe(out.shortcuts, out.commands, out.errors);
-	dedupe(out.overview, {}, out.errors);
+	dedupe({&out.shortcuts, &out.commands, &out.actions}, out.errors);
+	dedupe({&out.overview}, out.errors);
 	return out;
 }
 
@@ -600,9 +625,9 @@ Resolved resolve(const Parsed &parsed) {
 			}
 		}
 		if (scope == Scope::global) {
-			for (const Entry &cmd : parsed.commands) {
-				for (Chord chord : cmd.chords) {
-					given.push_back(chord);
+			for (const std::vector<Entry> *bound : {&parsed.commands, &parsed.actions}) {
+				for (const Entry &line : *bound) {
+					given.insert(given.end(), line.chords.begin(), line.chords.end());
 				}
 			}
 		}
@@ -629,6 +654,11 @@ Resolved resolve(const Parsed &parsed) {
 	for (const Entry &cmd : parsed.commands) {
 		if (!cmd.chords.empty()) {
 			out.commands.push_back({.chord = cmd.chords.front(), .command = cmd.value});
+		}
+	}
+	for (const Entry &line : parsed.actions) {
+		if (!line.chords.empty()) {
+			out.plugin_actions.push_back({.chord = line.chords.front(), .action = line.value});
 		}
 	}
 	// A setting is its first line's.
@@ -678,7 +708,12 @@ std::string template_text() {
 	out += "\n[commands]\n"
 		"# A chord here runs its command through /bin/sh -c, started from\n"
 		"# the overview like the terminal action. Example:\n"
-		"# Super+B = firefox\n";
+		"# Super+B = firefox\n"
+		"\n[actions]\n"
+		"# A chord here runs a plugin's action, as the control socket's\n"
+		"# action.run does: `chord = <plugin id>/<action id>`, from the\n"
+		"# overview too. Example:\n"
+		"# Super+Shift+M = canvas.audio/volume-mute\n";
 	std::string_view section;
 	for (const Field &field : fields) {
 		if (field.section != section) {

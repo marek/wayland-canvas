@@ -34,5 +34,6 @@ void collect_windows(Server &server, std::vector<WindowRow> &rows);
 void add_windows_array(JsonBuilder *builder, const std::vector<WindowRow> &rows);
 // The settings as settings.get returns them: the file, its ignored lines,
 // every action with its keys and defaults in the registry's order, the
-// commands, each section's settings and what each setting takes.
+// commands, the plugin actions, each section's settings and what each
+// setting takes.
 void add_settings(JsonBuilder *builder, Server &server);

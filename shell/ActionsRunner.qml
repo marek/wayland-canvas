@@ -3,7 +3,8 @@ import QtQuick
 // api.actions: run("<plugin id>/<action id>", args) instantiates the action
 // component with its plugin's api, calls run(args) and destroys it, so an
 // action is a synchronous burst of calls (a process to leave running goes
-// through Quickshell.execDetached).
+// through Quickshell.execDetached); declared(name) says whether a plugin
+// has the action.
 Item {
 	id: root
 
@@ -13,6 +14,11 @@ Item {
 	// Contributions registers each manifest action entry here.
 	function register(name, component, api) {
 		actions[name] = {component: component, api: api}
+	}
+
+	// Whether a plugin declares the action `name`.
+	function declared(name) {
+		return actions[name] != null
 	}
 
 	function run(name, args) {

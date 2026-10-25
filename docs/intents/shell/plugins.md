@@ -127,6 +127,11 @@ An action also runs from outside the shell: the compositor's `action.run`
 method pushes an `action` event, and the host runs the named plugin
 action with its args ([../platform/ipc.md](../platform/ipc.md)) — so a
 script or a keybinding can create a note without speaking to the shell.
+A keybinding is a registry action that runs a plugin action (the media keys,
+`settings`, the dismiss chords) or an `[actions]` line of `canvas.conf`
+([../input/config-file.md](../input/config-file.md)); the compositor emits
+the same `action` event for both. A name no plugin declares is logged once
+by the host and does nothing else.
 
 ### The API
 
@@ -138,7 +143,7 @@ its first bindings and its `Component.onCompleted` already have it:
 | `api.plugin` | The manifest; `settings`, the defaults merged with the config; `setSetting(key, value)`, which writes the config |
 | `api.storage` | A directory of the plugin's own under `$XDG_STATE_HOME/wayland-canvas/plugins/<id>/`: `read(name)` and `write(name, value)` for JSON, `readText(name)` and `writeText(name, text)` for any other file, `list(callback)` with the names of its files, and `remove(name)` |
 | `api.panels` | `toggle`, `toggle`'s anchor re-aims an already-open panel (another tray icon's menu), `open`, `close`, and the name of the open panel |
-| `api.actions` | `run(<action name>, args)` |
+| `api.actions` | `run(<action name>, args)`; `declared(<action name>)`, whether a plugin declares it |
 | `api.theme` | `mode` (`light` or `dark`), `colors` for that mode, `setMode(mode)` ([theme.md](theme.md)) |
 | `api.canvas` | A surface of the plugin's own on the plane: `place(<surface>, {x, y, width, height})` and `unplace(<surface>)`, in canvas coordinates, and for a drag the plugin hands to the compositor on a press, `move(<surface>, callback)` and `resize(<surface>, {edges, minWidth, minHeight}, callback)`, each answered with the rectangle at the release ([../platform/ipc.md](../platform/ipc.md)). What a plugin draws there is its own — the compositor places it and nothing more |
 | `api.compositor` | The compositor's state (outputs and whether each shows the overview, desktops, windows, the theme mode and the recording), kept current by its events; `call(method, params, callback)`, answered once with `(result, error)`: `error` is null, or text, the compositor's own or `disconnected` when the socket went before the answer; and the events themselves ([../platform/ipc.md](../platform/ipc.md)) |

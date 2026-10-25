@@ -56,7 +56,9 @@ under `off`).
 
 Super is the logo (Windows) key. Every shortcut is yours to change, in
 `canvas.conf` (see [Configuration](configuration.md)) or by pressing the new
-keys in the settings window; the table is the defaults. A lone tap of Super
+keys in the settings window; the table is the defaults. A chord can also run a
+shell command (`[commands]`) or any plugin's action (`[actions]`, written
+`<plugin id>/<action id>`), in the file or in the settings window. A lone tap of Super
 runs nothing by default — it is a key any action can hold (`Super` in
 `canvas.conf`) — and a double tap (`Super Super`) goes back from a look away.
 VT switching (Ctrl+Alt+F1…F12) is fixed: in no file, and no chord can take it,

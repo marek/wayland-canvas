@@ -11,8 +11,8 @@ class Output;
 class Server;
 
 // The keyboard shortcuts as the resolved settings (core/settings.h) hold
-// them: the global table, the overview table, the [commands] chords and the
-// lone Super tap. An action's `reach` decides where its chords apply; those
+// them: the global table, the overview table, the [commands] and [actions]
+// chords and the lone Super tap. An action's `reach` decides where its chords apply; those
 // of an `everywhere` action (the capture group) are tried before all else, so
 // they work in the overview and while the capture UI holds the keyboard. VT
 // switching is in no file and no chord can take it.
@@ -23,9 +23,9 @@ public:
 	Bindings &operator=(const Bindings &) = delete;
 
 	// True when sym with mods is a compositor shortcut, and its action has
-	// run: the chords that reach everywhere first, then the global table
-	// and the [commands] chords. VT switching is not here: it is
-	// `handle_vt`, asked first on every path.
+	// run: the chords that reach everywhere first, then the global table,
+	// the [commands] chords and the [actions] chords. VT switching is not
+	// here: it is `handle_vt`, asked first on every path.
 	bool handle(xkb_keysym_t sym, uint32_t mods, Output *output);
 	// True when sym with mods names a VT (`vt_of`), and the switch has run.
 	// Fixed, in no file, and no chord can take it: the way out of a stuck
@@ -42,7 +42,8 @@ public:
 	// True when sym with mods is a key the overview owns, and its action
 	// has run: the [overview] keys first, then the chords that reach
 	// everywhere, those of the global actions that reach the overview (the
-	// launcher, the terminal) and the [commands] chords. Unmatched keys are
+	// launcher, the terminal) and the [commands] and [actions] chords.
+	// Unmatched keys are
 	// the caller's to swallow: the overview owns the keyboard.
 	bool handle_overview(xkb_keysym_t sym, uint32_t mods, Output &output);
 	// The lone Super tap, or with `twice` the double tap: runs the action
@@ -78,8 +79,9 @@ public:
 
 private:
 	// One resolved chord: the runner it runs (`runner`, an index into the
-	// runner table of bindings.cpp), or a [commands] entry (`command`, an
-	// index into command_lines_). `key` 0 is the Super tap, and with
+	// runner table of bindings.cpp), a [commands] entry (`command`, an
+	// index into command_lines_) or an [actions] entry (`plugin_action`,
+	// an index into plugin_action_names_). `key` 0 is the Super tap, and with
 	// `twice` the double tap. `in_overview` marks a global chord the
 	// overview takes too.
 	struct Bind {
@@ -88,6 +90,7 @@ private:
 		bool twice = false;
 		int runner = -1;
 		int command = -1;
+		int plugin_action = -1;
 		bool in_overview = false;
 	};
 
@@ -110,4 +113,6 @@ private:
 	std::vector<Bind> overview_;   // Table::overview: [overview] actions
 	std::vector<Bind> commands_;   // the [commands] chords
 	std::vector<std::string> command_lines_;
+	std::vector<Bind> plugin_actions_; // the [actions] chords
+	std::vector<std::string> plugin_action_names_;
 };

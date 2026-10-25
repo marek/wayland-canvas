@@ -20,6 +20,7 @@ bool settings_esc_sent = false; // the Escape that closes the panel went out
 std::string keys_marker;    // what a plain key typed into the keys terminal lands in
 std::string command_marker; // the file the Commands row's command touches
 std::string settings_last_png; // the last list shot, to tell when a scroll has stopped
+double settings_volume_before = 0; // the stand-in sink's volume before the plugin action ran
 int settings_draft_chip = 0; // the draft command row's chip width while it shows None
 
 // Wheel clicks over (x, y): positive scrolls the content down, negative up.
@@ -203,8 +204,23 @@ bool settings_png_repeats(const char *name) {
 	return same;
 }
 
-// The command row above the Add row once the list is scrolled to its end.
-constexpr double settings_command_y = settings_last_row_y - settings_row - settings_gap;
+// The stand-in sink's volume, as pw-dump shows it; -1 when unreadable.
+double settings_sink_volume() {
+	int id = 0;
+	double volume = -1;
+	return pw_sink(id, volume) ? volume : -1;
+}
+
+// The list's last rows, scrolled to its end: the Add a plugin action row
+// at the bottom with the plugin action row a draft opens above it, the
+// Plugin actions header above those, and the Add a command row with the
+// command row a draft opens above it.
+constexpr double settings_action_y = settings_last_row_y - settings_row - settings_gap;
+
+constexpr double settings_add_command_y = settings_last_row_y
+	- (settings_row + settings_gap + settings_header + settings_gap);
+
+constexpr double settings_command_y = settings_add_command_y - settings_row - settings_gap;
 
 // How many of `count` stacked choice rows carry a text band where the
 // card lays them.
@@ -1399,15 +1415,19 @@ std::vector<harness::Step> settings_steps() {
 			}
 			cairo_surface_t *s = load_png("settings-commands-end");
 			std::vector<Band> rows = s != nullptr ? bands_in(s,
-				{settings_card_x + 8, settings_list_bottom - 3 * settings_row,
-					settings_label_w, 3 * settings_row}) : std::vector<Band>{};
+				{settings_card_x + 8, settings_list_bottom - 4 * settings_row,
+					settings_label_w, 4 * settings_row}) : std::vector<Band>{};
 			cairo_surface_destroy(s);
-			auto add = settings_band_at(rows, settings_last_row_y);
+			auto add = settings_band_at(rows, settings_add_command_y);
+			auto add_action = settings_band_at(rows, settings_last_row_y);
 			bool listed = add != rows.end()
-				&& std::abs(add->centre() - settings_last_row_y) <= 12;
+				&& std::abs(add->centre() - settings_add_command_y) <= 12
+				&& add_action != rows.end()
+				&& std::abs(add_action->centre() - settings_last_row_y) <= 12;
 			check(settled && listed, "scrolled to its end (a further wheel burst moved "
-				"nothing), the Shortcuts list shows the Add a command row at its bottom");
-			click(settings_card_x + 60, settings_last_row_y);
+				"nothing), the Shortcuts list shows the Add a command row, and the "
+				"Add a plugin action row at its bottom");
+			click(settings_card_x + 60, settings_add_command_y);
 			return after(400);
 		}},
 		{"settings_draft_row_stands_above_the", [] {
@@ -1546,7 +1566,7 @@ std::vector<harness::Step> settings_steps() {
 				return *wait;
 			}
 			check(settled, "the list stopped moving after the Remove");
-			click(settings_card_x + 60, settings_last_row_y);
+			click(settings_card_x + 60, settings_add_command_y);
 			return after(400);
 		}},
 		{"settings_second_draft_row_stands_above", [] {
@@ -1634,6 +1654,210 @@ std::vector<harness::Step> settings_steps() {
 				"Remove took the second command's line out of canvas.conf");
 			check(server->conf.resolved.commands.empty() && server->conf.errors().empty(),
 				"the running session has no command left, and no file error");
+			settings_last_png.clear();
+			scroll(settings_card_x + 100, 400, 40);
+			shot("settings-actions-end");
+			return after(700);
+		}},
+		{"settings_add_a_plugin_action", [] {
+			bool settled = settings_png_repeats("settings-actions-end");
+			if (auto wait = wait_for(settled, {.poll_ms = 700, .budget_ms = 15000})) {
+				shot("settings-actions-end");
+				return *wait;
+			}
+			check(settled, "the list stopped moving after the second command's Remove");
+			click(settings_card_x + 60, settings_last_row_y);
+			return after(400);
+		}},
+		{"settings_plugin_action_draft_row_stands", [] {
+			settings_last_png.clear();
+			scroll(settings_card_x + 100, 400, 40);
+			shot("settings-action-draft");
+			return after(700);
+		}},
+		{"settings_plugin_action_field_is_clicked", [] {
+			bool settled = settings_png_repeats("settings-action-draft");
+			if (auto wait = wait_for(settled, {.poll_ms = 700, .budget_ms = 15000})) {
+				shot("settings-action-draft");
+				return *wait;
+			}
+			cairo_surface_t *s = load_png("settings-action-draft");
+			int chip = s != nullptr
+				? settings_chip_width(s, int(settings_action_y) + 7) : 0;
+			cairo_surface_destroy(s);
+			check(settled && chip >= 20, std::format("the Add a plugin action row opened a "
+				"draft row above itself, with a chord chip ({} px wide)", chip));
+			click(settings_card_x + 180, settings_action_y);
+			return after(500);
+		}},
+		{"settings_plugin_action_typed_no_enter", [] {
+			settings_volume_before = settings_sink_volume();
+			check(settings_volume_before >= 0 && settings_volume_before <= 0.9,
+				std::format("the stand-in sink is at {:.2f}, with room to go up",
+					settings_volume_before));
+			type_text("canvas.audio/volume-up");
+			shot("settings-action-typed");
+			return after(500);
+		}},
+		{"settings_typed_action_wrote_nothing", [] {
+			check(read_file(canvas_conf).find("canvas.audio/volume-up") == std::string::npos
+					&& server->conf.errors().empty(),
+				"the typed action alone wrote nothing into canvas.conf");
+			click(settings_card_x + settings_pad + 8 + 12, settings_action_y);
+			return after(400);
+		}},
+		{"settings_capture_takes_every_key_4", [] {
+			chord(KEY_Y, mods::super);
+			return after(1000);
+		}},
+		{"settings_canvas_conf_holds_the_plugin_action", [] {
+			std::string action = conf_value("Super+Y");
+			if (auto wait = wait_for(action == "canvas.audio/volume-up",
+					{.poll_ms = 300, .budget_ms = 15000})) {
+				return *wait;
+			}
+			std::string text = read_file(canvas_conf);
+			std::size_t section = text.find("[actions]");
+			check(action == "canvas.audio/volume-up" && section != std::string::npos
+					&& text.find("Super+Y =") > section,
+				std::format("recording the chord after typing wrote Super+Y = "
+					"canvas.audio/volume-up into [actions] (\"{}\")", action));
+			check(server->conf.errors().empty() && server->conf.resolved.plugin_actions.size() == 1
+					&& server->conf.resolved.commands.empty(),
+				"the file has no error and the session holds the one plugin action");
+			check(std::abs(settings_sink_volume() - settings_volume_before) <= 0.005,
+				"the action had not run before its chord was pressed");
+			chord(KEY_Y, mods::super);
+			return after(600);
+		}},
+		{"settings_plugin_action_chord_raised_the_volume", [] {
+			double want = settings_volume_before + 0.05;
+			if (auto wait = wait_for(std::abs(settings_sink_volume() - want) <= 0.005,
+					{.poll_ms = 200, .budget_ms = 15000})) {
+				return *wait;
+			}
+			check(std::abs(settings_sink_volume() - want) <= 0.005,
+				std::format("the [actions] chord ran canvas.audio/volume-up: the default sink "
+					"went from {:.2f} to {:.3f}", settings_volume_before, settings_sink_volume()));
+			settings_last_png.clear();
+			scroll(settings_card_x + 100, 400, 40);
+			shot("settings-action-saved");
+			return after(700);
+		}},
+		{"settings_saved_plugin_action_row_removed", [] {
+			bool settled = settings_png_repeats("settings-action-saved");
+			if (auto wait = wait_for(settled, {.poll_ms = 700, .budget_ms = 15000})) {
+				shot("settings-action-saved");
+				return *wait;
+			}
+			check(settled, "the list stopped moving after the save");
+			click(settings_card_x + settings_panel - 40, settings_action_y);
+			return after(400);
+		}},
+		{"settings_remove_took_the_plugin_action_out", [] {
+			std::string text = read_file(canvas_conf);
+			if (auto wait = wait_for(text.find("Super+Y =") == std::string::npos,
+					{.poll_ms = 300, .budget_ms = 15000})) {
+				return *wait;
+			}
+			check(text.find("Super+Y =") == std::string::npos,
+				"Remove took the plugin action's line out of canvas.conf");
+			check(server->conf.resolved.plugin_actions.empty() && server->conf.errors().empty(),
+				"the running session has no plugin action left, and no file error");
+			settings_last_png.clear();
+			scroll(settings_card_x + 100, 400, 40);
+			shot("settings-action-removed");
+			return after(700);
+		}},
+		{"settings_add_an_undeclared_action", [] {
+			bool settled = settings_png_repeats("settings-action-removed");
+			if (auto wait = wait_for(settled, {.poll_ms = 700, .budget_ms = 15000})) {
+				shot("settings-action-removed");
+				return *wait;
+			}
+			check(settled, "the list stopped moving after the Remove");
+			click(settings_card_x + 60, settings_last_row_y);
+			return after(400);
+		}},
+		{"settings_undeclared_draft_row_stands", [] {
+			settings_last_png.clear();
+			scroll(settings_card_x + 100, 400, 40);
+			shot("settings-undeclared-draft");
+			return after(700);
+		}},
+		{"settings_undeclared_field_is_clicked", [] {
+			bool settled = settings_png_repeats("settings-undeclared-draft");
+			if (auto wait = wait_for(settled, {.poll_ms = 700, .budget_ms = 15000})) {
+				shot("settings-undeclared-draft");
+				return *wait;
+			}
+			check(settled, "the list stopped moving after the Add");
+			click(settings_card_x + 180, settings_action_y);
+			return after(500);
+		}},
+		{"settings_undeclared_action_typed", [] {
+			type_text("nobody/nothing");
+			return after(500);
+		}},
+		{"settings_undeclared_chip_is_clicked", [] {
+			click(settings_card_x + settings_pad + 8 + 12, settings_action_y);
+			return after(400);
+		}},
+		{"settings_capture_takes_every_key_5", [] {
+			chord(KEY_U, mods::super);
+			return after(1000);
+		}},
+		{"settings_undeclared_action_is_in_the_file", [] {
+			std::string action = conf_value("Super+U");
+			if (auto wait = wait_for(action == "nobody/nothing",
+					{.poll_ms = 300, .budget_ms = 15000})) {
+				return *wait;
+			}
+			check(action == "nobody/nothing" && server->conf.errors().empty(),
+				std::format("an action no plugin declares is still a valid line "
+					"(Super+U = \"{}\", no file error)", action));
+			// Pressing the chord reaches the shell, which logs the missing action
+			// and does nothing else.
+			double volume = settings_sink_volume();
+			chord(KEY_U, mods::super);
+			settings_last_png.clear();
+			scroll(settings_card_x + 100, 400, 40);
+			shot("settings-undeclared-saved");
+			settings_volume_before = volume;
+			return after(1000);
+		}},
+		{"settings_undeclared_row_is_marked", [] {
+			bool settled = settings_png_repeats("settings-undeclared-saved");
+			if (auto wait = wait_for(settled, {.poll_ms = 700, .budget_ms = 15000})) {
+				shot("settings-undeclared-saved");
+				return *wait;
+			}
+			cairo_surface_t *s = load_png("settings-undeclared-saved");
+			double note_y = settings_last_row_y - settings_gap - settings_detail / 2.0
+				- settings_row / 2.0;
+			std::vector<Band> lines = s != nullptr ? bands_in(s,
+				{settings_card_x + 8, int(note_y) - 8, settings_label_w, 16})
+				: std::vector<Band>{};
+			cairo_surface_destroy(s);
+			auto note = settings_band_at(lines, note_y);
+			check(settled && note != lines.end() && std::abs(note->centre() - note_y) <= 8,
+				"the row of an action no plugin declares carries a line saying so");
+			check(std::abs(settings_sink_volume() - settings_volume_before) <= 0.005,
+				"and pressing its chord changed nothing");
+			// The row grew by the line and centres its button on both: half a line higher.
+			click(settings_card_x + settings_panel - 40, settings_action_y - settings_detail / 2.0);
+			return after(400);
+		}},
+		{"settings_remove_took_the_undeclared_line_out", [] {
+			std::string text = read_file(canvas_conf);
+			if (auto wait = wait_for(text.find("Super+U =") == std::string::npos,
+					{.poll_ms = 300, .budget_ms = 15000})) {
+				return *wait;
+			}
+			check(text.find("Super+U =") == std::string::npos,
+				"Remove took the undeclared action's line out of canvas.conf");
+			check(server->conf.resolved.plugin_actions.empty() && server->conf.errors().empty(),
+				"the running session has no plugin action left, and no file error");
 			settings_last_png.clear();
 			scroll(settings_card_x + 100, 400, -150);
 			shot("settings-top-again");

@@ -781,6 +781,7 @@ if runnable.length() > 0
 		'pixels',
 		'plugin_settings',
 		'plugins',
+		'power',
 		'recording',
 		'screenshots',
 		'settings',
@@ -833,7 +834,7 @@ if runnable.length() > 0
 		bar_phases = ['walk', 'plugins', 'overview', 'toolbar', 'theme', 'watcher',
 			'nightlight', 'wheel', 'notes', 'network', 'agents', 'recording', 'edges',
 			'barwrites', 'socket', 'settings', 'appbar', 'plugin_settings',
-			'appbar_hover', 'screenshots', 'shared', 'handover', 'media', 'settings_key']
+			'appbar_hover', 'screenshots', 'shared', 'handover', 'media', 'settings_key', 'power']
 		test('bar-phases', exe, args: ['--phases', ','.join(bar_phases)],
 			suite: 'scenarios', env: scenario_env)
 		foreach phase : bar_phases

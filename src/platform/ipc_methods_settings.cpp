@@ -21,7 +21,7 @@ constexpr std::string_view capture_wait = "shortcut.capture";
 
 // The settings.set usage, naming every param the table gives.
 std::string settings_set_usage() {
-	std::string out = "params: exactly one of action with keys, commands";
+	std::string out = "params: exactly one of action with keys, commands, actions";
 	for (std::size_t i = 0; i < settings::fields.size(); i++) {
 		out += i + 1 == settings::fields.size() ? " or " : ", ";
 		out += settings::fields[i].param;
@@ -184,6 +184,52 @@ std::expected<settings::Edit, std::string> edit_commands(settings::File &file,
 	return file.set_commands(commands);
 }
 
+// The [actions] entries, replaced wholesale.
+std::expected<settings::Edit, std::string> edit_plugin_actions(settings::File &file,
+		JsonObject *params) {
+	constexpr std::string_view usage = "params: actions must be an array of {keys, action}";
+	JsonArray *array = node_array(json_object_get_member(params, "actions"));
+	if (array == nullptr) {
+		return std::unexpected(std::string{usage});
+	}
+	std::vector<settings::PluginAction> actions;
+	for (unsigned i = 0; i < json_array_get_length(array); i++) {
+		JsonObject *entry = node_object(json_array_get_element(array, i));
+		if (entry == nullptr) {
+			return std::unexpected(std::string{usage});
+		}
+		const char *keys_text = nullptr;
+		const char *action_text = nullptr;
+		for (const char *name : {"keys", "action"}) {
+			if (!json_object_has_member(entry, name)) {
+				continue;
+			}
+			const char *value = node_string(json_object_get_member(entry, name));
+			if (value == nullptr) {
+				return std::unexpected(std::format(
+					"params: actions' {} must be a string", name));
+			}
+			if (name == std::string_view{"keys"}) {
+				keys_text = value;
+			} else {
+				action_text = value;
+			}
+		}
+		if (keys_text == nullptr || action_text == nullptr) {
+			return std::unexpected(std::string{
+				"params: every action needs keys and action"});
+		}
+		std::expected<settings::Chord, std::string> chord =
+			settings::parse_chord(keys_text, settings::Scope::global);
+		if (!chord.has_value()) {
+			return std::unexpected(std::format("bad chord '{}': {}",
+				keys_text, chord.error()));
+		}
+		actions.push_back({*chord, action_text});
+	}
+	return file.set_plugin_actions(actions);
+}
+
 // What `shortcut.capture` answers: the chord pressed, or null when it was cancelled.
 std::string chord_answer(std::optional<settings::Chord> chord) {
 	return object_text([&](JsonBuilder *builder) {
@@ -208,8 +254,9 @@ IpcServer::Reply settings_set(Server &server, JsonObject *params) {
 	}
 	bool has_action = json_object_has_member(params, "action");
 	bool has_commands = json_object_has_member(params, "commands");
+	bool has_actions = json_object_has_member(params, "actions");
 	const settings::Field *field = nullptr;
-	int named = has_action + has_commands;
+	int named = has_action + has_commands + has_actions;
 	for (const settings::Field &each : settings::fields) {
 		if (json_object_has_member(params, std::string{each.param}.c_str())) {
 			field = &each;
@@ -233,8 +280,10 @@ IpcServer::Reply settings_set(Server &server, JsonObject *params) {
 		}
 	} else if (has_action) {
 		edit = edit_action(file, params);
-	} else {
+	} else if (has_commands) {
 		edit = edit_commands(file, params);
+	} else {
+		edit = edit_plugin_actions(file, params);
 	}
 	if (!edit.has_value()) {
 		return std::unexpected(edit.error());
@@ -258,6 +307,10 @@ IpcServer::Reply settings_set(Server &server, JsonObject *params) {
 			if (!moved.command.empty()) {
 				json_builder_set_member_name(builder, "command");
 				json_builder_add_string_value(builder, moved.command.c_str());
+			}
+			if (!moved.plugin_action.empty()) {
+				json_builder_set_member_name(builder, "pluginAction");
+				json_builder_add_string_value(builder, moved.plugin_action.c_str());
 			}
 			json_builder_set_member_name(builder, "keys");
 			json_builder_begin_array(builder);

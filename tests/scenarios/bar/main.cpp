@@ -38,6 +38,7 @@ constexpr Phase phases[] = {
 	{"handover", bar::handover_steps},
 	{"media", bar::media_steps},
 	{"settings_key", bar::settings_key_steps},
+	{"power", bar::power_steps},
 };
 
 } // namespace

@@ -11,14 +11,16 @@
 
 namespace settings {
 
-// What a settings.set took from another action or command: the loser and the
-// chords that moved. `action` is empty when the loser is a [commands] entry,
-// whose text then rides in `command`.
+// What a settings.set took from another action, command or plugin action:
+// the loser and the chords that moved. `action` is empty when the loser is a
+// [commands] entry, whose text then rides in `command`, or an [actions] entry,
+// whose plugin action then rides in `plugin_action`.
 struct Moved {
 	Scope scope = Scope::global;
 	std::string action;
 	std::vector<Chord> keys;
 	std::string command;
+	std::string plugin_action;
 };
 
 // A settings.set's whole result: the new file text and what else it rewrote.
@@ -48,6 +50,12 @@ public:
 	// Replaces the [commands] entries, keeping the section's comments.
 	// A chord twice in `commands` is an error.
 	std::expected<Edit, std::string> set_commands(const std::vector<Command> &commands);
+
+	// Replaces the [actions] entries, keeping the section's comments.
+	// A chord twice in `actions`, or an action that is not a plugin action's
+	// name, is an error.
+	std::expected<Edit, std::string> set_plugin_actions(
+		const std::vector<PluginAction> &actions);
 
 	// Sets one [gestures], [input] or [session] setting: its line is
 	// rewritten or appended at the end of its section. A value the field does
@@ -97,6 +105,12 @@ private:
 	// with their command text.
 	void take_from_commands(const std::vector<Chord> &chords,
 		std::vector<Moved> &moved);
+	// Removes the lines of the plugin actions `chords` are taken from,
+	// reported with their action.
+	void take_from_plugin_actions(const std::vector<Chord> &chords,
+		std::vector<Moved> &moved);
+	// The lines of `section` ([commands] or [actions]) whose chord is `chord`.
+	std::vector<int> chord_lines(std::string_view section, Chord chord) const;
 };
 
 } // namespace settings

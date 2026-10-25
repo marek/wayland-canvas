@@ -27,6 +27,9 @@ go = Return, KP_Enter
 [commands]
 # Super+B = foot --hold
 
+[actions]
+# Super+Shift+M = canvas.audio/volume-mute
+
 [gestures]
 swipes = three-finger-hops
 pinch-scale = on
@@ -41,7 +44,10 @@ by default, so a rebinding never collides with a default the file does not
 show. Outside the overview a chord needs Super, Ctrl or Alt, or a key that
 types nothing (the function, media and Print keys); in the overview any
 chord works. In `[commands]` the chord runs its command through `/bin/sh`,
-as the terminal shortcut runs its own.
+as the terminal shortcut runs its own. In `[actions]` the chord runs a
+plugin's action, written `<plugin id>/<action id>` — any action a plugin
+declares, such as `canvas.audio/volume-mute` or `canvas.notifications/notifications-dismiss-all`;
+the shell logs a name no plugin declares and does nothing else.
 
 ## Gesture and session settings
 
@@ -96,7 +102,7 @@ records a new shortcut by pressing it:
 
 | Tab | Sets | Written to |
 |---|---|---|
-| Shortcuts | Every keyboard shortcut — click a row and press the new chord (Esc cancels); Reset restores the defaults, Clear leaves the action without keys; a chord another action holds is taken from it, and the row says where it came from. Below them, commands: a chord and a shell command line each | `canvas.conf` |
+| Shortcuts | Every keyboard shortcut — click a row and press the new chord (Esc cancels); Reset restores the defaults, Clear leaves the action without keys; a chord another action holds is taken from it, and the row says where it came from. Below them, commands: a chord and a shell command line each; and plugin actions: a chord and the `<plugin id>/<action id>` it runs | `canvas.conf` |
 | Gestures | The swipe preset (three- or four-finger hops, or off), the pinch-to-scale switch and the five direction switches: mouse and touchpad scrolling, looking away, the overview swipe and the hops | `canvas.conf` |
 | Session | How long the screen may idle before it locks and before the screens turn off (never is one of the choices for each), and the night light's switch and temperature | `canvas.conf` |
 | Toolbar | The edge the overview toolbar sits on: right, left, top or bottom | `shell.json` |
