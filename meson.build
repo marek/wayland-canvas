@@ -255,6 +255,14 @@ agent_usage = executable(
 	install: true,
 )
 
+# The shell's one file watcher, `wayland-canvas watch`: pure inotify, unit-tested
+# on its own.
+file_watch_lib = static_library(
+	'canvas-file-watch',
+	'src/shell/file_watch.cpp',
+	include_directories: src_inc,
+)
+
 core_lib = static_library(
 	'canvas-core',
 	files(
@@ -344,7 +352,7 @@ core_lib = static_library(
 	include_directories: src_inc,
 	link_with: [geometry_lib, desktop_entry_lib, theme_prefs_lib, session_bus_lib,
 		sandbox_lib, settings_lib, keymap_lib, capture_toolbar_layout_lib, switcher_layout_lib,
-		night_light_ramp_lib, fs_lib,
+		night_light_ramp_lib, fs_lib, file_watch_lib,
 		text_lib],
 	dependencies: core_deps,
 )
@@ -469,6 +477,7 @@ unit_tests = {
 		'link_with': core_lib,
 		'dependencies': core_deps,
 	},
+	'file-watch': {'link_with': file_watch_lib},
 	'night-light-ramp': {'link_with': night_light_ramp_lib},
 	'output-power-rules': {'link_with': []},
 	'sandbox': {'link_with': sandbox_lib},

@@ -28,6 +28,12 @@ compositor.
   reach into another plugin. Everything a plugin contributes has a global
   name, `<plugin id>/<item id>`.
 - **The bar is a plugin like any other**, so it can be replaced.
+- **One watcher for every file the shell reloads on.** The shell runs
+  `wayland-canvas watch` over its plugin directories and its own folder:
+  one process on one inotify instance, which prints the path of each change
+  and exits with the shell. A watch of its own per file would take an
+  instance each, and a user's instances are few (128 by default), shared
+  with every other program.
 
 ## Behavior
 

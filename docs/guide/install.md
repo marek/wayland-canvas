@@ -94,6 +94,12 @@ over `$WAYLAND_CANVAS_SOCKET` (set for every client it spawns): `state`,
 `quit`. `wayland-canvas -h` lists them;
 [../intents/platform/ipc.md](../intents/platform/ipc.md) is the protocol.
 
+## The file watcher
+
+`wayland-canvas watch <path>...` is the shell's file watcher, not a command
+for you: it prints a line for each change under the paths, so one process
+serves all the files the shell reloads on.
+
 ## See also
 
 [Concepts](concepts.md) for what you will see on first run, and

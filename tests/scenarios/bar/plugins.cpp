@@ -9,10 +9,12 @@ std::size_t base_runs = 0; // the bar's run count before the user plugin
 
 double user_x1 = 0; // the user widget's right edge, before the QML edit
 
+std::vector<pid_t> idle_children; // the shell's children at the first sample of the idle watch
 int idle_ticks = 0; // samples left of the idle watch
-bool idle_spawned = false; // any child of the shell seen while idle
+bool idle_spawned = false; // a child other than those of the first sample seen while idle
 constexpr int idle_sample_count = 1000; // 10 s of samples
 constexpr int idle_sample_ms = 10;
+constexpr int inotify_instances_most = 16; // far under a default per-user limit of 128
 
 constexpr std::string_view hello_label_qml =
 	"import QtQuick\nimport WaylandCanvas.Ui\nBarButton {\n"
@@ -20,41 +22,48 @@ constexpr std::string_view hello_label_qml =
 
 bool hello_installing = false; // hello_plugin_step has dropped the plugin in and awaits its reload
 
-// Whether a live process has any child right now, as /proc tells it —
-// the idle watch: a shell that reloads by change notifications must
-// spawn nothing while it just sits there.
-bool proc_has_children(pid_t pid) {
+// The pids of the live children of `pid`, as /proc tells it — the idle
+// watch: a shell that reloads by change notifications must spawn nothing
+// while it just sits there.
+std::vector<pid_t> proc_children(pid_t pid) {
+	std::vector<pid_t> pids;
 	if (pid <= 0) {
-		return false;
+		return pids;
 	}
-	std::string tasks = std::format("/proc/{}/task", pid);
-	DIR *dir = opendir(tasks.c_str());
-	if (dir == nullptr) {
-		return false;
-	}
-	bool any = false;
-	struct dirent *e = nullptr;
-	while (!any && (e = readdir(dir)) != nullptr) {
-		if (e->d_name[0] == '.') {
-			continue;
-		}
-		FILE *f = std::fopen((tasks + "/" + e->d_name + "/children").c_str(), "r");
-		if (f == nullptr) {
-			continue;
-		}
-		char buf[512];
-		while (!any && std::fgets(buf, sizeof buf, f) != nullptr) {
-			for (const char *p = buf; *p != '\0'; p++) {
-				if (*p != ' ' && *p != '\n') {
-					any = true;
-					break;
-				}
+	std::error_code ec;
+	for (const auto &task : std::filesystem::directory_iterator(std::format("/proc/{}/task", pid), ec)) {
+		std::string text = read_file(task.path().string() + "/children");
+		for (std::size_t at = 0; at < text.size();) {
+			char *end = nullptr;
+			long child = std::strtol(text.c_str() + at, &end, 10);
+			if (end == text.c_str() + at) {
+				break;
 			}
+			pids.push_back(static_cast<pid_t>(child));
+			at = static_cast<std::size_t>(end - text.c_str());
 		}
-		std::fclose(f);
 	}
-	closedir(dir);
-	return any;
+	std::ranges::sort(pids);
+	return pids;
+}
+
+// A process's command line, its arguments joined by spaces.
+std::string proc_cmdline(pid_t pid) {
+	std::string text = read_file(std::format("/proc/{}/cmdline", pid));
+	std::ranges::replace(text, '\0', ' ');
+	return text;
+}
+
+// How many inotify instances `pid` holds open: each is a descriptor of the
+// anon_inode:inotify kind, and a user's instances are limited.
+int proc_inotify_instances(pid_t pid) {
+	int count = 0;
+	std::error_code ec;
+	for (const auto &fd : std::filesystem::directory_iterator(std::format("/proc/{}/fd", pid), ec)) {
+		std::error_code link_ec;
+		count += std::filesystem::read_symlink(fd.path(), link_ec).string() == "anon_inode:inotify" ? 1 : 0;
+	}
+	return count;
 }
 
 } // namespace
@@ -218,18 +227,22 @@ std::vector<harness::Step> plugins_steps() {
 				"widget ({} runs, was {} after the drop-in)", runs.size(), base_runs + 1));
 			// Then the idle watch: the reloads above were change
 			// notifications, so a shell that just sits there must spawn
-			// nothing — no watcher poll, ever.
+			// nothing — no watcher poll, ever. Its one file watcher is
+			// already running and stays.
 			bar_pid = 0;
 			if (bar_client() != nullptr) {
 				wl_client_get_credentials(bar_client(), &bar_pid, nullptr, nullptr);
 			}
+			idle_children = proc_children(bar_pid);
 			idle_ticks = idle_sample_count;
 			idle_spawned = false;
 			return after(idle_sample_ms);
 		}},
 		{"plugins_every_few_milliseconds_one_look", [] {
-			if (proc_has_children(bar_pid)) {
-				idle_spawned = true;
+			for (pid_t child : proc_children(bar_pid)) {
+				if (std::ranges::find(idle_children, child) == idle_children.end()) {
+					idle_spawned = true;
+				}
 			}
 			if (idle_ticks-- > 0) {
 				return again(idle_sample_ms);
@@ -237,6 +250,20 @@ std::vector<harness::Step> plugins_steps() {
 			check(!idle_spawned && bar_pid > 0, std::format("an idle shell spawned no "
 				"processes ({} samples over {} s)", idle_sample_count,
 				idle_sample_count * idle_sample_ms / 1000));
+			return after(100);
+		}},
+		{"plugins_shell_watches_its_files_through", [] {
+			int watchers = 0;
+			for (pid_t child : proc_children(bar_pid)) {
+				watchers += proc_cmdline(child).contains("wayland-canvas watch ") ? 1 : 0;
+			}
+			check(watchers == 1, std::format("the shell watches its files through one "
+				"`wayland-canvas watch` process ({} found)", watchers));
+			int instances = proc_inotify_instances(bar_pid);
+			std::println("note: the shell holds {} inotify instances", instances);
+			check(instances > 0 && instances <= inotify_instances_most,
+				std::format("the shell holds {} inotify instances, not one per watched "
+					"file (at most {})", instances, inotify_instances_most));
 			return after(100);
 		}},
 	};

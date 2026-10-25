@@ -7,12 +7,14 @@
 #include "platform/ipc_client.h"
 #include "core/server.h"
 #include "core/settings.h"
+#include "shell/file_watch.h"
 
 namespace {
 
 constexpr char usage_head[] =
 	"usage: wayland-canvas [-s <startup command>] [-S <scale>] [-d] [-B] [-h]\n"
 	"       wayland-canvas msg <method> [<params as JSON>]\n"
+	"       wayland-canvas watch <path>...\n"
 	"\n"
 	"An infinite-canvas Wayland compositor: virtual desktops are dashed\n"
 	"frames you drag around freely on an unbounded zoomable canvas.\n"
@@ -24,6 +26,11 @@ constexpr char usage_head[] =
 	"  -d            enable debug logging\n"
 	"  -B            start without the shell (bar, toolbar, notes)\n"
 	"  -h            show this help and exit\n"
+	"\n"
+	"File watcher, which the shell runs for its reloads (wayland-canvas watch):\n"
+	"  prints one line, the changed path, for every change under the paths -\n"
+	"  a directory with all below it, a file through its parent - until its\n"
+	"  output closes\n"
 	"\n"
 	"Touchpad gestures:\n"
 	"  3-finger swipe       hop to the nearest desktop in that direction;\n"
@@ -107,10 +114,15 @@ int main(int argc, char *argv[]) {
 	bool debug = false;
 	double scale = 0;
 
-	// The one non-compositor mode: speak the control socket's JSON-lines
+	// The non-compositor modes. `msg` speaks the control socket's JSON-lines
 	// protocol to a running compositor.
 	if (argc > 1 && strcmp(argv[1], "msg") == 0) {
 		return msg_command(argc - 1, argv + 1);
+	}
+
+	// `watch` is the shell's file watcher: one line per change under the paths.
+	if (argc > 1 && strcmp(argv[1], "watch") == 0) {
+		return watch_command(argc - 1, argv + 1);
 	}
 
 	// The environment variable is the default; -S overrides it.

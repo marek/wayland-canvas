@@ -133,10 +133,10 @@ The contracts live in
 
 ## Finishing
 
-- [ ] The shell watches its files through one inotify instance: one per watched path (about 190 per shell) ran the user's limit out under parallel scenarios, failing bar-plugin_settings and the compositor's canvas.conf watch
-- [ ] Every slice merged into one branch and `tools/check.sh` green
-- [ ] `tools/check.sh --sanitize` green
-- [ ] `tools/package.sh` green for both formats
+- [x] The shell watches its files through one inotify instance: one per watched path (about 190 per shell) ran the user's limit out under parallel scenarios, failing bar-plugin_settings and the compositor's canvas.conf watch
+- [x] Every slice merged into one branch and `tools/check.sh` green
+- [x] `tools/check.sh --sanitize` green
+- [x] `tools/package.sh` green for both formats
 - [ ] On screen, nested and on a TTY: Alt+Tab and the focus keys, the media keys and their level, screens off on idle and with the lid, fcitx5 typing into foot and Chrome, a game or a VM holding the pointer and the keys (the user)
 
 ## Decisions for the user

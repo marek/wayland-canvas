@@ -4,7 +4,9 @@ import QtQuick
 
 // Edits apply while the shell runs: a change to the config, a plugin's files
 // or the shell's own reloads the whole shell. Quickshell watches only
-// shell.qml, so every path under the roots gets a FileView of its own here.
+// shell.qml, so one `wayland-canvas watch` over every root does the rest: it
+// keeps a single inotify instance (a FileView per path would take one each,
+// and the per-user limit is small) and prints the path of each change.
 Item {
 	id: root
 
@@ -25,47 +27,48 @@ Item {
 		settle.restart()
 	}
 
-	// On a file a FileView reports edits to it; on a directory, entries
-	// appearing or going.
-	Component {
-		id: watcher
-		FileView {
-			watchChanges: true
-			preload: false
-			blockWrites: true
-			printErrors: false
-			onFileChanged: root.request()
-		}
-	}
-
-	Process {
-		id: lister
-		stdout: StdioCollector {
-			waitForEnd: true
-			onStreamFinished: root.listed(text)
-		}
-		stderr: StdioCollector {}
-	}
-
 	// shell.json is left out of what is watched: ShellConfig has its own
 	// watcher on it, which tells the host's writes from edits.
 	property string configPath: ""
 
-	// One process, once: every path worth watching under `dirs`. The
-	// config's dir is left out: canvas.conf beside shell.json is rewritten on
-	// every settings change and the shell never reads it, so a directory
-	// watcher would reload the shell, and close the settings window, each time.
-	function watch(dirs) {
-		lister.command = ["find"].concat(dirs)
-		lister.running = true
+	// Told once the watcher's end has been logged: live reload is off, the
+	// shell is not.
+	property bool lostLogged: false
+
+	function lost(exitCode) {
+		if (lostLogged) {
+			return
+		}
+		lostLogged = true
+		console.warn("[plugins] the file watcher (wayland-canvas watch) stopped"
+			+ (exitCode !== undefined ? " with exit code " + exitCode : "")
+			+ ": edits no longer reload the shell")
 	}
 
-	function listed(raw) {
-		var lines = String(raw).split("\n")
-		for (var i = 0; i < lines.length; i++) {
-			if (lines[i] !== "" && lines[i] !== configPath) {
-				watcher.createObject(root, {path: lines[i]})
+	Process {
+		id: watcher
+		stdout: SplitParser {
+			onRead: function(path) {
+				if (path !== root.configPath) {
+					root.request()
+				}
 			}
 		}
+		stderr: SplitParser {
+			onRead: function(line) { console.warn("[plugins] file watcher: " + line) }
+		}
+		onExited: function(exitCode) { root.lost(exitCode) }
+		onRunningChanged: if (!running) {
+			root.lost(undefined)
+		}
+	}
+
+	// Once: every root, with all below it. The config's dir is not among
+	// them: canvas.conf beside shell.json is rewritten on every settings
+	// change and the shell never reads it, so watching that directory would
+	// reload the shell, and close the settings window, each time.
+	function watch(dirs) {
+		watcher.command = ["wayland-canvas", "watch"].concat(dirs)
+		watcher.running = true
 	}
 }
