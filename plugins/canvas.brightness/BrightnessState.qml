@@ -8,8 +8,9 @@ import WaylandCanvas.Ui
 // share it: one value however many bars there are, and the brightnessctl
 // plumbing that reads and sets it. Something else may change the backlight
 // (a key of the firmware, another tool), so it is read again when the panel
-// opens, when a brightness action runs and, slowly, while a widget or the
-// panel is on screen (docs/intents/shell/bar.md).
+// opens, when a brightness action runs and, slowly, while the panel is open
+// (docs/intents/shell/bar.md); with no panel open nothing reads it, as an
+// idle shell runs no process.
 Item {
 	id: root
 
@@ -21,8 +22,7 @@ Item {
 	// One step of the wheel and the brightness keys, in percent.
 	readonly property int step: 5
 
-	// How many widgets and panels are on screen now: the slow read runs while
-	// there is one.
+	// How many panels are open now: the slow read runs while there is one.
 	property int watchers: 0
 
 	// The api of the latest step, whose level is shown once the new backlight
@@ -75,7 +75,7 @@ Item {
 		}
 	}
 
-	// A widget or a panel came on screen (or went): the slow read follows.
+	// A panel opened (or closed): the slow read follows.
 	function watch(on) {
 		watchers = Math.max(0, watchers + (on ? 1 : -1))
 	}

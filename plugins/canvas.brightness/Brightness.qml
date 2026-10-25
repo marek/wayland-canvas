@@ -6,7 +6,7 @@ import "."
 // Brightness: the display glyph; the wheel steps the backlight by 5 % and shows
 // the level, a left click opens the slider panel (the manifest names it).
 // Hidden without a controllable backlight; BrightnessState holds the one
-// value all bars share, and reads it again while a widget is on screen.
+// value all bars share.
 BarButton {
 	id: root
 
@@ -19,8 +19,4 @@ BarButton {
 	onWheeled: function(notches) {
 		BrightnessState.stepBy(root.api, notches)
 	}
-
-	onVisibleChanged: BrightnessState.watch(visible)
-	Component.onCompleted: if (visible) BrightnessState.watch(true)
-	Component.onDestruction: if (visible) BrightnessState.watch(false)
 }

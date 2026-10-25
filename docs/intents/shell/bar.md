@@ -142,8 +142,9 @@ by the `canvas.level` plugin's surface on each output, so another plugin that
 has a level to show asks the same way.
 
 The backlight is read again when the brightness panel opens, when a
-brightness action runs and, slowly, while a brightness widget or the panel
-is on screen, so a change made by a firmware key or another tool shows.
+brightness action runs and, slowly, while the panel is open, so a change made
+by a firmware key or another tool shows there. With no panel open nothing
+reads it: an idle shell runs no process.
 
 ### The agents panel's family rule
 
