@@ -75,6 +75,13 @@ int canvas_units_covered(int px, double zoom);
 // settle steps and clamped to config::desktop_scale_min and _max.
 double stepped_scale(double scale, int steps);
 
+// Where a window's frame stands after moving from the view `seen` of one
+// screen to the view `into` of another: the same share of the way across and
+// down, kept inside `usable` (what the bars leave of `into`), against its top
+// left corner when the frame is larger than that. The frame's new origin.
+Point screen_landing(const Rect &frame, const Rect &seen, const Rect &into,
+	const Rect &usable);
+
 // The candidate closest to (ox, oy) in direction (dx, dy): its centre must lie within
 // max_angle_deg of the direction, and distance off-axis is penalised so the most "straight
 // ahead" neighbour wins over a slightly nearer diagonal one. `exclude` is skipped.

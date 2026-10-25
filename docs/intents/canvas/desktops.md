@@ -36,10 +36,11 @@ dialog aside: it floats over the window it blocks
   the two desktops, so a working arrangement survives the merge.
 - **One owner for what a frame does to windows.** Removing a desktop,
   moving it, abandoning it and combining into it are the canvas's
-  actions, whether a tab, a key, a gesture or a drag asks. They alone
-  decide what happens to windows (a moved tiled desktop carries its
-  windows; a removed one drops them from its board), so no way in
-  differs from another.
+  actions, whether a tab, a key, a gesture or a drag asks. So is
+  carrying a window to another desktop or screen. They alone decide
+  what happens to windows (a moved tiled desktop carries its windows; a
+  removed one drops them from its board; a carried window takes its
+  restore box and leaves its board), so no way in differs from another.
 - **Ids are the smallest unused number**, matching Windows' virtual
   desktop numbering that `Super+1..9` addresses
   ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)).
@@ -106,9 +107,33 @@ desktop's frame covers its centre, or to none.
 
 The other desktop's windows move into this one, keeping their relative
 layout (translated by the offset between the desktops); the other
-desktop is removed. The combine is into the desktop under the pointer
-or the target ([overview.md](overview.md)); the source is the nearest
-other desktop.
+desktop is removed. Every window the other desktop holds goes, a
+minimized one too: it is not drawn, but it keeps the place it comes
+back to, and that place moves with the rest; it joins a tiled desktop's
+board when it is restored. The combine is into the desktop under the
+pointer or the target ([overview.md](overview.md)); the source is the
+nearest other desktop.
+
+### Move a window
+
+A window is carried to another desktop or to another screen by the
+canvas, whichever key asks: the move keys to the desktop that way, the
+numbered ones, the keys to the screen that way
+([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)).
+A window moved to a desktop goes there as if the two desktops' centres
+were one point; a window moved to a screen lands at the same share of
+the way across and down the view that screen rests at as it had in the
+view of the screen it left, kept inside what that screen's bars leave.
+
+| Subject | Rule |
+|---|---|
+| Restore box | Goes with the window by the same offset: a maximized window moved and then restored comes back on the desktop or screen it was moved to, at its own size, never where it left |
+| Maximized | Fitted to where it lands: the viewport of the screen there, less the bars, at the scale of the view that screen shows or rests at |
+| Fullscreen | Covers where it lands, by the rules of fullscreen ([../windows/window-management.md](../windows/window-management.md)): over other windows there it takes a desktop of its own beside the landing, and the screen it landed on goes there. One already on a desktop of its own stays: that desktop is its place until it leaves fullscreen, and a hint says so |
+| Board | It leaves the board it stood on, tiled or not, and joins the board of the desktop it lands on as a window dropped there does; a maximized or fullscreen window does not keep its slice reserved on the desktop it left |
+| Dialogs | Its dialogs go with it, by the offset the window itself moved |
+| Numbered desktop | `move-to-desktop-N` makes desktop N first when it does not exist, beside desktop 1 exactly as `desktop-N` does, and the view follows the window there |
+| Screens | The cameras stay, and so does the focus; with no screen that way nothing happens |
 
 ### Scale
 

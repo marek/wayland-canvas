@@ -16,6 +16,7 @@ move because of it — they live on the canvas, not on any output.
 |---|---|
 | Camera | each output owns one camera (a centre on the canvas plus a zoom) and is in one mode at a time: normal or overview ([../canvas/infinite-canvas.md](../canvas/infinite-canvas.md), [../canvas/overview.md](../canvas/overview.md)) |
 | Layout | outputs are arranged in a global layout; the pointer position is measured in layout coordinates, and each output knows its own layout position |
+| Neighbours | the screen "that way" from another is the layout's adjacent output in that direction, of several the one nearest to where the window stands; none that way, nothing. The move-to-screen keys use it ([../canvas/desktops.md](../canvas/desktops.md)) |
 | Membership | nothing about a window is per-output: a window lives at a canvas position and is shown by whichever outputs' viewports cover it |
 | Desktop 1 | the first output creates Desktop 1 at its initial view ([../canvas/desktops.md](../canvas/desktops.md)) |
 | Usable area | a screen-sized box inset by that output's layer surfaces' exclusive zones; maximized windows, tiled windows and new windows keep inside it ([../windows/window-management.md](../windows/window-management.md)) |

@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <memory>
 #include <vector>
+#include "core/geometry.h"
 #include "core/util.h"
 
 class Output;
@@ -41,6 +42,10 @@ public:
 	void damage_all();
 	// The output whose layout rectangle holds the point.
 	Output *at(double lx, double ly) const;
+	// The output next to `from` in the layout toward (dx, dy), one of them
+	// -1 or 1 and the other 0; of several, the nearest to the layout point
+	// `at`. nullptr when none lies that way.
+	Output *adjacent(const Output &from, int dx, int dy, Point at) const;
 	// The output the pointer is on, else the first one: nullptr only with none.
 	// `except` is an output going away: never the answer, so the answer is the
 	// output the pointer lands on once it is gone.

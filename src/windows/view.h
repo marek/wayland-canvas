@@ -63,6 +63,10 @@ public:
 	void set_tiled(bool tiled); // the xdg tiled state only, no move or resize
 	// Slice placement: sized to the slice's box and told it is tiled.
 	void set_frame(wlr_box frame);
+	// A maximized or fullscreen window takes the position and size of the
+	// area it fills (windows/placement.h), on the screen `on` or where it
+	// stands; false, and nothing done, for a window in its own box.
+	bool fit_area(const Output *on = nullptr);
 	void move(int x, int y);
 	// Moves the window and the box it restores to by the same offset.
 	void translate(int dx, int dy);

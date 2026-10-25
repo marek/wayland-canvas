@@ -166,17 +166,56 @@ void act_move_dir(Server &server, Output *output, KeyArg arg) {
 		cur != nullptr ? std::optional<DesktopId>{cur->id()} : std::nullopt);
 
 	if (target != nullptr) {
-		Point centre = target->centre();
-		view->move(static_cast<int>(std::round(view->x + centre.x - ox)),
-			static_cast<int>(std::round(view->y + centre.y - oy)));
-		output->goto_desktop(*target);
-	} else {
-		view->move(static_cast<int>(std::round(view->x + dir.dx * output->width)),
-			static_cast<int>(std::round(view->y + dir.dy * output->height)));
+		if (Desktop *follow = server.canvas.move_to_desktop(*view, *target, *output)) {
+			output->goto_desktop(*follow);
+		}
+	} else if (server.canvas.move_window(*view,
+			static_cast<int>(std::round(dir.dx * output->width)),
+			static_cast<int>(std::round(dir.dy * output->height)))) {
 		view->reveal();
 	}
-	// The move may have taken the view in or out of a grid.
-	server.canvas.settle(*view);
+}
+
+// Super+Alt+1 ... 9: the focused window to desktop N, made beside desktop 1
+// when it is missing the way Super+N makes it, and the view after it.
+void act_move_to_desktop(Server &server, Output *output, KeyArg arg) {
+	View *view = server.focus.focused_view();
+	if (view == nullptr || !view->mapped || output == nullptr
+			|| !server.canvas.movable(*view)) {
+		return;
+	}
+	int number = std::get<int>(arg);
+	Desktop *target = server.canvas.desktops.by_number(number);
+	if (target == nullptr) {
+		target = &server.canvas.desktops.create_beside(number, *output);
+	}
+	if (Desktop *follow = server.canvas.move_to_desktop(*view, *target, *output)) {
+		output->goto_desktop(*follow);
+	}
+}
+
+// Super+Shift+arrows: the focused window to the screen that way in the output
+// layout, nothing when there is none. The cameras stay and so does the focus.
+void act_move_to_screen(Server &server, Output *output, KeyArg arg) {
+	Dir dir = std::get<Dir>(arg);
+	View *view = server.focus.focused_view();
+	if (view == nullptr || !view->mapped || view->minimized || output == nullptr) {
+		return;
+	}
+	// The screen the window is on: the pointer's when it shows the window.
+	Rect frame = view->frame_rect();
+	Output *from = output->viewport().contains(frame.cx(), frame.cy())
+		? output : server.outputs.showing(frame.cx(), frame.cy());
+	if (from == nullptr) {
+		from = output;
+	}
+	// Of several screens that way, the one nearest where the window is.
+	Point local = from->canvas_to_local(frame.cx(), frame.cy());
+	Point at{from->lx + clampd(local.x, 0, from->width),
+		from->ly + clampd(local.y, 0, from->height)};
+	if (Output *to = server.outputs.adjacent(*from, dir.dx, dir.dy, at)) {
+		server.canvas.move_to_screen(*view, *from, *to);
+	}
 }
 
 void act_pan(Server &, Output *output, KeyArg arg) {
@@ -458,6 +497,19 @@ constexpr std::array runners = {
 	Runner{settings::Scope::global, "desktop-7", act_goto_desktop, 7},
 	Runner{settings::Scope::global, "desktop-8", act_goto_desktop, 8},
 	Runner{settings::Scope::global, "desktop-9", act_goto_desktop, 9},
+	Runner{settings::Scope::global, "move-to-desktop-1", act_move_to_desktop, 1},
+	Runner{settings::Scope::global, "move-to-desktop-2", act_move_to_desktop, 2},
+	Runner{settings::Scope::global, "move-to-desktop-3", act_move_to_desktop, 3},
+	Runner{settings::Scope::global, "move-to-desktop-4", act_move_to_desktop, 4},
+	Runner{settings::Scope::global, "move-to-desktop-5", act_move_to_desktop, 5},
+	Runner{settings::Scope::global, "move-to-desktop-6", act_move_to_desktop, 6},
+	Runner{settings::Scope::global, "move-to-desktop-7", act_move_to_desktop, 7},
+	Runner{settings::Scope::global, "move-to-desktop-8", act_move_to_desktop, 8},
+	Runner{settings::Scope::global, "move-to-desktop-9", act_move_to_desktop, 9},
+	Runner{settings::Scope::global, "move-to-screen-left", act_move_to_screen, Dir{-1, 0}},
+	Runner{settings::Scope::global, "move-to-screen-right", act_move_to_screen, Dir{1, 0}},
+	Runner{settings::Scope::global, "move-to-screen-up", act_move_to_screen, Dir{0, -1}},
+	Runner{settings::Scope::global, "move-to-screen-down", act_move_to_screen, Dir{0, 1}},
 	Runner{settings::Scope::global, "zoom-reset", act_reset_scale, 0},
 	Runner{settings::Scope::global, "zoom-in", act_zoom_step, 1},
 	Runner{settings::Scope::global, "zoom-out", act_zoom_step, -1},

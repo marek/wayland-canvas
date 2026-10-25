@@ -226,15 +226,7 @@ void View::set_mode(WindowMode want) {
 			server.focus.raise(*this);
 		}
 	}
-	// fullscreen_area again: a window that moved to a desktop of its own gets that desktop's frame
-	if (std::optional<wlr_box> area = area_for(*this, want)) {
-		int tb = deco.titlebar();
-		x = area->x;
-		y = area->y + tb;
-		if (is_initialized(*this)) {
-			configure_size(area->width, area->height - tb);
-		}
-	} else if (is_initialized(*this)) {
+	if (!fit_area() && is_initialized(*this)) {
 		if (!wlr_box_empty(&saved)) {
 			configure_size(saved.width, saved.height);
 			x = saved.x;
@@ -251,6 +243,20 @@ void View::set_mode(WindowMode want) {
 		// the stale maximized or fullscreen geometry would lose its slice.
 		settle_pending = true;
 	}
+}
+
+bool View::fit_area(const Output *on) {
+	std::optional<wlr_box> area = area_for(*this, mode, on);
+	if (!area.has_value()) {
+		return false;
+	}
+	int tb = deco.titlebar();
+	x = area->x;
+	y = area->y + tb;
+	if (is_initialized(*this)) {
+		configure_size(area->width, area->height - tb);
+	}
+	return true;
 }
 
 void View::switch_mode(WindowMode want) {

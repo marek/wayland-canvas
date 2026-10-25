@@ -76,6 +76,8 @@ recorded there reads `Super+T` too.
 | Super+Tab, Super+W | `overview` | Toggle overview |
 | Super+Ctrl+arrows | `hop-left` … `hop-down` | Go to the desktop in that direction (none that way: stay) |
 | Super+Ctrl+Shift+arrows | `move-left` … `move-down` | Move the focused window to that desktop and follow |
+| Super+Alt+1…9 | `move-to-desktop-1` … `move-to-desktop-9` | Move the focused window to desktop N and follow (made beside desktop 1 when it does not exist) |
+| Super+Shift+arrows | `move-to-screen-left` … `move-to-screen-down` | Move the focused window to the screen in that direction, to the same place in its view; nothing when there is no screen that way |
 | Super+Alt+arrows | `pan-left` … `pan-down` | Look a third of a screen away |
 | Double Super | `pan-back` | Back to the view you looked away from |
 | Super+Ctrl+D / Super+Ctrl+F4 | `pin-desktop` / `abandon-desktop` | Make the current view a desktop / abandon the current desktop |

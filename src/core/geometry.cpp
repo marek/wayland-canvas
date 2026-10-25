@@ -81,6 +81,18 @@ double stepped_scale(double scale, int steps) {
 		config::desktop_scale_min, config::desktop_scale_max);
 }
 
+Point screen_landing(const Rect &frame, const Rect &seen, const Rect &into,
+		const Rect &usable) {
+	double across = seen.w > 0 ? (frame.cx() - seen.x) / seen.w : 0.5;
+	double down = seen.h > 0 ? (frame.cy() - seen.y) / seen.h : 0.5;
+	double x = into.x + across * into.w - frame.w / 2;
+	double y = into.y + down * into.h - frame.h / 2;
+	return Point{
+		clampd(x, usable.x, std::fmax(usable.x, usable.x + usable.w - frame.w)),
+		clampd(y, usable.y, std::fmax(usable.y, usable.y + usable.h - frame.h)),
+	};
+}
+
 std::optional<std::size_t> nav_pick_direction(double ox, double oy, double dx, double dy,
 	std::span<const Rect> candidates, std::optional<std::size_t> exclude,
 	double max_angle_deg) {

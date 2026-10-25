@@ -58,6 +58,13 @@ window keeps its title bar and loses its border
 ([title-bars.md](title-bars.md)); the pre-maximize content box is
 saved and restored on unmaximize.
 
+A maximized window carried to another desktop or screen
+([../canvas/desktops.md](../canvas/desktops.md)) is fitted at once to the
+area where it lands, by the same precedence: carried to a screen, the
+viewport that screen rests at; carried to a desktop no screen shows, that
+desktop's box. Its saved box goes with it, so unmaximize puts it back on
+the desktop or screen it was carried to.
+
 Fullscreen covers the output viewport with no decorations at all, and
 is raised. A window that would cover other windows goes to a desktop of
 its own instead, the way macOS gives it a space of its own, so the desktop
@@ -73,6 +80,7 @@ in place, as Windows does
 | Meanwhile | the desktop is like any other: hops, Super+N and the overview reach it |
 | Back | leaving fullscreen by any path — its own request, Super+F, a maximize — puts the window and its dialogs back where they came from and removes the desktop; a screen still on that desktop goes back to the one the window came from |
 | Closed | a window closed while fullscreen takes its desktop with it, and a screen on it goes back the same way |
+| Moved | a fullscreen window carried to another desktop or screen ([../canvas/desktops.md](../canvas/desktops.md)) covers where it lands, by the rules above: in place when alone there, on a desktop of its own beside the landing when it would cover other windows, and then the screen it landed on goes there. A window already on a desktop of its own is not carried: that desktop is its place until it leaves fullscreen, and a hint says so |
 
 Minimize hides the window from rendering and from input; the state is
 published on its foreign-toplevel handle

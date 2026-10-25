@@ -512,6 +512,8 @@ scenarios = ['gestures', 'input',
 	'launcher', 'ipc', 'capture', 'lock',
 	'nightlight', 'touch', 'viewgone', 'xwayland',
 	'switcher',
+	'moves',
+	'boards',
 	# adds the capture core, the capture protocols and the portal; skips its
 	# portal phase itself when the tooling is missing
 	'sharing', 'foreign', 'bar', 'session']
@@ -649,6 +651,16 @@ if runnable.length() > 0
 		dependencies: [wayland_client],
 	)
 	scenario_env.set('CANVAS_GESTURE_CLIENT', gesture_client.full_path())
+	# A many-windows client of the scenarios' own: dozens of small xdg
+	# toplevels from one process, for what is only true of a crowded desktop.
+	windows_client = executable(
+		'windows-client',
+		'tests/clients/windows-client.c',
+		client_protocols,
+		c_args: ['-Wno-unused-parameter'],
+		dependencies: [wayland_client],
+	)
+	scenario_env.set('CANVAS_WINDOWS_CLIENT', windows_client.full_path())
 	# An X11 client of the scenarios' own: this machine has no xterm or
 	# xeyes, and the X11 half must be proven by a real X client.
 	x11_client = executable(

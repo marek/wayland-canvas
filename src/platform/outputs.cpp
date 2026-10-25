@@ -77,6 +77,23 @@ Output *Outputs::at(double lx, double ly) const {
 	return wlr != nullptr ? static_cast<Output *>(wlr->data) : nullptr;
 }
 
+Output *Outputs::adjacent(const Output &from, int dx, int dy, Point at) const {
+	uint32_t direction = 0;
+	if (dx < 0) {
+		direction |= WLR_DIRECTION_LEFT;
+	} else if (dx > 0) {
+		direction |= WLR_DIRECTION_RIGHT;
+	}
+	if (dy < 0) {
+		direction |= WLR_DIRECTION_UP;
+	} else if (dy > 0) {
+		direction |= WLR_DIRECTION_DOWN;
+	}
+	wlr_output *wlr = wlr_output_layout_adjacent_output(server_.output_layout,
+		static_cast<wlr_direction>(direction), from.wlr, at.x, at.y);
+	return wlr != nullptr ? static_cast<Output *>(wlr->data) : nullptr;
+}
+
 Output *Outputs::under_cursor(const Output *except) const {
 	Output *output = at(server_.cursor->x, server_.cursor->y);
 	if (output != nullptr && output != except) {

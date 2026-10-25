@@ -69,9 +69,13 @@ void FullscreenDesktops::enter(View &view, wlr_box covers) {
 	}
 }
 
-std::optional<wlr_box> FullscreenDesktops::area(const View &view) const {
+Desktop *FullscreenDesktops::own_desktop(const View &view) const {
 	const Away *away = find(view);
-	const Desktop *own = away != nullptr ? server_.canvas.desktops.find(away->own) : nullptr;
+	return away != nullptr ? server_.canvas.desktops.find(away->own) : nullptr;
+}
+
+std::optional<wlr_box> FullscreenDesktops::area(const View &view) const {
+	const Desktop *own = own_desktop(view);
 	if (own == nullptr) {
 		return std::nullopt;
 	}

@@ -22,7 +22,9 @@ public:
 	// and the screen showing it goes there; alone there, or not yet mapped,
 	// it goes fullscreen in place.
 	void enter(View &view, wlr_box covers);
-	// The frame of the desktop `view` holds for itself while fullscreen.
+	// The desktop `view` holds for itself while fullscreen; nullptr for none.
+	Desktop *own_desktop(const View &view) const;
+	// Its frame.
 	std::optional<wlr_box> area(const View &view) const;
 	// A window out of fullscreen, or gone, comes back with its dialogs, its
 	// desktop goes, and a screen still on it returns to the desktop it came

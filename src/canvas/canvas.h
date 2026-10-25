@@ -16,9 +16,12 @@ class Canvas {
 public:
 	explicit Canvas(Server &server);
 
-	// Mapped, unminimized views whose centre lies in `box`, topmost first,
-	// up to `box_views_max` (canvas.cpp).
-	std::vector<View *> views_in(wlr_box box) const;
+	// Whether views_in takes the minimized ones: they hold a place on the
+	// canvas they come back to.
+	enum class Minimized { skip, take };
+	// Mapped views whose centre lies in `box`, topmost first; the minimized
+	// ones only when taken.
+	std::vector<View *> views_in(wlr_box box, Minimized minimized = Minimized::skip) const;
 	// The desktop whose board holds the view, else the one its centre lies in.
 	Desktop *desktop_of(const View &view);
 	// The views in `area` whose kind tiles, as slices on a one-shot board,
@@ -56,6 +59,29 @@ public:
 	void abandon(std::optional<DesktopId> desktop);
 	// The views in `from_area` move into `into`, keeping their offsets; `from` is removed.
 	void combine(DesktopId into, DesktopId from, wlr_box from_area);
+	// Carries a window by (dx, dy) to stand on another desktop or screen,
+	// the box it restores to with it. A maximized window is fitted to the
+	// maximize area where it lands; a fullscreen one covers where it lands,
+	// on a desktop of its own when that is over other windows (the rules of
+	// windows/window-management.md). It leaves the board it stood on and
+	// joins the one it lands on, as settle does. False, and nothing moved,
+	// for a window that is not movable.
+	bool move_window(View &view, int dx, int dy);
+	// Whether the window can be carried: not one fullscreen on a desktop of
+	// its own, which is its place until it leaves fullscreen; a hint says so.
+	bool movable(const View &view) const;
+	// move_window to `target`, the window keeping its offset from the centre
+	// of the desktop it stands on, from the centre of `seen_on`'s view when
+	// it stands on none. The cameras stay. Returns the desktop the view
+	// follows to: `target`, or the desktop of its own a fullscreen window
+	// over other windows there was given; nullptr when the window did not move.
+	Desktop *move_to_desktop(View &view, Desktop &target, const Output &seen_on);
+	// move_window to the screen `to`: the window lands at the same place
+	// relative to the view `to` rests at as it has in the view `from` rests
+	// at, inside what `to`'s bars leave; a maximized or fullscreen window is
+	// fitted to `to`'s area. The cameras stay, but for a screen that follows
+	// a fullscreen window to the desktop of its own.
+	bool move_to_screen(View &view, const Output &from, const Output &to);
 	// Combines the desktop nearest `into` into it (combine), or says why
 	// nothing is combined.
 	void combine_nearest(std::optional<DesktopId> into);
@@ -78,6 +104,9 @@ public:
 	FullscreenDesktops fullscreen_desktops;
 
 private:
+	// move_window's work: `on` is the screen the window lands on, null for a
+	// landing known by its place on the canvas.
+	bool carry(View &view, int dx, int dy, const Output *on);
 	// The views the desktop's board holds: mapped, unminimized, and held by
 	// membership through zooms and states. Maximize and fullscreen keep their
 	// slice reserved while they last.

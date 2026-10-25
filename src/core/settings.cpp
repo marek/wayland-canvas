@@ -54,6 +54,14 @@ const std::vector<ActionDef> &registry() {
 		add(Scope::global, "Windows", "snap-up", "Snap up (maximize when floating)",
 			{"Super+Up"});
 		add(Scope::global, "Windows", "snap-down", "Snap down", {"Super+Down"});
+		add(Scope::global, "Windows", "move-to-screen-left",
+			"Move the window to the screen on the left", {"Super+Shift+Left"});
+		add(Scope::global, "Windows", "move-to-screen-right",
+			"Move the window to the screen on the right", {"Super+Shift+Right"});
+		add(Scope::global, "Windows", "move-to-screen-up",
+			"Move the window to the screen above", {"Super+Shift+Up"});
+		add(Scope::global, "Windows", "move-to-screen-down",
+			"Move the window to the screen below", {"Super+Shift+Down"});
 		add(Scope::global, "Canvas", "overview", "Overview",
 			{"Super+Tab", "Super+W"});
 		add(Scope::global, "Canvas", "hop-left", "Hop left", {"Super+Ctrl+Left"});
@@ -88,6 +96,24 @@ const std::vector<ActionDef> &registry() {
 		add(Scope::global, "Desktops", "desktop-7", "Desktop 7", {"Super+7"});
 		add(Scope::global, "Desktops", "desktop-8", "Desktop 8", {"Super+8"});
 		add(Scope::global, "Desktops", "desktop-9", "Desktop 9", {"Super+9"});
+		add(Scope::global, "Desktops", "move-to-desktop-1", "Move the window to desktop 1",
+			{"Super+Alt+1"});
+		add(Scope::global, "Desktops", "move-to-desktop-2", "Move the window to desktop 2",
+			{"Super+Alt+2"});
+		add(Scope::global, "Desktops", "move-to-desktop-3", "Move the window to desktop 3",
+			{"Super+Alt+3"});
+		add(Scope::global, "Desktops", "move-to-desktop-4", "Move the window to desktop 4",
+			{"Super+Alt+4"});
+		add(Scope::global, "Desktops", "move-to-desktop-5", "Move the window to desktop 5",
+			{"Super+Alt+5"});
+		add(Scope::global, "Desktops", "move-to-desktop-6", "Move the window to desktop 6",
+			{"Super+Alt+6"});
+		add(Scope::global, "Desktops", "move-to-desktop-7", "Move the window to desktop 7",
+			{"Super+Alt+7"});
+		add(Scope::global, "Desktops", "move-to-desktop-8", "Move the window to desktop 8",
+			{"Super+Alt+8"});
+		add(Scope::global, "Desktops", "move-to-desktop-9", "Move the window to desktop 9",
+			{"Super+Alt+9"});
 		add(Scope::global, "Desktops", "zoom-reset", "Back to 100 %", {"Super+0"});
 		add(Scope::global, "Desktops", "zoom-in", "Zoom in",
 			{"Super+Equal", "Super+Plus", "Super+KP_Add"});

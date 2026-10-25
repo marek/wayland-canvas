@@ -12,12 +12,10 @@
 #include "core/box.h"
 #include "core/config.h"
 #include "core/server.h"
+#include "windows/placement.h"
 #include "windows/view.h"
 
 namespace {
-
-// Cap on the views a tile, combine or board pass collects; the rest stay untouched.
-constexpr std::size_t box_views_max = 64;
 
 // The board's slices as canvas boxes.
 wlr_box slice_frame(const Rect &area, const Slice &slice) {
@@ -33,19 +31,28 @@ bool standing_before(const View *a, const View *b) {
 	return ra.cx() < rb.cx();
 }
 
+// The frame a window rests in: its own, and for a maximized or fullscreen one
+// the frame its restore box would have.
+wlr_box resting_frame(const View &view) {
+	if (view.mode == WindowMode::normal || wlr_box_empty(&view.saved)) {
+		return view.frame_box();
+	}
+	int tb = view.deco.ssd ? config::titlebar_height : 0;
+	int bw = view.deco.ssd ? config::border_width : 0;
+	return wlr_box{view.saved.x - bw, view.saved.y - tb - bw,
+		view.saved.width + 2 * bw, view.saved.height + tb + 2 * bw};
+}
+
 } // namespace
 
 Canvas::Canvas(Server &server)
 	: desktops(server), fullscreen_desktops(server), server_(server) {
 }
 
-std::vector<View *> Canvas::views_in(wlr_box box) const {
+std::vector<View *> Canvas::views_in(wlr_box box, Minimized minimized) const {
 	std::vector<View *> out;
 	for (View *view : server_.views) {
-		if (out.size() == box_views_max) {
-			break;
-		}
-		if (!view->mapped || view->minimized) {
+		if (!view->mapped || (view->minimized && minimized == Minimized::skip)) {
 			continue;
 		}
 		Point centre = box_centre(view->frame_box());
@@ -72,9 +79,6 @@ Desktop *Canvas::desktop_of(const View &view) {
 std::vector<View *> Canvas::board_views(const Desktop &desktop) {
 	std::vector<View *> out;
 	for (View *view : server_.views) {
-		if (out.size() == box_views_max) {
-			break;
-		}
 		// Minimized windows keep their slice remembered but hold none of the
 		// board while they are away.
 		if (view->seated_on(desktop.id()) && view->mapped && !view->minimized) {
@@ -147,9 +151,6 @@ void Canvas::toggle_tiling(DesktopId id) {
 		// order of where it stands; maximized and fullscreen ones stay off it.
 		std::vector<View *> standing;
 		for (View *view : server_.views) {
-			if (standing.size() == box_views_max) {
-				break;
-			}
 			if (view->mapped && !view->minimized && view->mode == WindowMode::normal
 					&& desktop->contains(
 						view->frame_rect().cx(), view->frame_rect().cy())) {
@@ -349,6 +350,87 @@ void Canvas::settle(View &view) {
 	view.set_tiled(false);
 }
 
+bool Canvas::movable(const View &view) const {
+	if (fullscreen_desktops.own_desktop(view) == nullptr) {
+		return true;
+	}
+	server_.hint.set("Leave fullscreen to move the window");
+	return false;
+}
+
+bool Canvas::move_window(View &view, int dx, int dy) {
+	return carry(view, dx, dy, nullptr);
+}
+
+Desktop *Canvas::move_to_desktop(View &view, Desktop &target, const Output &seen_on) {
+	Point from;
+	if (Desktop *cur = desktop_of(view)) {
+		from = cur->centre();
+	} else {
+		Rect seen = seen_on.viewport();
+		from = Point{seen.cx(), seen.cy()};
+	}
+	Point to = target.centre();
+	if (!carry(view, static_cast<int>(std::round(to.x - from.x)),
+			static_cast<int>(std::round(to.y - from.y)), nullptr)) {
+		return nullptr;
+	}
+	Desktop *own = fullscreen_desktops.own_desktop(view);
+	return own != nullptr ? own : &target;
+}
+
+bool Canvas::move_to_screen(View &view, const Output &from, const Output &to) {
+	Camera leaving = resting_view(from), landing = resting_view(to);
+	Rect into = landing.viewport(to.width, to.height);
+	Rect usable = rect_of_box(to.usable_canvas_box(box_of_viewport(into), landing.zoom));
+	if (usable.w < 1 || usable.h < 1) {
+		usable = into;
+	}
+	// Where the restore box stands, so a maximized window restores onto the
+	// screen it moved to.
+	Rect rest = rect_of_box(resting_frame(view));
+	Point at = screen_landing(rest, leaving.viewport(from.width, from.height), into, usable);
+	return carry(view, static_cast<int>(std::round(at.x - rest.x)),
+		static_cast<int>(std::round(at.y - rest.y)), &to);
+}
+
+bool Canvas::carry(View &view, int dx, int dy, const Output *on) {
+	if (!view.mapped || !movable(view)) {
+		return false;
+	}
+	wlr_box was = view.frame_box();
+	view.translate(dx, dy);
+	if (view.board_seat.has_value()) {
+		// Settle lets a normal window carried off its board go; a maximized
+		// or fullscreen one would keep its slice reserved on the old desktop.
+		Desktop *home = desktops.find(view.board_seat->desktop);
+		Point centre = box_centre(view.frame_box());
+		if (home == nullptr || !home->tiling() || !home->contains(centre.x, centre.y)) {
+			leave_board(view);
+		}
+	}
+	// A maximized or fullscreen window fills where it lands; fullscreen over
+	// other windows there goes on to a desktop of its own, made beside the
+	// right one because the window is at the screen it lands on by now.
+	bool fitted = view.fit_area(on);
+	// The window's dialogs stand over it still.
+	wlr_box now = view.frame_box();
+	for (View *other : server_.views) {
+		if (other->shell_parent() == &view) {
+			other->translate(now.x - was.x, now.y - was.y);
+		}
+	}
+	if (view.mode == WindowMode::fullscreen) {
+		fullscreen_desktops.enter(view, fullscreen_area(view, on));
+		fitted = view.fit_area(on) || fitted;
+	}
+	if (fitted) {
+		view.visibility_changed();
+	}
+	settle(view);
+	return true;
+}
+
 void Canvas::remove_desktop(DesktopId id) {
 	Desktop *desktop = desktops.find(id);
 	if (desktop != nullptr && desktop->tiling()) {
@@ -408,7 +490,14 @@ void Canvas::combine(DesktopId into, DesktopId from, wlr_box from_area) {
 	}
 	int dx = into_desktop->frame().x - from_area.x;
 	int dy = into_desktop->frame().y - from_area.y;
-	std::vector<View *> incoming = views_in(from_area);
+	std::vector<View *> incoming = views_in(from_area, Minimized::take);
+	// The board holds its windows past a zoom that moved the frame off them.
+	for (View *view : server_.views) {
+		if (view->mapped && view->seated_on(from)
+				&& std::ranges::find(incoming, view) == incoming.end()) {
+			incoming.push_back(view);
+		}
+	}
 	for (View *view : incoming) {
 		view->translate(dx, dy);
 		// Whatever board they came from is gone with their desktop.
@@ -421,7 +510,8 @@ void Canvas::combine(DesktopId into, DesktopId from, wlr_box from_area) {
 	if (into_desktop->tiling()) {
 		// The incoming windows join the board like new ones.
 		for (View *view : incoming) {
-			if (view->mode == WindowMode::normal) {
+			// A minimized window joins when it is restored.
+			if (view->mode == WindowMode::normal && !view->minimized) {
 				join(*into_desktop, *view);
 			}
 		}

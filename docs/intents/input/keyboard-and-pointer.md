@@ -62,7 +62,9 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
 | Super+F | `fullscreen` | Fullscreen toggle |
 | Super+Tab, Super+W | `overview` | Overview toggle ([../canvas/overview.md](../canvas/overview.md)) |
 | Super+Ctrl+Arrows | `hop-left` … `hop-down` | Hop, as a 3-finger swipe does: the desktop in that direction; none that way, the view stays ([../canvas/infinite-canvas.md](../canvas/infinite-canvas.md)) |
-| Super+Ctrl+Shift+Arrows | `move-left` … `move-down` | Move the focused window to that desktop and follow |
+| Super+Ctrl+Shift+Arrows | `move-left` … `move-down` | Move the focused window to that desktop and follow; the window's restore box, maximize and board go with it ([../canvas/desktops.md](../canvas/desktops.md)) |
+| Super+Alt+1..9 | `move-to-desktop-1` … `move-to-desktop-9` | Move the focused window to desktop N and follow, making desktop N beside desktop 1 first when it does not exist, as `desktop-N` does ([../canvas/desktops.md](../canvas/desktops.md)) |
+| Super+Shift+Arrows | `move-to-screen-left` … `move-to-screen-down` | Move the focused window to the screen that way in the output layout, to the same place in that screen's view; the cameras and the focus stay, and with no screen that way nothing happens ([../canvas/desktops.md](../canvas/desktops.md), [../platform/outputs.md](../platform/outputs.md)) |
 | Super+Alt+Arrows | `pan-left` … `pan-down` | Look away by a third of a screen ([../canvas/infinite-canvas.md](../canvas/infinite-canvas.md)) |
 | Double Super (`Super Super`) | `pan-back` | Back to the view a look away left: the drags, scrolls and keys that panned it undone at once ([../canvas/infinite-canvas.md](../canvas/infinite-canvas.md)) |
 | Super+Ctrl+D | `pin-desktop` | Pin the current view as a new desktop ([../canvas/desktops.md](../canvas/desktops.md)) |

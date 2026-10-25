@@ -22,9 +22,15 @@ wlr_box inset_usable(const Output *output, wlr_box area, double zoom) {
 	return inset;
 }
 
-// The viewport of the output showing the view's frame centre in normal mode,
-// else its desktop box, else a screen-sized box centred on the frame.
-wlr_box maximize_area(View &view) {
+// The viewport of `on`, else of the output showing the view's frame centre in
+// normal mode, else its desktop box, else a screen-sized box centred on the
+// frame.
+wlr_box maximize_area(View &view, const Output *on) {
+	if (on != nullptr) {
+		Camera cam = resting_view(*on);
+		return inset_usable(on, box_of_viewport(cam.viewport(on->width, on->height)),
+			cam.zoom);
+	}
 	Rect frame = view.frame_rect();
 	Output *picked = view.server.outputs.showing(frame.cx(), frame.cy(),
 		Outputs::Showing::normal_view);
@@ -149,17 +155,26 @@ void centre_in(View &view, const Opening &opening) {
 
 } // namespace
 
-// Fullscreen covers the whole output viewport, no decorations, no inset; a
-// window on a desktop of its own covers that desktop.
-wlr_box fullscreen_area(View &view) {
+// Fullscreen covers the whole viewport of `on`, else of the output showing the
+// window's frame centre, else its desktop's frame, else the viewport of the
+// output under the cursor; no decorations, no inset. A window on a desktop of
+// its own covers that desktop.
+wlr_box fullscreen_area(View &view, const Output *on) {
 	if (std::optional<wlr_box> own = view.server.canvas.fullscreen_desktops.area(view)) {
 		return *own;
 	}
-	Rect frame = view.frame_rect();
-	Output *picked = view.server.outputs.showing(frame.cx(), frame.cy());
-	if (picked == nullptr) {
-		picked = view.server.outputs.under_cursor();
+	if (on != nullptr) {
+		Camera cam = resting_view(*on);
+		return box_of_viewport(cam.viewport(on->width, on->height));
 	}
+	Rect frame = view.frame_rect();
+	if (Output *shown = view.server.outputs.showing(frame.cx(), frame.cy())) {
+		return box_of_viewport(shown->viewport());
+	}
+	if (Desktop *desktop = view.server.canvas.desktop_of(view)) {
+		return desktop->frame();
+	}
+	Output *picked = view.server.outputs.under_cursor();
 	if (picked == nullptr) {
 		return wlr_box{
 			static_cast<int>(std::round(frame.cx())) - 640,
@@ -170,14 +185,18 @@ wlr_box fullscreen_area(View &view) {
 	return box_of_viewport(picked->viewport());
 }
 
-std::optional<wlr_box> area_for(View &view, WindowMode mode) {
+std::optional<wlr_box> area_for(View &view, WindowMode mode, const Output *on) {
 	if (mode == WindowMode::maximized) {
-		return maximize_area(view);
+		return maximize_area(view, on);
 	}
 	if (mode == WindowMode::fullscreen) {
-		return fullscreen_area(view);
+		return fullscreen_area(view, on);
 	}
 	return std::nullopt;
+}
+
+Camera resting_view(const Output &output) {
+	return output.overview.active() ? output.overview.home() : output.camera.destination();
 }
 
 bool shown_anywhere(const View &view) {

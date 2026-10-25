@@ -401,6 +401,44 @@ void test_stepped_scale() {
 	check_near(stepped_scale(1.0, 0), 1.0, 1e-9);
 }
 
+// A window moved to another screen keeps its place in the view and stays in
+// what the bars leave.
+void test_screen_landing() {
+	const Rect seen{0, 0, 1000, 500};
+	// The same share of a larger view on the right: a window in the middle
+	// of the first lands in the middle of the second.
+	const Rect big{1000, 0, 2000, 1000};
+	const Rect frame{400, 200, 200, 100};
+	Point at = screen_landing(frame, seen, big, big);
+	check_near(at.x, 1000 + 0.5 * 2000 - 100, 1e-9);
+	check_near(at.y, 0.5 * 1000 - 50, 1e-9);
+	// A window near the right edge lands near it, the same share along.
+	const Rect bar_left{1100, 0, 1900, 1000};
+	const Rect edge{800, 400, 200, 100};
+	at = screen_landing(edge, seen, big, bar_left);
+	check_near(at.x, 1000 + 0.9 * 2000 - 100, 1e-9);
+	check_near(at.y, 0.9 * 1000 - 50, 1e-9);
+	// A window wider than the share leaves of the view is held inside it.
+	const Rect wide{500, 0, 1000, 100};
+	at = screen_landing(wide, seen, big, bar_left);
+	check_near(at.x, 3000 - 1000, 1e-9);
+	// A window at the left edge is pushed clear of the bar.
+	const Rect left{0, 0, 100, 100};
+	at = screen_landing(left, seen, big, bar_left);
+	check_near(at.x, 1100, 1e-9);
+	check_near(at.y, 0.1 * 1000 - 50, 1e-9);
+	// A window larger than what is left stays against the top left corner.
+	const Rect huge{0, 0, 3000, 2000};
+	at = screen_landing(huge, seen, big, bar_left);
+	check_near(at.x, 1100, 1e-9);
+	check_near(at.y, 0, 1e-9);
+	// A window the first screen does not show lands inside the second.
+	const Rect off{-5000, 9000, 200, 100};
+	at = screen_landing(off, seen, big, big);
+	check_near(at.x, 1000, 1e-9);
+	check_near(at.y, 1000 - 100, 1e-9);
+}
+
 } // namespace
 
 int main() {
@@ -418,6 +456,7 @@ int main() {
 	test_fit_zoom();
 	test_canvas_units_covered();
 	test_stepped_scale();
+	test_screen_landing();
 	test_basics();
 
 	return unit::summary();
