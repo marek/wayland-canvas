@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <format>
 #include <print>
 #include <ranges>
@@ -22,10 +23,52 @@ Sequencer &sequencer() {
 	return *active;
 }
 
-Sequencer::Sequencer(std::vector<Step> steps) : steps_(std::move(steps)) {
+std::vector<std::string> selected_steps() {
+	std::vector<std::string> names;
+	const char *value = std::getenv("CANVAS_STEPS");
+	if (value == nullptr) {
+		return names;
+	}
+	for (auto name : std::string_view{value} | std::views::split(',')) {
+		std::string_view text{name.begin(), name.end()};
+		text.remove_prefix(std::min(text.find_first_not_of(' '), text.size()));
+		text.remove_suffix(text.size() - std::min(text.find_last_not_of(' ') + 1, text.size()));
+		if (!text.empty()) {
+			names.emplace_back(text);
+		}
+	}
+	return names;
+}
+
+std::vector<std::string> unknown_steps(const std::vector<Step> &steps,
+		const std::vector<std::string> &selected) {
+	std::vector<std::string> unknown;
+	for (const std::string &name : selected) {
+		if (std::ranges::find(steps, name, &Step::name) == steps.end()) {
+			unknown.push_back(name);
+		}
+	}
+	return unknown;
+}
+
+Sequencer::Sequencer(std::vector<Step> steps, std::vector<std::string> selected)
+		: steps_(std::move(steps)), selected_(std::move(selected)) {
 	active = this;
-	done_ = steps_.empty();
-	finished_ = steps_.empty();
+	index_ = next_running(0);
+	done_ = index_ == steps_.size();
+	finished_ = done_;
+}
+
+bool Sequencer::runs(std::size_t index) const {
+	return selected_.empty() || steps_[index].setup
+		|| std::ranges::find(selected_, steps_[index].name) != selected_.end();
+}
+
+std::size_t Sequencer::next_running(std::size_t index) const {
+	while (index < steps_.size() && !runs(index)) {
+		index++;
+	}
+	return index;
 }
 
 Sequencer::~Sequencer() {
@@ -55,7 +98,7 @@ Sequencer::Tick Sequencer::tick() {
 		done_ = finished_ = true;
 		return {0, true};
 	case Result::Kind::after:
-		index_++;
+		index_ = next_running(index_ + 1);
 		if (index_ == steps_.size()) {
 			done_ = finished_ = true;
 			return {0, true};
@@ -75,6 +118,11 @@ Sequencer::Tick Sequencer::tick() {
 	}
 	start_visit();
 	return {at_least_one(result.delay_ms), false};
+}
+
+int Sequencer::polls_at(const std::source_location &where) const {
+	auto found = polls_.find(key_of(where));
+	return found == polls_.end() ? 0 : found->second;
 }
 
 std::optional<Result> Sequencer::wait_for(bool ready, Wait wait, std::source_location where) {

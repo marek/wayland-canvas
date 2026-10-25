@@ -537,7 +537,7 @@ scenarios = ['gestures', 'input',
 	'nightlight', 'touch', 'viewgone', 'xwayland',
 	'switcher',
 	'moves',
-	'boards',
+	'boards', 'controls', 'dragdrop', 'twoscreens',
 	'outputs',
 	'lid',
 	'quit',
@@ -729,6 +729,35 @@ if runnable.length() > 0
 		dependencies: [wayland_client],
 	)
 	scenario_env.set('CANVAS_WINDOWS_CLIENT', windows_client.full_path())
+	# The two halves of a drag and drop between clients: one starts a drag
+	# with the serial of the press it was sent, the other takes the drop and
+	# writes down what it received.
+	drag_source_client = executable(
+		'drag-source-client',
+		'tests/clients/drag-source-client.c',
+		client_protocols,
+		c_args: ['-Wno-unused-parameter'],
+		dependencies: [wayland_client],
+	)
+	scenario_env.set('CANVAS_DRAG_SOURCE_CLIENT', drag_source_client.full_path())
+	drop_target_client = executable(
+		'drop-target-client',
+		'tests/clients/drop-target-client.c',
+		client_protocols,
+		c_args: ['-Wno-unused-parameter'],
+		dependencies: [wayland_client],
+	)
+	scenario_env.set('CANVAS_DROP_TARGET_CLIENT', drop_target_client.full_path())
+	# A window with a popup that SIGUSR1 opens and closes, reporting the
+	# scale and the outputs the popup is told.
+	popup_client = executable(
+		'popup-client',
+		'tests/clients/popup-client.c',
+		client_protocols,
+		c_args: ['-Wno-unused-parameter'],
+		dependencies: [wayland_client],
+	)
+	scenario_env.set('CANVAS_POPUP_CLIENT', popup_client.full_path())
 	# An X11 client of the scenarios' own: this machine has no xterm or
 	# xeyes, and the X11 half must be proven by a real X client.
 	x11_client = executable(

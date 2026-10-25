@@ -6,12 +6,15 @@
 #include <array>
 #include <cairo.h>
 #include <cstdint>
+#include <functional>
 #include <memory>
 #include <optional>
 #include <span>
 #include <string>
 #include <string_view>
+#include <source_location>
 #include "core/wlr.h"
+#include "harness/steps.h"
 
 namespace harness {
 
@@ -77,5 +80,19 @@ private:
 };
 
 std::optional<Image> read_shot(std::string_view name);
+
+// The wait of a check that reads the screen: shoots the screen as <name>.png
+// and, once grim is done, goes on when `ready` holds of the picture, else
+// shoots again at the next poll. A step reads
+//
+//     if (auto wait = shot_until("locked", [](const Image &screen) {
+//             return screen.share_of(fill) > 0.99; })) return *wait;
+//
+// and reads <name>.png below that line, the picture that satisfied it. Its
+// budget is spent as any wait's is (steps.h), and then the checks that
+// follow report what the screen showed.
+std::optional<Result> shot_until(std::string_view name,
+	const std::function<bool(const Image &)> &ready, Wait wait = {},
+	std::source_location where = std::source_location::current());
 
 } // namespace harness

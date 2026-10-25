@@ -1,9 +1,10 @@
 // A pointer-gestures client for the scenarios: a small solid square on the
 // overlay layer in the output's top-left corner, so a pointer put there hands
 // it the focus without a window changing any desktop. Prints MAPPED, POINTER
-// ENTER, POINTER LEAVE and every swipe and pinch the compositor forwards
+// ENTER, POINTER LEAVE and every swipe, pinch and hold the compositor forwards
 // (SWIPE|PINCH BEGIN <fingers>, UPDATE <dx> <dy> [<scale> <rotation>], END
-// <cancelled>); deltas and rotation carry one decimal, a scale two.
+// <cancelled>; HOLD BEGIN <fingers>, END <cancelled>); deltas and rotation
+// carry one decimal, a scale two.
 // --size=<px> sets the side (8). SIGTERM ends it.
 #define _GNU_SOURCE
 #include <poll.h>
@@ -25,6 +26,7 @@ static struct wl_shm *shm;
 static struct wl_seat *seat;
 static struct zwlr_layer_shell_v1 *layer_shell;
 static struct zwp_pointer_gestures_v1 *gestures;
+static uint32_t gestures_version;
 static struct wl_surface *surface;
 static struct wl_pointer *pointer;
 static int side = 8;
@@ -123,6 +125,21 @@ static const struct zwp_pointer_gesture_pinch_v1_listener pinch_listener = {
 	.end = pinch_end,
 };
 
+static void hold_begin(void *data, struct zwp_pointer_gesture_hold_v1 *hold,
+		uint32_t serial, uint32_t time, struct wl_surface *on, uint32_t fingers) {
+	say("HOLD BEGIN %u\n", fingers);
+}
+
+static void hold_end(void *data, struct zwp_pointer_gesture_hold_v1 *hold,
+		uint32_t serial, uint32_t time, int32_t cancelled) {
+	say("HOLD END %d\n", cancelled);
+}
+
+static const struct zwp_pointer_gesture_hold_v1_listener hold_listener = {
+	.begin = hold_begin,
+	.end = hold_end,
+};
+
 static void seat_capabilities(void *data, struct wl_seat *s, uint32_t capabilities) {
 	if (!(capabilities & WL_SEAT_CAPABILITY_POINTER) || pointer != NULL) {
 		return;
@@ -135,6 +152,11 @@ static void seat_capabilities(void *data, struct wl_seat *s, uint32_t capabiliti
 	struct zwp_pointer_gesture_pinch_v1 *pinch =
 		zwp_pointer_gestures_v1_get_pinch_gesture(gestures, pointer);
 	zwp_pointer_gesture_pinch_v1_add_listener(pinch, &pinch_listener, NULL);
+	if (gestures_version >= 3) {
+		struct zwp_pointer_gesture_hold_v1 *hold =
+			zwp_pointer_gestures_v1_get_hold_gesture(gestures, pointer);
+		zwp_pointer_gesture_hold_v1_add_listener(hold, &hold_listener, NULL);
+	}
 }
 
 static void seat_name(void *data, struct wl_seat *s, const char *name) {}
@@ -156,8 +178,9 @@ static void registry_global(void *data, struct wl_registry *registry, uint32_t n
 		layer_shell = wl_registry_bind(registry, name,
 			&zwlr_layer_shell_v1_interface, 1);
 	} else if (strcmp(interface, zwp_pointer_gestures_v1_interface.name) == 0) {
+		gestures_version = version < 3 ? version : 3;
 		gestures = wl_registry_bind(registry, name,
-			&zwp_pointer_gestures_v1_interface, 1);
+			&zwp_pointer_gestures_v1_interface, gestures_version);
 	}
 }
 

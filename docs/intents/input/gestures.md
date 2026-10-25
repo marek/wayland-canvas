@@ -136,6 +136,9 @@ Rules that hold across the table:
   tracking without effect ([../canvas/overview.md](../canvas/overview.md)).
 - **An abandon swipe with no desktop under the pointer and no target
   desktop**: ignored.
+- **The output under a forwarded gesture unplugged**: the client is told the
+  gesture was cancelled, once, and gets nothing more of it
+  ([../platform/outputs.md](../platform/outputs.md)).
 - **A host compositor binds the same gestures**: nested, the gestures
   may not arrive at all — [../workspace/build-and-run.md](../workspace/build-and-run.md).
 

@@ -4,6 +4,7 @@
 
 #include "core/config.h"
 #include "canvas/desktop.h"
+#include "core/process.h"
 #include "core/server.h"
 #include "core/util.h"
 #include "platform/output.h"
@@ -37,7 +38,6 @@ Output *state_output(const Gestures::State &state) {
 	return std::visit(overloaded{
 		[](const Gestures::Idle &) -> Output * { return nullptr; },
 		[](const Gestures::Ignored &) -> Output * { return nullptr; },
-		[](const Gestures::Forwarded &) -> Output * { return nullptr; },
 		[](const auto &s) -> Output * { return s.output; },
 	}, state);
 }
@@ -111,11 +111,27 @@ const Gestures::Pinch *Gestures::pinch() const {
 }
 
 void Gestures::output_gone(const Output &output) {
-	// A forwarded gesture still owes its client the end event; idle and
-	// ignored gestures hold nothing.
-	if (state_output(state_) == &output) {
-		state_ = Ignored{};
+	// A gesture forwarded to a client owes it the end event: the client is
+	// told the gesture was cancelled, while it still has the focus, and the
+	// rest of the gesture changes nothing. Idle and ignored gestures hold
+	// nothing.
+	uint32_t time = static_cast<uint32_t>(now_ms());
+	if (hold_output_ == &output) {
+		hold_end(time, true);
 	}
+	if (state_output(state_) != &output) {
+		return;
+	}
+	if (const auto *forwarded = std::get_if<Forwarded>(&state_)) {
+		if (forwarded->pinch) {
+			wlr_pointer_gestures_v1_send_pinch_end(server_.pointer_gestures,
+				server_.seat, time, true);
+		} else {
+			wlr_pointer_gestures_v1_send_swipe_end(server_.pointer_gestures,
+				server_.seat, time, true);
+		}
+	}
+	state_ = Ignored{};
 }
 
 void Gestures::decide(Pending &pending) {
@@ -185,7 +201,7 @@ void Gestures::swipe_begin(uint32_t time, uint32_t fingers) {
 		return;
 	}
 	if (out->interactive()) {
-		state_ = Forwarded{};
+		state_ = Forwarded{out};
 		wlr_pointer_gestures_v1_send_swipe_begin(server_.pointer_gestures,
 			server_.seat, time, fingers);
 		return;
@@ -405,7 +421,7 @@ void Gestures::pinch_begin(uint32_t time, uint32_t fingers, bool super) {
 		return;
 	}
 	if (fingers >= 2 && out->interactive()) {
-		state_ = Forwarded{true};
+		state_ = Forwarded{out, true};
 		wlr_pointer_gestures_v1_send_pinch_begin(server_.pointer_gestures,
 			server_.seat, time, fingers);
 		return;
@@ -570,7 +586,7 @@ void Gestures::pinch_end(uint32_t time, bool cancelled) {
 }
 
 void Gestures::hold_begin(uint32_t time, uint32_t fingers) {
-	hold_forwarded_ = false;
+	hold_output_ = nullptr;
 	Output *out = server_.outputs.under_cursor();
 	if (out == nullptr) {
 		return;
@@ -578,14 +594,14 @@ void Gestures::hold_begin(uint32_t time, uint32_t fingers) {
 	if (out->interactive()) {
 		wlr_pointer_gestures_v1_send_hold_begin(server_.pointer_gestures,
 			server_.seat, time, fingers);
-		hold_forwarded_ = true;
+		hold_output_ = out;
 	}
 }
 
 void Gestures::hold_end(uint32_t time, bool cancelled) {
-	if (hold_forwarded_) {
+	if (hold_output_ != nullptr) {
 		wlr_pointer_gestures_v1_send_hold_end(server_.pointer_gestures,
 			server_.seat, time, cancelled);
-		hold_forwarded_ = false;
+		hold_output_ = nullptr;
 	}
 }

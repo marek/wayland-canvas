@@ -23,6 +23,8 @@ constexpr int shot_poll_ms = 30;
 constexpr uint32_t step_clock_ms = 1000;
 
 wl_event_source *timer = nullptr;
+bool stepping = false;
+bool ending = false; // the last step is over; the display stops once grim is done
 
 int on_tick() {
 	// grim runs beside the compositor: the step after a shot waits for it.
@@ -30,10 +32,16 @@ int on_tick() {
 		wl_event_source_timer_update(timer, shot_poll_ms);
 		return 0;
 	}
+	if (ending) {
+		wl_display_terminate(server->display);
+		return 0;
+	}
 	advance_clock(step_clock_ms);
 	Sequencer::Tick tick = sequencer().tick();
 	if (tick.done) {
-		wl_display_terminate(server->display);
+		// A shot the last step took finishes before the display stops.
+		ending = true;
+		wl_event_source_timer_update(timer, shot_poll_ms);
 		return 0;
 	}
 	wl_event_source_timer_update(timer, tick.delay_ms);
@@ -75,16 +83,28 @@ void put_first_on_path(const std::string &dir) {
 	setenv("PATH", std::format("{}:{}", dir, path != nullptr ? path : "").c_str(), 1);
 }
 
+bool driving() {
+	return stepping;
+}
+
 int run(const Options &options, std::vector<Step> steps, std::function<void()> teardown) {
+	std::vector<std::string> selected = selected_steps();
+	for (const std::string &name : unknown_steps(steps, selected)) {
+		std::fprintf(stderr, "CANVAS_STEPS names \"%s\", which is no step of this scenario\n",
+			name.c_str());
+		return 2;
+	}
 	server.emplace();
 	if (!server->init(options) || !server->start()) {
 		server.reset();
 		return 2;
 	}
-	Sequencer sequence(std::move(steps));
+	Sequencer sequence(std::move(steps), std::move(selected));
 	timer = wl_event_loop_add_timer(server->loop, [](void *) { return on_tick(); }, nullptr);
 	wl_event_source_timer_update(timer, first_tick_ms);
+	stepping = true;
 	wl_display_run(server->display);
+	stepping = false;
 	if (teardown) {
 		teardown();
 	}

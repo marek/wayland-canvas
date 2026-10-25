@@ -3061,8 +3061,8 @@ int main() {
 	Options options;
 	options.start_bar = false; // the suites never spawn the bar
 	return run(options, {
-		{"devices and windows", devices_and_windows},
-		{"windows mapped", windows_mapped},
+		{"devices and windows", devices_and_windows, true},
+		{"windows mapped", windows_mapped, true},
 		{"decoration hits", decoration_hits},
 		{"maximized frame fills the screen", maximized_frame_fills_the_screen},
 		{"a short swipe moves nothing", a_short_swipe_moves_nothing},

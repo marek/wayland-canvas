@@ -165,4 +165,21 @@ std::optional<Image> read_shot(std::string_view name) {
 	return Image::read(shot_path(name));
 }
 
+std::optional<Result> shot_until(std::string_view name,
+		const std::function<bool(const Image &)> &ready, Wait wait, std::source_location where) {
+	// A shot taken at an earlier poll of this wait is on disk by now: the driver
+	// holds the step back until grim has exited.
+	if (sequencer().polls_at(where) > 0) {
+		std::optional<Image> screen = read_shot(name);
+		if (screen.has_value() && ready(*screen)) {
+			return std::nullopt;
+		}
+	}
+	std::optional<Result> more = sequencer().wait_for(false, wait, where);
+	if (more.has_value()) {
+		shot(name);
+	}
+	return more;
+}
+
 } // namespace harness

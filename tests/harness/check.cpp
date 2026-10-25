@@ -3,6 +3,8 @@
 #include <cmath>
 #include <cstdio>
 #include <print>
+#include "harness/image.h"
+#include "harness/run.h"
 
 namespace harness {
 
@@ -19,6 +21,12 @@ void report(bool passed, std::string_view line, const std::source_location &wher
 	failed++;
 	std::println(stderr, "  at {}:{} in {}", where.file_name(), where.line(),
 		where.function_name());
+	// What the screen showed at the first failure; grim needs the compositor
+	// answering, so not after the steps are over.
+	if (failed == 1 && driving() && !shot_running()) {
+		shot("first-failure");
+		std::println(stderr, "  the screen at the first failure: {}", shot_path("first-failure"));
+	}
 }
 
 } // namespace

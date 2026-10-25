@@ -32,6 +32,25 @@ budgets of `wait_for` and `act_when` - and `run.h` the life of a run.
 | `bus.h` | the private system and session D-Bus |
 | `layout.h` | `deco_point`, `bar_mid_y` and the other asks of the layout |
 
+Three things every run does for the one debugging it:
+
+- **One step by name.** `CANVAS_STEPS=<name>[,<name>...]` runs only the
+  named steps of a scenario (a step's name as its table gives it, spaces
+  and all), in the table's order, after the table's *setup* steps - the
+  ones marked `true` as the third field, which start the devices, the
+  clients and the windows. Run alone, a step may assume only what the setup
+  steps leave; one that needs what an earlier step did names that step
+  as well. A name that is no step of the table stops the run before it
+  starts. `CANVAS_STEPS="no desktop that way" meson test -C build gestures`.
+- **The first failure's screen.** The first failed check saves a grim picture
+  of the screen as it was then, `first-failure.png` in the run's scratch
+  folder, and prints its path on stderr.
+- **Waits for the screen and for a client.** A check that reads a screenshot
+  waits for what it expects with `shot_until` (it shoots again at each poll),
+  a check of what a client said with `wait_for`; a fixed `after(N)` is only
+  for what is deliberate: a backlog left to build, or a check that
+  something did not happen.
+
 ## What each scenario proves
 
 - **`keyboard.cpp`** — canvas.conf's `[input]` keyboard names reaching a real
@@ -244,6 +263,49 @@ budgets of `wait_for` and `act_when` - and `run.h` the life of a run.
   screen plugged in parks the panel, and `PropertiesChanged` brings it back
   where it was and parks it again. The stand-in answers the sleep-delay
   `Inhibit` late, which shows the compositor does not wait for it.
+
+- **`moves.cpp`** — carrying a window to another desktop or screen: a
+  maximized window moved to a desktop of another scale restores there at its
+  own size, `move-to-desktop-N` makes a missing desktop beside Desktop 1 and
+  the view follows, a fullscreen window on a desktop of its own is not
+  moved, and the screen moves land at the same share of the other screen's
+  view, keep the cameras and the focus, and carry maximized and tiled
+  windows through the same verb.
+
+- **`boards.cpp`** — a crowded desktop, with `tests/clients/windows-client.c`
+  (many small xdg toplevels from one process): seventy windows are all tiled
+  by a board and all carried by a combine, the minimized ones too, and a
+  minimized window combined into a tiled desktop joins its board when it is
+  restored.
+
+- **`controls.cpp`** — the controls the guide lists that no other scenario
+  drives, with the same windows client: Super + the left button moving a
+  window from its body and Super + the right button resizing it, Super+Q
+  and Alt+F4 closing the focused window, Super+W toggling the overview; in
+  the overview the arrows hopping the target, Delete and BackSpace
+  abandoning, N making a desktop, M combining, + and - zooming, the tab's
+  abandon button, a 4-finger swipe up zooming further out, a plain 2-finger
+  pinch zooming and a 2-finger scroll panning.
+
+- **`dragdrop.cpp`** — a drag and drop between two clients, the scenarios' own
+  (`tests/clients/drag-source-client.c` starts a drag with the serial of
+  the press it was sent, `tests/clients/drop-target-client.c` takes the drop
+  and writes down what it received): the offer reaches the window under the
+  pointer and follows it in the window's own coordinates, the target accepts
+  `text/plain`, the text crosses on the drop and the source is told the drop
+  was performed and finished; a drop on empty canvas cancels the drag, and a
+  drag started with a serial the compositor never issued is cancelled with no
+  window offered it.
+
+- **`twoscreens.cpp`** — two outputs side by side. Scales 1 and 2, with an xdg
+  popup opening across them (`tests/clients/popup-client.c`: a window and a
+  popup that SIGUSR1 opens and closes, reporting what it is told): the popup
+  is placed where its positioner says, told it is on both outputs and the
+  sharper scale, and drawn on both in a screenshot of the layout. Then an
+  output unplugged while a gesture is forwarded to a client on it
+  (`tests/clients/gesture-client.c` on the output that goes): a pinch, a
+  swipe and a hold each end for that client once, cancelled, and none of the
+  rest of the gesture reaches it or changes the output left.
 
 - **`xwayland.cpp`** — X11 applications, driven by an xcb client of the
   scenarios' own (`tests/clients/x11-client.c`, built with the tests

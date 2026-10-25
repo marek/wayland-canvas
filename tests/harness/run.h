@@ -47,9 +47,15 @@ void put_first_on_path(const std::string &dir);
 
 // Starts the compositor with `options`, runs `steps` until one finishes the run or the
 // compositor stops, and returns 0 when every check passed and the run reached its end, 1 when
-// not, 2 when the compositor did not start. `teardown` runs once the steps are over, with the
-// compositor still up.
+// not, 2 when the compositor did not start or $CANVAS_STEPS (steps.h) names a step the table
+// does not have. `teardown` runs once the steps are over, with the compositor still up.
+//
+// The first failed check of a run saves a grim screenshot of the screen as it was then, as
+// first-failure.png in the scratch directory, and prints its path.
 int run(const Options &options, std::vector<Step> steps, std::function<void()> teardown = {});
+
+// True while the steps are being driven: the compositor answers a client such as grim.
+bool driving();
 
 // Adds a headless output of `width` x `height` physical pixels, the way a
 // monitor is plugged in; null when the backend is not headless.

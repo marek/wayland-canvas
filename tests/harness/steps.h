@@ -30,6 +30,18 @@
 // A step that interacts and then waits for the answer runs again for each
 // poll, so its interaction goes through `act_when(ready, act)`: once `ready`
 // holds, `act` runs, and only in the first run of the visit that gets there.
+//
+// $CANVAS_STEPS=<name>[,<name>...] runs only the named steps, in the table's
+// order, and the table's setup steps before them. A name is a step's name as
+// the table gives it (spaces and all) and must be in the table, else the run
+// does not start. A `go_to` still reaches the step it names, selected or
+// not, and `after` goes to the next selected step. What a step may assume,
+// when it is run alone, is only what the setup steps leave: the fake devices,
+// the clients and windows the scenario starts with, the desktops as they are
+// then. A step that needs what an earlier step left behind names that step
+// in the variable as well, or the setup steps are made to leave it.
+// A step with `setup` set is such a step: it runs in every run, selected
+// or not.
 
 #include <cstdint>
 #include <functional>
@@ -67,6 +79,9 @@ constexpr Result finish() {
 struct Step {
 	std::string_view name;
 	std::function<Result()> run;
+	// Runs even when $CANVAS_STEPS names other steps: the scenario's start,
+	// its devices and windows, that the named steps stand on.
+	bool setup = false;
 };
 
 struct Wait {
@@ -78,7 +93,8 @@ struct Wait {
 // free functions below speak to the one that exists.
 class Sequencer {
 public:
-	explicit Sequencer(std::vector<Step> steps);
+	// `selected`: the names $CANVAS_STEPS gave, empty to run every step.
+	explicit Sequencer(std::vector<Step> steps, std::vector<std::string> selected = {});
 	~Sequencer();
 	Sequencer(const Sequencer &) = delete;
 	Sequencer &operator=(const Sequencer &) = delete;
@@ -105,6 +121,8 @@ public:
 	// counting that one: for a step that repeats an interaction every few
 	// polls of its wait, such as a click that may have been lost.
 	int polls() const { return last_polls_; }
+	// How many polls the wait at `where` has made in this visit.
+	int polls_at(const std::source_location &where) const;
 
 	template <typename Act>
 	std::optional<Result> act_when(bool ready, Act &&act, Wait wait = {},
@@ -126,8 +144,12 @@ private:
 		return {where.file_name(), where.line(), where.column()};
 	}
 	void start_visit();
+	bool runs(std::size_t index) const;
+	// The first step at or after `index` that runs; steps_.size() when none.
+	std::size_t next_running(std::size_t index) const;
 
 	std::vector<Step> steps_;
+	std::vector<std::string> selected_;
 	std::size_t index_ = 0;
 	bool done_ = false, finished_ = false;
 	std::string error_;
@@ -138,6 +160,12 @@ private:
 
 // The sequencer of the run under way.
 Sequencer &sequencer();
+
+// The names in $CANVAS_STEPS, split at the commas; empty when it is unset.
+std::vector<std::string> selected_steps();
+// The names among `selected` that are no step of `steps`.
+std::vector<std::string> unknown_steps(const std::vector<Step> &steps,
+	const std::vector<std::string> &selected);
 
 inline std::optional<Result> wait_for(bool ready, Wait wait = {},
 		std::source_location where = std::source_location::current()) {

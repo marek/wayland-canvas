@@ -97,11 +97,11 @@ The contracts live in
 
 ## Tests the controls are owed
 
-- [ ] Scenarios for the controls none drove: Super+drag move and resize, Super+Q and Alt+F4, Super+W, the overview's arrows, Delete, M, N, +/−, the tab's ✕, the overview's 4-finger up and plain 2-finger pinch and scroll
-- [ ] A drag-and-drop between two clients in a scenario, or tried on screen with a file or a browser tab (the drag fix has not been run)
-- [ ] An output unplugged mid-gesture in a scenario (a second headless output destroyed while a gesture is forwarded)
-- [ ] Two outputs of different scale in a scenario, a popup opening across them
-- [ ] The harness runs one step by name and saves a screenshot at the first failure; checks of a screenshot or of a client's output wait for their condition
+- [x] Scenarios for the controls none drove: Super+drag move and resize, Super+Q and Alt+F4, Super+W, the overview's arrows, Delete, M, N, +/−, the tab's ✕, the overview's 4-finger up and plain 2-finger pinch and scroll
+- [x] A drag-and-drop between two clients in a scenario
+- [x] An output unplugged mid-gesture in a scenario (a second headless output destroyed while a gesture is forwarded); it found the client was never told the gesture ended, now cancelled
+- [x] Two outputs of different scale in a scenario, a popup opening across them
+- [x] The harness runs one step by name and saves a screenshot at the first failure; checks of a screenshot or of a client's output wait for their condition
 
 ## Shell, media keys and plugin actions
 

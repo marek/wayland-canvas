@@ -78,6 +78,9 @@ void touchpad_swipe_end(bool cancelled = false);
 void touchpad_pinch_begin(int fingers);
 void touchpad_pinch_update(int fingers, double scale);
 void touchpad_pinch_end(bool cancelled = false);
+// Fingers resting on the touchpad without moving: a hold.
+void touchpad_hold_begin(int fingers);
+void touchpad_hold_end(bool cancelled = false);
 // A vertical two-finger scroll tick, as a touchpad with natural scrolling
 // sends it.
 void touchpad_scroll(double delta);

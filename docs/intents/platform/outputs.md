@@ -97,8 +97,10 @@ mode, never around it.
 - An output unplugged mid-gesture ends what depended on it, once, before
   it is destroyed: every touch contact and pen ends as if lifted, a pointer
   grab or a touchpad gesture on it is dropped, and the compositor's own UIs
-  on it close. The rest of the gesture changes nothing on the outputs
-  left. A plugin's surface on the plane goes to another output; the
+  on it close. A swipe, pinch or hold forwarded to a client on it is ended
+  for that client as cancelled, while the client still has the focus, and
+  none of the rest of the gesture reaches it. The rest of the gesture
+  changes nothing on the outputs left. A plugin's surface on the plane goes to another output; the
   output's own layer surfaces go with it.
 - What the events since the last frame left pending (a window back from
   fullscreen, which outputs show which window, the control socket's

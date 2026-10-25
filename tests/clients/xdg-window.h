@@ -13,12 +13,13 @@ struct window {
 	struct wl_surface *surface;
 	struct xdg_surface *xdg;
 	struct xdg_toplevel *toplevel;
+	struct zxdg_toplevel_decoration_v1 *decoration;
 	struct wl_shm *shm;
 	int width, height; // the size last drawn
 	int wanted_width, wanted_height; // what the last configure asked for, 0: the client's choice
 	uint32_t colour;
 	int mapped; // a buffer has been committed
-	int closed; // the compositor asked it to close
+	int closed; // the compositor asked it to close, and it is gone
 	// Called once, when the window first has a buffer.
 	void (*on_map)(struct window *window);
 	void *data;
@@ -58,9 +59,23 @@ static void window_toplevel_configure(void *data,
 	window->wanted_height = height;
 }
 
+// A close request ends the window: it is taken off the screen, as an
+// application that quits its window does. Closing the last one leaves the
+// client running.
 static void window_toplevel_close(void *data, struct xdg_toplevel *toplevel) {
 	struct window *window = data;
 	window->closed = 1;
+	window->mapped = 0;
+	if (window->decoration != NULL) {
+		zxdg_toplevel_decoration_v1_destroy(window->decoration);
+		window->decoration = NULL;
+	}
+	xdg_toplevel_destroy(window->toplevel);
+	xdg_surface_destroy(window->xdg);
+	wl_surface_destroy(window->surface);
+	window->toplevel = NULL;
+	window->xdg = NULL;
+	window->surface = NULL;
 }
 
 static const struct xdg_toplevel_listener window_toplevel_listener = {
@@ -95,10 +110,9 @@ static void window_open(struct window *window, struct wl_compositor *compositor,
 	xdg_toplevel_add_listener(window->toplevel, &window_toplevel_listener, window);
 	xdg_toplevel_set_title(window->toplevel, title);
 	if (decorations != NULL) {
-		struct zxdg_toplevel_decoration_v1 *decoration =
-			zxdg_decoration_manager_v1_get_toplevel_decoration(decorations,
-				window->toplevel);
-		zxdg_toplevel_decoration_v1_set_mode(decoration,
+		window->decoration = zxdg_decoration_manager_v1_get_toplevel_decoration(
+			decorations, window->toplevel);
+		zxdg_toplevel_decoration_v1_set_mode(window->decoration,
 			ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
 	}
 	wl_surface_commit(window->surface);

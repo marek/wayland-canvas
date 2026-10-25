@@ -27,7 +27,8 @@ class Gestures {
 public:
 	struct Idle {};
 	struct Ignored {};
-	struct Forwarded { bool pinch = false; }; // belongs to the client under the pointer
+	// Belongs to the client under the pointer; `output` is the one the pointer was on.
+	struct Forwarded { Output *output; bool pinch = false; };
 	struct Pending { Output *output; uint32_t fingers; bool pinch; double ax, ay; };
 	// The swipe that enters the overview (up) or leaves it (down), following the
 	// fingers along the camera path from `near` to `far`.
@@ -102,7 +103,7 @@ private:
 	Server &server_;
 	State state_ = Idle{};
 	uint32_t last_time_ = 0;
-	bool hold_forwarded_ = false; // whether the current hold gesture was forwarded to a client
+	Output *hold_output_ = nullptr; // where the hold forwarded to a client began, if one was
 	GestureOptions options_;
 	// The options the gesture in progress began with: it keeps them.
 	GestureOptions begun_;

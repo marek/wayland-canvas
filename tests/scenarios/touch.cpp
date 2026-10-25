@@ -106,6 +106,9 @@ Result a_tap() {
 
 Result tap_arrived_then_a_drag() {
 	View *view = titled("touch-app");
+	if (auto wait = wait_for(app.said_line("TOUCH UP 1", said_before))) {
+		return *wait;
+	}
 	check(app.said_line("TOUCH DOWN 1 100,80", said_before)
 			&& app.said_line("TOUCH UP 1", said_before),
 		std::format("a tap reached the window as touch, where it landed ({})",
@@ -126,6 +129,9 @@ Result tap_arrived_then_a_drag() {
 }
 
 Result drag_arrived_then_a_title_bar_drag() {
+	if (auto wait = wait_for(app.said_line("TOUCH MOTION 2 450,90", said_before))) {
+		return *wait;
+	}
 	check(app.said_line("TOUCH MOTION 2 370,82", said_before)
 			&& app.said_line("TOUCH MOTION 2 450,90", said_before),
 		std::format("a drag's motion reached the window in its own coordinates, "
@@ -410,6 +416,9 @@ Result unlocked_then_the_pen() {
 }
 
 Result the_pen_arrived_then_a_plain_client() {
+	if (auto wait = wait_for(app.said_line("TABLET MOTION 120,90", said_before))) {
+		return *wait;
+	}
 	std::string got = app.since(said_before);
 	check(app.said_line("TABLET IN", said_before)
 			&& app.said_line("TABLET MOTION 120,90", said_before),
@@ -454,6 +463,9 @@ Result the_plain_client_mapped() {
 }
 
 Result the_plain_client_saw_clicks() {
+	if (auto wait = wait_for(plain.said_line("POINTER BUTTON 272 released 60,60", said_before))) {
+		return *wait;
+	}
 	check(plain.said_line("POINTER BUTTON 272 pressed 40,30", said_before)
 			&& plain.said_line("POINTER BUTTON 272 released 40,30", said_before),
 		std::format("to a client without touch support a tap is a click where it "

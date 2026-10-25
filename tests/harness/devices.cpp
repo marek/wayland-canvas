@@ -294,6 +294,18 @@ void touchpad_pinch_end(bool cancelled) {
 	wl_signal_emit_mutable(&pointer_device.events.pinch_end, &event);
 }
 
+void touchpad_hold_begin(int fingers) {
+	wlr_pointer_hold_begin_event event = {.pointer = &pointer_device,
+		.time_msec = event_time(), .fingers = static_cast<uint32_t>(fingers)};
+	wl_signal_emit_mutable(&pointer_device.events.hold_begin, &event);
+}
+
+void touchpad_hold_end(bool cancelled) {
+	wlr_pointer_hold_end_event event = {.pointer = &pointer_device,
+		.time_msec = event_time(), .cancelled = cancelled};
+	wl_signal_emit_mutable(&pointer_device.events.hold_end, &event);
+}
+
 void touchpad_scroll(double delta) {
 	wlr_pointer_axis_event event = {.pointer = &pointer_device, .time_msec = event_time(),
 		.source = WL_POINTER_AXIS_SOURCE_FINGER,

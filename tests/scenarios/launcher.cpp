@@ -174,6 +174,9 @@ Result first_run_and_open() {
 Result panel_renders_and_filters() {
 	Output *o = server->outputs.under_cursor();
 	std::optional<Launcher::Panel> panel = server->launcher.panel(*o);
+	if (auto wait = wait_for(panel.has_value() && panel->box.width > 0)) {
+		return *wait;
+	}
 	int pw = panel ? panel->box.width : 0, ph = panel ? panel->box.height : 0;
 	check(panel && pw > 0, std::format("launcher panel rendered ({}x{})", pw, ph));
 	type_text("foot");

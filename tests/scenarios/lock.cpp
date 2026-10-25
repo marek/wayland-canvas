@@ -66,12 +66,11 @@ Result unlocked_start() {
 	return after(1500);
 }
 
-Result shot_unlocked() {
-	shot("unlocked");
-	return after(300);
-}
-
 Result lock_action() {
+	if (auto wait = shot_until("unlocked", [](const Image &screen) {
+			return screen.share_of(argb_of(config::lock_fill)) < 0.9; })) {
+		return *wait;
+	}
 	double fill = share_of("unlocked", argb_of(config::lock_fill));
 	check(fill >= 0 && fill < 0.9,
 		std::format("the unlocked screen is not an opaque fill ({:.2f})", fill));
@@ -96,12 +95,11 @@ Result locker_took_the_session() {
 	return after(600);
 }
 
-Result shot_locked() {
-	shot("locked");
-	return after(300);
-}
-
 Result locked_screen() {
+	if (auto wait = shot_until("locked", [](const Image &screen) {
+			return screen.share_of(locker_fill) > 0.99; })) {
+		return *wait;
+	}
 	double fill = share_of("locked", locker_fill);
 	check(fill > 0.99, std::format("the locked screen is the locker's own fill ({:.3f})", fill));
 	View *view = first_mapped_view();
@@ -120,6 +118,9 @@ Result keys_reach_only_the_locker() {
 }
 
 Result gestures_and_clicks_reach_only_the_locker() {
+	if (auto wait = wait_for(locker.count("KEY") >= 2)) {
+		return *wait;
+	}
 	check(locker.count("KEY") >= 2,
 		std::format("the keys reached the locker ({} seen)", locker.count("KEY")));
 	Camera before = output().camera.current();
@@ -132,6 +133,9 @@ Result gestures_and_clicks_reach_only_the_locker() {
 }
 
 Result click_reached_the_locker_then_it_dies() {
+	if (auto wait = wait_for(locker.count("BUTTON") >= 1)) {
+		return *wait;
+	}
 	check(locker.count("BUTTON") >= 1, "the click reached the locker");
 	check(server->seat->pointer_state.focused_surface == server->lock.surface_for(output()),
 		"the pointer focus is the locker's surface");
@@ -147,12 +151,11 @@ Result killed_locker_leaves_it_locked() {
 	return after(400);
 }
 
-Result shot_abandoned() {
-	shot("abandoned");
-	return after(300);
-}
-
 Result next_locker() {
+	if (auto wait = shot_until("abandoned", [](const Image &screen) {
+			return screen.share_of(argb_of(config::lock_fill)) > 0.99; })) {
+		return *wait;
+	}
 	double fill = share_of("abandoned", argb_of(config::lock_fill));
 	check(fill > 0.99, std::format("a dead locker leaves an opaque fill ({:.3f})", fill));
 	check(locker.start_client("CANVAS_LOCK_CLIENT"), "a second locker started");
@@ -179,12 +182,11 @@ Result locker_unlocked() {
 	return after(600);
 }
 
-Result shot_unlocked_again() {
-	shot("unlocked-again");
-	return after(300);
-}
-
 Result windows_are_back() {
+	if (auto wait = shot_until("unlocked-again", [](const Image &screen) {
+			return screen.share_of(locker_fill) < 0.01; })) {
+		return *wait;
+	}
 	double fill = share_of("unlocked-again", locker_fill);
 	check(fill < 0.01, std::format("nothing of the locker is left on screen ({:.3f})", fill));
 	check(first_mapped_view() != nullptr, "the window is still there");
@@ -254,22 +256,18 @@ int main() {
 	return run(options, {
 		{"window and subscriber", window_and_subscriber},
 		{"unlocked start", unlocked_start},
-		{"shot unlocked", shot_unlocked},
 		{"lock action", lock_action},
 		{"action reached the shell", action_reached_the_shell},
 		{"locker took the session", locker_took_the_session},
-		{"shot locked", shot_locked},
 		{"locked screen", locked_screen},
 		{"keys reach only the locker", keys_reach_only_the_locker},
 		{"gestures and clicks reach only the locker",
 			gestures_and_clicks_reach_only_the_locker},
 		{"click reached the locker, then it dies", click_reached_the_locker_then_it_dies},
 		{"killed locker leaves it locked", killed_locker_leaves_it_locked},
-		{"shot abandoned", shot_abandoned},
 		{"next locker", next_locker},
 		{"new locker took over", new_locker_took_over},
 		{"locker unlocked", locker_unlocked},
-		{"shot unlocked again", shot_unlocked_again},
 		{"windows are back", windows_are_back},
 		{"idle timeout", idle_timeout},
 		{"idle asked the shell", idle_asked_the_shell},
