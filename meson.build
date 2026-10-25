@@ -824,7 +824,10 @@ if runnable.length() > 0
 		# Scenarios run side by side: each has its own display, control
 		# socket, scratch folder and buses.
 		if scenario != 'bar'
-			test(scenario, exe, suite: 'scenarios', timeout: 180, env: scenario_env)
+			# session waits for the wall clock's next minute (the lock's clock),
+			# so it gets the bar phases' time on a loaded machine
+			test(scenario, exe, suite: 'scenarios',
+				timeout: scenario == 'session' ? 300 : 180, env: scenario_env)
 			continue
 		endif
 		# Each bar phase is a test of its own after the bring-up every run
