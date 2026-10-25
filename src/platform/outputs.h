@@ -67,6 +67,12 @@ public:
 	// they may differ.
 	void update_visibility();
 
+	// The closed lid's panel leaves the output layout, so the pointer cannot
+	// reach it and no canvas is shown on it, and comes back where it was.
+	// The other outputs keep the places they have.
+	void leave_layout(Output &output);
+	void join_layout(Output &output);
+
 private:
 	void handle_new_output(wlr_output *wlr);
 	void handle_layout_change();

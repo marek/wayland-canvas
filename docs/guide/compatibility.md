@@ -10,7 +10,8 @@ launchers, wallpapers, notifications), foreign-toplevel management (taskbars can
 restore minimized windows), xdg-activation, pointer-gestures, relative-pointer,
 cursor-shape, screencopy/export-dmabuf (grim, and screen sharing through
 xdg-desktop-portal-wlr), ext-session-lock (the screen lock; swaylock and
-hyprlock work too), wlr-gamma-control (wlsunset, gammastep), data-control,
+hyprlock work too), wlr-gamma-control (wlsunset, gammastep), wlr-output-power-management (wlopm, swayidle's
+dpms commands), data-control,
 primary selection,
 viewporter, fractional-scale, presentation-time, single-pixel-buffer, idle-notify,
 idle-inhibit, virtual-keyboard.

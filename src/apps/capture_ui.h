@@ -35,6 +35,8 @@ public:
 
 	// True while the picker overlay is up.
 	bool picking() const { return picker_.active(); }
+	// Shots whose PNG a worker is still encoding or writing.
+	int shots_pending() const { return shots_.pending(); }
 
 	// What a pick asked for by a caller ends in: the finished pick, or
 	// nothing when it was cancelled. Called once, while the pick closes.

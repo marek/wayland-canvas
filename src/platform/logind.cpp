@@ -15,9 +15,12 @@ constexpr const char *login1 = "org.freedesktop.login1";
 constexpr const char *manager_path = "/org/freedesktop/login1";
 constexpr const char *manager_iface = "org.freedesktop.login1.Manager";
 constexpr const char *session_iface = "org.freedesktop.login1.Session";
+constexpr const char *properties_iface = "org.freedesktop.DBus.Properties";
 
 using BusPtr = Handle<sd_bus, sd_bus_flush_close_unref>;
 using MessagePtr = Handle<sd_bus_message, sd_bus_message_unref>;
+// A call in flight: dropping it cancels the call.
+using SlotPtr = Handle<sd_bus_slot, sd_bus_slot_unref>;
 // Owns what a failed call left in the sd_bus_error it was given.
 using ErrorPtr = Handle<sd_bus_error, sd_bus_error_free>;
 
@@ -32,6 +35,10 @@ const char *why(const sd_bus_error &error, int ret) {
 // loop instead of a poll of its own.
 struct Logind::Bus {
 	BusPtr bus;
+	// The sleep delay asked for and not yet granted (declared after the bus
+	// so it goes first).
+	SlotPtr inhibit_call;
+	bool inhibit_pending = false;
 };
 
 Logind::Logind(Server &server) : server_(server) {}
@@ -99,9 +106,14 @@ void Logind::init(bool login) {
 	};
 	bool locks = watch(session_path, session_iface, "Lock", on_lock);
 	watch(session_path, session_iface, "Unlock", on_unlock);
+	auto on_properties = [](sd_bus_message *message, void *data, sd_bus_error *) {
+		static_cast<Logind *>(data)->handle_properties_changed(message);
+		return 0;
+	};
 	bool sleeps = watch(manager_path, manager_iface, "PrepareForSleep", on_sleep);
-	if (!locks && !sleeps) {
-		wlr_log(WLR_ERROR, "logind: nothing to listen for: no lock triggers");
+	bool lid = watch(manager_path, properties_iface, "PropertiesChanged", on_properties);
+	if (!locks && !sleeps && !lid) {
+		wlr_log(WLR_ERROR, "logind: nothing to listen for: no lock or lid triggers");
 		return;
 	}
 
@@ -118,6 +130,9 @@ void Logind::init(bool login) {
 		return;
 	}
 	bus_ = std::move(bus);
+	if (lid) {
+		read_lid(); // the lid as it is at start, before any change is heard
+	}
 	wait_timer_.reset(wl_event_loop_add_timer(server_.loop, handle_wait_timeout, this));
 	if (wait_timer_ == nullptr) {
 		wlr_log(WLR_ERROR, "logind: no timer for the sleep wait: the lock may draw late");
@@ -198,24 +213,39 @@ void Logind::lock_drawn() {
 	}
 }
 
+// Asked for, not waited for: logind may be busy with the wake that asked
+// for this, and the event loop must keep drawing meanwhile. The grant
+// arrives in handle_inhibit_reply.
 void Logind::take_sleep_inhibitor() {
-	if (bus_ == nullptr || inhibitor_fd_ >= 0) {
+	if (bus_ == nullptr || inhibitor_fd_ >= 0 || bus_->inhibit_pending) {
 		return;
 	}
-	sd_bus_error error{}; // SD_BUS_ERROR_NULL is a C99 compound literal
-	ErrorPtr error_owner(&error);
-	sd_bus_message *raw_reply = nullptr;
-	int ret = sd_bus_call_method(bus_->bus.get(), login1, manager_path, manager_iface,
-		"Inhibit", &error, &raw_reply, "ssss", "sleep", "wayland-canvas",
+	auto on_reply = [](sd_bus_message *reply, void *data, sd_bus_error *) {
+		static_cast<Logind *>(data)->handle_inhibit_reply(reply);
+		return 0;
+	};
+	sd_bus_slot *slot = nullptr;
+	int ret = sd_bus_call_method_async(bus_->bus.get(), &slot, login1, manager_path,
+		manager_iface, "Inhibit", on_reply, this, "ssss", "sleep", "wayland-canvas",
 		"Locking the screen before sleep", "delay");
-	MessagePtr reply(raw_reply);
 	if (ret < 0) {
+		wlr_log(WLR_ERROR, "cannot ask logind for a sleep delay (%s): the lock may draw late",
+			std::strerror(-ret));
+		return;
+	}
+	bus_->inhibit_call.reset(slot);
+	bus_->inhibit_pending = true;
+}
+
+void Logind::handle_inhibit_reply(sd_bus_message *reply) {
+	bus_->inhibit_pending = false;
+	if (const sd_bus_error *error = sd_bus_message_get_error(reply); error != nullptr) {
 		wlr_log(WLR_ERROR, "logind refused a sleep delay (%s): the lock may draw late",
-			why(error, ret));
+			error->message != nullptr ? error->message : error->name);
 		return;
 	}
 	int fd = -1;
-	ret = sd_bus_message_read(reply.get(), "h", &fd);
+	int ret = sd_bus_message_read(reply, "h", &fd);
 	if (ret < 0 || fd < 0) {
 		wlr_log(WLR_ERROR, "logind gave no sleep delay to hold (%s)", std::strerror(-ret));
 		return;
@@ -226,9 +256,57 @@ void Logind::take_sleep_inhibitor() {
 	}
 }
 
+// LidClosed is announced with its new value, as logind marks it.
+void Logind::handle_properties_changed(sd_bus_message *message) {
+	const char *iface = nullptr;
+	if (sd_bus_message_read(message, "s", &iface) < 0 || std::strcmp(iface, manager_iface) != 0) {
+		return;
+	}
+	if (sd_bus_message_enter_container(message, SD_BUS_TYPE_ARRAY, "{sv}") < 0) {
+		return;
+	}
+	while (sd_bus_message_enter_container(message, SD_BUS_TYPE_DICT_ENTRY, "sv") > 0) {
+		const char *name = nullptr;
+		if (sd_bus_message_read(message, "s", &name) < 0) {
+			return;
+		}
+		if (std::strcmp(name, "LidClosed") == 0
+				&& sd_bus_message_enter_container(message, SD_BUS_TYPE_VARIANT, "b") > 0) {
+			int closed = 0;
+			if (sd_bus_message_read(message, "b", &closed) >= 0) {
+				server_.output_power.lid_changed(closed != 0);
+			}
+			sd_bus_message_exit_container(message);
+		} else if (sd_bus_message_skip(message, "v") < 0) {
+			return;
+		}
+		sd_bus_message_exit_container(message);
+	}
+}
+
+// The lid as logind has it when the compositor starts: one call, before the
+// first frame is waiting on anything.
+void Logind::read_lid() {
+	sd_bus_error error{}; // SD_BUS_ERROR_NULL is a C99 compound literal
+	ErrorPtr error_owner(&error);
+	int closed = 0;
+	int ret = sd_bus_get_property_trivial(bus_->bus.get(), login1, manager_path,
+		manager_iface, "LidClosed", &error, 'b', &closed);
+	if (ret < 0) {
+		wlr_log(WLR_INFO, "logind does not say whether the lid is closed (%s)",
+			why(error, ret));
+		return;
+	}
+	server_.output_power.lid_changed(closed != 0);
+}
+
 void Logind::release_sleep_inhibitor() {
 	if (wait_timer_ != nullptr) {
 		wl_event_source_timer_update(wait_timer_.get(), 0);
+	}
+	if (bus_ != nullptr) {
+		bus_->inhibit_call.reset(); // a grant still on its way is not wanted
+		bus_->inhibit_pending = false;
 	}
 	if (inhibitor_fd_ >= 0) {
 		close(inhibitor_fd_);
@@ -252,6 +330,9 @@ void Logind::handle_unlock() {}
 void Logind::handle_prepare_for_sleep(bool) {}
 void Logind::take_sleep_inhibitor() {}
 void Logind::release_sleep_inhibitor() {}
+void Logind::handle_inhibit_reply(sd_bus_message *) {}
+void Logind::handle_properties_changed(sd_bus_message *) {}
+void Logind::read_lid() {}
 int Logind::handle_bus(int, uint32_t, void *) { return 0; }
 int Logind::handle_wait_timeout(void *) { return 0; }
 

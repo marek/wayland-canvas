@@ -100,6 +100,7 @@ void update_idle_inhibit(Server &server, int delta) {
 	int count = wl_list_length(&server.idle_inhibit->inhibitors) + delta;
 	wlr_idle_notifier_v1_set_inhibited(server.idle_notifier, count > 0);
 	server.lock.set_idle_inhibited(count > 0);
+	server.output_power.set_idle_inhibited(count > 0);
 }
 
 } // namespace
@@ -172,7 +173,8 @@ Server::Server()
 	launcher(*this),
 	painter(*this), decorations(*this), canvas(*this), ipc(), ipc_events(*this, ipc),
 	image_capture(*this),
-	capture_ui(*this), lock(*this), night_light(*this), logind(*this), focus(*this),
+	capture_ui(*this), lock(*this), night_light(*this), output_power(*this), logind(*this),
+	focus(*this),
 	canvas_surfaces(*this), conf(*this), xwm(*this), xdg_shell(*this), layer_shell(*this) {
 	register_ipc_methods(ipc, *this);
 	input.set_layers({&capture_ui, &launcher});
@@ -196,6 +198,7 @@ Server::~Server() {
 	ipc.finish();
 	xwm.finish();
 	night_light.finish();
+	output_power.finish();
 	lock.finish();
 	for (UiLayer *layer : input.layers()) {
 		layer->finish();
@@ -318,6 +321,7 @@ bool Server::init(const Options &options) {
 	image_capture.init();
 	lock.init();
 	night_light.init();
+	output_power.init();
 	return true;
 }
 
@@ -346,7 +350,7 @@ bool Server::start() {
 	// Before any client is spawned, so they inherit the socket path.
 	ipc.init(display, loop);
 	conf.init();
-	// A login watches its logind session: lock-session and sleep lock it.
+	// A login watches its logind session: lock-session, sleep and the lid.
 	logind.init(session != nullptr);
 	environment_.emplace(socket, session != nullptr);
 	wlr_log(WLR_INFO, "Running wayland-canvas on WAYLAND_DISPLAY=%s", socket);

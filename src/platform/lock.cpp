@@ -113,6 +113,7 @@ void SessionLock::lock_session() {
 		wlr_log(WLR_INFO, "the session is locked");
 	}
 	arm_idle_timer();
+	server_.output_power.lock_changed();
 	server_.input.abandon_interaction();
 	server_.launcher.close();
 	server_.focus.focus_keyboard(nullptr);
@@ -130,6 +131,7 @@ void SessionLock::unlock_session() {
 	surfaces_.clear();
 	wlr_log(WLR_INFO, "the session is unlocked");
 	arm_idle_timer();
+	server_.output_power.lock_changed();
 	server_.focus.refocus_layers();
 	View *focused = server_.focus.focused_view();
 	if (focused != nullptr && server_.focus.focused_layer() == nullptr) {

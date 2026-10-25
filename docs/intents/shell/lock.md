@@ -53,7 +53,7 @@ checked through PAM. A locker that dies leaves the session locked.
 | The `lock` action | Super+L by default, changed like any shortcut ([../input/config-file.md](../input/config-file.md)) |
 | `loginctl lock-session` | the session's logind Lock signal; a login session only — a nested or headless run watches no logind session |
 | Suspend and hibernate | the lock is drawn before the machine sleeps: the compositor holds a logind delay inhibitor and releases it once the locker covers every output, or after the wait in `src/core/config.h` if no lock is drawn |
-| The idle timeout | `lock-idle` in `canvas.conf`'s `[session]` section, 5 minutes by default, `off` for never; set in the settings window. Any input restarts the countdown, and an idle inhibitor (a video player) stands it down while it lives |
+| The idle timeout | `lock-idle` in `canvas.conf`'s `[session]` section, 5 minutes by default, `off` for never; set in the settings window. Any input restarts the countdown, and an idle inhibitor (a video player) stands it down while it lives. The screens turning off on idle is a separate countdown ([../platform/outputs.md](../platform/outputs.md)) that also runs while locked, a minute after the last input |
 
 ### The locker
 

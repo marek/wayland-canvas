@@ -19,6 +19,7 @@
 #include "apps/capture_ui.h"
 #include "core/theme.h"
 #include "platform/night_light.h"
+#include "platform/output_power.h"
 #include "platform/outputs.h"
 #include "render/hint.h"
 #include "render/render.h"
@@ -115,6 +116,7 @@ public:
 	CaptureUi capture_ui;
 	SessionLock lock;
 	NightLight night_light;
+	OutputPower output_power;
 	Logind logind;
 	Focus focus;
 	CanvasSurfaces canvas_surfaces;

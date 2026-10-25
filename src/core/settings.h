@@ -109,6 +109,7 @@ struct Resolved {
 	bool touchpad_flat{};
 	bool left_handed{};
 	int lock_idle_minutes{}; // 0: no idle lock
+	int screen_off_idle_minutes{}; // 0: the screens never turn off on idle
 	bool night_light{};
 	int night_light_k{};
 	friend bool operator==(const Resolved &, const Resolved &) = default;
@@ -251,6 +252,11 @@ inline constexpr auto fields = std::to_array<Field>({
 		// The idle timer takes milliseconds in an int.
 		.max = std::numeric_limits<int>::max() / (60 * 1000), .off = true, .fallback = 5,
 		.member = &Resolved::lock_idle_minutes},
+	{.section = "session", .key = "screen-off-idle", .param = "screenOffIdleMinutes",
+		.help = "minutes of idleness before the screens turn off",
+		.kind = Kind::integer, .unit = "minutes", .min = 1,
+		.max = std::numeric_limits<int>::max() / (60 * 1000), .off = true, .fallback = 10,
+		.member = &Resolved::screen_off_idle_minutes},
 	{.section = "session", .key = "night-light", .param = "nightLight",
 		.help = "warm the screen",
 		.kind = Kind::toggle, .member = &Resolved::night_light},
@@ -271,6 +277,7 @@ consteval const Field &field(std::string_view param) {
 }
 // The rows other code names.
 inline constexpr const Field &lock_idle = field("lockIdleMinutes");
+inline constexpr const Field &screen_off_idle = field("screenOffIdleMinutes");
 inline constexpr const Field &night_light = field("nightLight");
 inline constexpr const Field &night_light_temperature = field("nightLightTemperature");
 inline constexpr const Field &keyboard_layout = field("keyboardLayout");

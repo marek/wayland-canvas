@@ -109,7 +109,8 @@ Output *Outputs::under_cursor(const Output *except) const {
 
 Output *Outputs::showing(double cx, double cy, Showing which) const {
 	for (const std::unique_ptr<Output> &output : list_) {
-		if (which == Showing::normal_view && output->overview.active()) {
+		if (output->parked()
+				|| (which == Showing::normal_view && output->overview.active())) {
 			continue;
 		}
 		if (output->viewport().contains(cx, cy)) {
@@ -123,7 +124,7 @@ uint32_t Outputs::viewed_by(const View &view) const {
 	Rect frame = view.frame_rect();
 	uint32_t mask = 0;
 	for (const std::unique_ptr<Output> &output : list_) {
-		if (frame.intersects(output->viewport())) {
+		if (!output->parked() && frame.intersects(output->viewport())) {
 			mask |= output->bit;
 		}
 	}
@@ -138,6 +139,26 @@ void Outputs::update_visibility() {
 	for (View *view : server_.views) {
 		view->update_outputs(view->mapped && !view->minimized ? viewed_by(*view) : 0);
 	}
+}
+
+void Outputs::leave_layout(Output &output) {
+	if (wlr_output_layout_get(server_.output_layout, output.wlr) == nullptr) {
+		return;
+	}
+	// Placed automatically, the others would close up over the gap and
+	// would not be where the panel finds them again.
+	for (const std::unique_ptr<Output> &other : list_) {
+		wlr_output_layout_output *placed =
+			wlr_output_layout_get(server_.output_layout, other->wlr);
+		if (other.get() != &output && placed != nullptr && placed->auto_configured) {
+			wlr_output_layout_add(server_.output_layout, other->wlr, other->lx, other->ly);
+		}
+	}
+	wlr_output_layout_remove(server_.output_layout, output.wlr);
+}
+
+void Outputs::join_layout(Output &output) {
+	wlr_output_layout_add(server_.output_layout, output.wlr, output.lx, output.ly);
 }
 
 uint32_t Outputs::free_bit() const {
@@ -190,13 +211,19 @@ void Outputs::handle_new_output(wlr_output *wlr) {
 		.cy = output.ly + output.height / 2.0,
 		.zoom = 1,
 	});
-	if (server_.canvas.desktops.empty()) {
+	// An output comes up on a desktop of its own: where its view holds
+	// none, the next number is made there.
+	if (server_.canvas.desktops.best_overlap(output.viewport()) == nullptr) {
 		server_.canvas.desktops.create(
 			wlr_box{output.lx, output.ly, output.width, output.height});
 	}
 	wlr_log(WLR_INFO, "output %s: %dx%d logical at scale %.2f", wlr->name,
 		output.width, output.height, wlr->scale);
 	output.visibility_changed();
+	// A screen plugged in is a wake-up, and may change which screens the
+	// closed lid parks.
+	server_.output_power.notice_activity();
+	server_.output_power.outputs_changed();
 }
 
 void Outputs::handle_layout_change() {

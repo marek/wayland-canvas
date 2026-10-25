@@ -151,6 +151,13 @@ non-obvious reason, never history.
 - **A loop whose body destroys elements of the container it walks**
   (an output unplug destroying its layer surfaces) walks a copy of the
   pointers.
+- **A worker thread owns what it is given and touches nothing else.** A
+  screenshot's PNG is encoded and written off the event loop, so the
+  animation keeps its frames; the thread gets the cairo surface and the
+  path by move, never a wlroots, Wayland or `Server` object, and says it is
+  done by writing a byte to a pipe the loop watches. The loop joins it
+  there and only then uses the result; a destructor joins every thread
+  still running.
 - **A wlroots object that dies before ours** (a decoration, a drag
   icon): our listeners on it disconnect in its destroy handler.
 - **wlroots headers that are not C++** (`[static N]` parameters, a field

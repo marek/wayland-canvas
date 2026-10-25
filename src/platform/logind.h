@@ -3,11 +3,12 @@
 #include "core/util.h"
 
 class Server;
+struct sd_bus_message;
 
-// The seat manager's half of the lock: `loginctl lock-session` and the
-// sleep the machine is about to take. Only a login session watches it — a
-// nested or headless run never touches the logind session it was started
-// from.
+// The seat manager's half of the lock and of the screens: `loginctl
+// lock-session`, the sleep the machine is about to take, and the lid. Only
+// a login session watches it — a nested or headless run never touches the
+// logind session it was started from.
 class Logind {
 public:
 	explicit Logind(Server &server);
@@ -33,6 +34,12 @@ private:
 	// sleeps; released by lock_drawn() or when the wait runs out.
 	void take_sleep_inhibitor();
 	void release_sleep_inhibitor();
+	// The Inhibit call is asynchronous: the event loop never waits on logind.
+	void handle_inhibit_reply(sd_bus_message *reply);
+	// The Manager's properties changed: the lid may have.
+	void handle_properties_changed(sd_bus_message *message);
+	// The lid as logind has it now; asks logind.
+	void read_lid();
 	static int handle_bus(int fd, uint32_t mask, void *data);
 	static int handle_wait_timeout(void *data);
 

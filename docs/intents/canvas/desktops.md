@@ -66,6 +66,7 @@ dialog aside: it floats over the window it blocks
 | Membership | A window belongs to the desktop its frame centre lies in, or to the tiled desktop whose board holds it |
 | Overlapping frames | The topmost frame containing the centre owns the window |
 | First desktop | Desktop 1 exists from the start, at the first output's initial view |
+| A screen of its own | an output whose view holds no desktop when it comes up, at startup or plugged in later, gets the smallest unused number there, at its layout box ([../platform/outputs.md](../platform/outputs.md)) |
 | Ids | Smallest unused number; a desktop `Super+N` makes is numbered N |
 
 ### Create

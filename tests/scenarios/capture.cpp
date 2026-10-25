@@ -334,7 +334,11 @@ Result reference_shot() {
 
 // Super+Shift+3: the whole screen, saved and thumbnailed.
 Result whole_screen_chord() {
-	chord(KEY_3, mods::super_shift);
+	// The PNG is written off the loop: the step acts once, then waits for it.
+	act_when(true, [] { chord(KEY_3, mods::super_shift); });
+	if (auto wait = wait_for(server->capture_ui.shots_pending() == 0)) {
+		return *wait;
+	}
 	int saved = shots_saved();
 	check(saved == 1, std::format("Super+Shift+3 saved one shot ({})", saved));
 	check(shot_matches(read_newest_shot(), "ref-full", cursor_box(40, 40), screen_w, screen_h),
@@ -379,7 +383,10 @@ Result thumbnail_dismissed() {
 
 // Ctrl+Super+Shift+3: the clipboard instead of a file.
 Result clipboard_chord() {
-	chord(KEY_3, mods::super_ctrl_shift);
+	act_when(true, [] { chord(KEY_3, mods::super_ctrl_shift); });
+	if (auto wait = wait_for(server->capture_ui.shots_pending() == 0)) {
+		return *wait;
+	}
 	check(shots_saved() == 1, "the Ctrl chord saved no file");
 	run_command(std::format("wl-paste --no-newline | tee {}/pasted-1.png", scratch()), "paste-1");
 	return after(400);
@@ -414,7 +421,10 @@ Result region_picker() {
 }
 
 Result region_dragged() {
-	drag(300, 200, 700, 500);
+	act_when(true, [] { drag(300, 200, 700, 500); });
+	if (auto wait = wait_for(server->capture_ui.shots_pending() == 0)) {
+		return *wait;
+	}
 	check(shots_saved() == 2, "the drag saved a second shot");
 	check(shot_matches(read_newest_shot(), "ref-region", std::nullopt, 400, 300),
 		"the region shot matches grim's crop of the same area");
@@ -443,9 +453,14 @@ Result window_reference() {
 Result window_click() {
 	View *view = first_mapped_view();
 	wlr_box f = window_frame();
-	chord(KEY_4, mods::super_shift);
-	check(server->capture_ui.picking(), "the picker opened again");
-	click_title_bar(f);
+	act_when(true, [&] {
+		chord(KEY_4, mods::super_shift);
+		check(server->capture_ui.picking(), "the picker opened again");
+		click_title_bar(f);
+	});
+	if (auto wait = wait_for(server->capture_ui.shots_pending() == 0)) {
+		return *wait;
+	}
 	check(shots_saved() == 3, "the click saved a window shot");
 	check(view != nullptr
 			&& shot_matches(read_newest_shot(), "ref-window",
@@ -462,13 +477,18 @@ Result dismiss_window_thumbnail() {
 
 Result space_picks_windows() {
 	wlr_box f = window_frame();
-	chord(KEY_4, mods::super_shift);
-	tap(KEY_SPACE);
-	click(80, 650); // empty canvas: nothing is picked
-	check(server->capture_ui.picking(),
-		"Space switched to window picking; empty canvas picks nothing");
-	check(shots_saved() == 3, "no shot from a click on the empty canvas");
-	click_title_bar(f);
+	act_when(true, [&] {
+		chord(KEY_4, mods::super_shift);
+		tap(KEY_SPACE);
+		click(80, 650); // empty canvas: nothing is picked
+		check(server->capture_ui.picking(),
+			"Space switched to window picking; empty canvas picks nothing");
+		check(shots_saved() == 3, "no shot from a click on the empty canvas");
+		click_title_bar(f);
+	});
+	if (auto wait = wait_for(server->capture_ui.shots_pending() == 0)) {
+		return *wait;
+	}
 	check(shots_saved() == 4, "clicking the window in Space mode shot it");
 	return after(2300);
 }
@@ -498,8 +518,13 @@ Result print_opens_the_picker() {
 }
 
 Result shift_print() {
-	move_to(40, 40);
-	chord(KEY_SYSRQ, mods::shift);
+	act_when(true, [] {
+		move_to(40, 40);
+		chord(KEY_SYSRQ, mods::shift);
+	});
+	if (auto wait = wait_for(server->capture_ui.shots_pending() == 0)) {
+		return *wait;
+	}
 	check(shots_saved() == 5, "Shift+Print saved a whole-screen shot");
 	check(shot_matches(read_newest_shot(), "ref-full", cursor_box(40, 40), screen_w, screen_h),
 		"the Shift+Print shot matches grim of the whole screen");

@@ -827,6 +827,28 @@ void input_template_and_help() {
 		"--help lists the text rows with what they take and an empty default");
 }
 
+// The screens' idle time: ten minutes by default, a count of minutes, or
+// `off`, beside the idle lock and apart from it.
+void screen_off_idle_setting() {
+	check(settings::screen_off_idle.fallback == 10, "the screens turn off after ten minutes");
+	check(settings::resolve(settings::parse("")).screen_off_idle_minutes == 10,
+		"a file without it resolves to the default");
+	check(settings::resolve(settings::parse("[session]\nscreen-off-idle = 3\n"))
+			.screen_off_idle_minutes == 3, "a count of minutes");
+	check(settings::resolve(settings::parse("[session]\nscreen-off-idle = off\n"))
+			.screen_off_idle_minutes == 0, "off is 0: never");
+	settings::Resolved both = settings::resolve(settings::parse(
+		"[session]\nlock-idle = 2\nscreen-off-idle = 4\n"));
+	check(both.lock_idle_minutes == 2 && both.screen_off_idle_minutes == 4,
+		"the lock and the screens have times of their own");
+	check(error_at(settings::parse("[session]\nscreen-off-idle = 0\n"), 2,
+			std::format("screen-off-idle must be {}", settings::allowed(settings::screen_off_idle))),
+		"0 is an error: off is spelled off");
+	check(settings::find_param("screenOffIdleMinutes") == &settings::screen_off_idle
+			&& settings::find_field("session", "screen-off-idle") == &settings::screen_off_idle,
+		"the row is found by its key and by its settings.set name");
+}
+
 } // namespace
 
 int main() {
@@ -860,6 +882,7 @@ int main() {
 	text_settings_parse();
 	text_settings_edit();
 	input_template_and_help();
+	screen_off_idle_setting();
 
 	return unit::summary();
 }

@@ -23,6 +23,7 @@ constexpr uint32_t binding_mods = WLR_MODIFIER_SHIFT | WLR_MODIFIER_CTRL |
 void notify_activity(Server &server) {
 	wlr_idle_notifier_v1_notify_activity(server.idle_notifier, server.seat);
 	server.input.gate().notice_activity();
+	server.output_power.notice_activity();
 }
 
 bool is_logo_key(std::span<const xkb_keysym_t> syms) {

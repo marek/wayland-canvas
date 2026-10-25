@@ -9,6 +9,7 @@
 #include "core/geometry.h"
 #include "platform/layer.h"
 #include "canvas/overview.h"
+#include "platform/output_power_rules.h"
 #include "core/util.h"
 
 class Server;
@@ -37,6 +38,18 @@ public:
 	Desktop *desktop_showing() const;
 	double resting_zoom() const; // the zoom the camera rests at: the filling desktop's scale, else 1
 	void goto_desktop(const Desktop &desktop); // eases onto it at its scale
+	// Holds this output off, or lets go, for one reason. The output is on
+	// while no reason holds it off; it is the only place that commits the
+	// output's power, so a protocol that configures outputs drives this too.
+	// False, logged, when the backend refuses the change: the reasons then
+	// stay as they were.
+	bool set_off(output_power::Reason reason, bool off);
+	bool held_off_by(output_power::Reason reason) const {
+		return (off_ & output_power::bit(reason)) != 0;
+	}
+	bool off() const { return off_ != 0; }
+	// The closed lid took the panel out of the layout: it shows no canvas.
+	bool parked() const { return held_off_by(output_power::Reason::lid); }
 	// The scale the clients of a surface shown on several outputs render
 	// for: `scale` with one more output folded in (0 before the first), the
 	// sharpest winning, with no floor (docs/intents/render/hidpi.md).
@@ -87,7 +100,9 @@ private:
 	void handle_needs_frame();
 	void handle_request_state(wlr_output_event_request_state *event);
 	void handle_destroy();
+	bool commit_enabled(bool enabled);
 	double fade_last_ = 0; // clock for the desktop-frame fade
+	std::uint8_t off_ = 0; // output_power::bit of each reason holding it off
 	// The view the camera rested at before the look away, and where the
 	// last pan left the camera: moved anywhere else since, the look away
 	// is over.

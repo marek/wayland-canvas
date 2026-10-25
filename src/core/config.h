@@ -295,4 +295,7 @@ inline constexpr const char *notification_dismiss_all_action =
 // How long a sleep is held back for the lock to be drawn; past it the
 // machine sleeps anyway, locked or not.
 inline constexpr int lock_sleep_wait_ms = 5000;
+// How long after the last input the screens go off while the session is
+// locked, whatever minutes screen-off-idle names (docs/intents/platform/outputs.md).
+inline constexpr int screen_off_locked_ms = 60 * 1000;
 } // namespace config

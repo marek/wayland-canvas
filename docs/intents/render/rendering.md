@@ -30,6 +30,7 @@ output's scale, and is told a frame only when its surface is shown.
 | Subject | Rule |
 |---|---|
 | Repaint | an output renders when its content is damaged, or while a camera animation or transient hint is running; an idle output renders nothing |
+| An output that is off | draws nothing and fires no frame callback; no frame is scheduled for it, so the `needs_frame` request does not wake it, and a screencopy of it fails instead of waiting ([../platform/outputs.md](../platform/outputs.md)) |
 | wlroots-requested frames | wlroots sets `needs_frame` on the output when something outside the compositor's own damage needs a frame — screencopy clients such as grim, software cursors; the output renders then, and a frame is scheduled on that signal ([../bugs/screencopy-never-returned.md](../bugs/screencopy-never-returned.md)) |
 | Frame callbacks | sent only to surfaces shown on some output |
 | Presentation | presentation-time feedback accompanies every rendered frame ([protocols.md](../platform/protocols.md)) |

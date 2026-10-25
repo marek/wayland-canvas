@@ -40,6 +40,55 @@ void Output::visibility_changed() {
 	server.outputs.visibility_changed();
 }
 
+bool Output::set_off(output_power::Reason reason, bool off) {
+	std::uint8_t wanted = off ? off_ | output_power::bit(reason)
+		: off_ & ~output_power::bit(reason);
+	if (wanted == off_) {
+		return true;
+	}
+	bool lid = reason == output_power::Reason::lid;
+	bool on_now = wanted == 0;
+	if (lid && !off) {
+		server.outputs.join_layout(*this); // a place to light up in
+	}
+	if ((off_ == 0) != on_now && !commit_enabled(on_now)) {
+		if (lid && !off) {
+			server.outputs.leave_layout(*this);
+		}
+		return false;
+	}
+	off_ = wanted;
+	if (lid && off) {
+		server.outputs.leave_layout(*this);
+	}
+	if (on_now) {
+		damage(); // the first frame after the dark draws everything
+	}
+	return true;
+}
+
+// Turns the output's power on or off with the mode it had: a disabled
+// output gets no frame event, so nothing renders and no frame callback fires
+// for it while it is off.
+bool Output::commit_enabled(bool enabled) {
+	wlr_output_state state;
+	wlr_output_state_init(&state);
+	wlr_output_state_set_enabled(&state, enabled);
+	if (enabled) {
+		if (wlr->current_mode != nullptr) {
+			wlr_output_state_set_mode(&state, wlr->current_mode);
+		} else if (wlr->width > 0 && wlr->height > 0) {
+			wlr_output_state_set_custom_mode(&state, wlr->width, wlr->height, wlr->refresh);
+		}
+	}
+	bool committed = wlr_output_commit_state(wlr, &state);
+	wlr_output_state_finish(&state);
+	if (!committed) {
+		wlr_log(WLR_ERROR, "failed to turn %s %s", wlr->name, enabled ? "on" : "off");
+	}
+	return committed;
+}
+
 Rect Output::viewport() const {
 	return camera.drawn().viewport(width, height);
 }
@@ -236,6 +285,12 @@ void Output::pin_desktop() {
 }
 
 void Output::handle_frame() {
+	if (off()) {
+		// Nothing is drawn and no client is told a frame is done; the
+		// compositor's own pending work still flushes.
+		server.flush_pending();
+		return;
+	}
 	bool animating = tick(now_ms());
 	server.flush_pending();
 	// needs_frame: screencopy clients and software cursors wait for a commit.
@@ -250,7 +305,9 @@ void Output::handle_frame() {
 }
 
 void Output::handle_needs_frame() {
-	wlr_output_schedule_frame(wlr);
+	if (!off()) {
+		wlr_output_schedule_frame(wlr);
+	}
 }
 
 void Output::handle_request_state(wlr_output_event_request_state *event) {
@@ -265,4 +322,5 @@ void Output::handle_destroy() {
 	server.output_gone(*this);
 	server.outputs.erase(*this);
 	server.outputs_changed();
+	server.output_power.outputs_changed();
 }

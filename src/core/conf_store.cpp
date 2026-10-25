@@ -112,6 +112,7 @@ void ConfStore::load(bool first) {
 	}
 	server_.lock.settings_changed();
 	server_.night_light.settings_changed();
+	server_.output_power.settings_changed();
 	if (!errors_.empty()) {
 		for (const settings::Error &error : errors_) {
 			wlr_log(WLR_ERROR, "canvas.conf line %d: %s", error.line,

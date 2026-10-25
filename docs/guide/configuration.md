@@ -77,7 +77,7 @@ and records a new shortcut by pressing it:
 |---|---|---|
 | Shortcuts | Every keyboard shortcut — click a row and press the new chord (Esc cancels); Reset restores the defaults, Clear leaves the action without keys; a chord another action holds is taken from it, and the row says where it came from. Below them, commands: a chord and a shell command line each | `canvas.conf` |
 | Gestures | The swipe preset (three- or four-finger hops, or off) and the pinch-to-scale switch | `canvas.conf` |
-| Session | How long the screen may idle before it locks (never is one of the choices), and the night light's switch and temperature | `canvas.conf` |
+| Session | How long the screen may idle before it locks and before the screens turn off (never is one of the choices for each), and the night light's switch and temperature | `canvas.conf` |
 | Toolbar | The edge the overview toolbar sits on: right, left, top or bottom | `shell.json` |
 | Bar | Which bar widgets show, every one by section with a switch | `shell.json` |
 

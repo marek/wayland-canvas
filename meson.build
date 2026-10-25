@@ -87,7 +87,8 @@ core_deps = declare_dependency(
 )
 
 protocol_headers = []
-foreach xml : ['protocols/wlr-layer-shell-unstable-v1.xml']
+foreach xml : ['protocols/wlr-layer-shell-unstable-v1.xml',
+		'protocols/wlr-output-power-management-unstable-v1.xml']
 	protocol_headers += custom_target(
 		xml.underscorify() + '_h',
 		input: xml,
@@ -113,6 +114,7 @@ foreach xml : [
 	'protocols/wlr-foreign-toplevel-management-unstable-v1.xml',
 	'protocols/wlr-gamma-control-unstable-v1.xml',
 	'protocols/wlr-layer-shell-unstable-v1.xml',
+	'protocols/wlr-output-power-management-unstable-v1.xml',
 ]
 	client_protocols += custom_target(
 		xml.underscorify() + '_client_h',
@@ -285,6 +287,7 @@ core_lib = static_library(
 		'src/platform/layer_shell.cpp',
 		'src/platform/night_light.cpp',
 		'src/platform/output.cpp',
+		'src/platform/output_power.cpp',
 		'src/platform/outputs.cpp',
 		'src/platform/portal_chooser.cpp',
 		'src/platform/session_environment.cpp',
@@ -431,6 +434,7 @@ unit_tests = {
 		'dependencies': core_deps,
 	},
 	'night-light-ramp': {'link_with': night_light_ramp_lib},
+	'output-power-rules': {'link_with': []},
 	'session-services': {'link_with': session_bus_lib},
 	'session-bus': {'link_with': session_bus_lib},
 }
@@ -514,6 +518,7 @@ scenarios = ['gestures', 'input',
 	'switcher',
 	'moves',
 	'boards',
+	'outputs',
 	# adds the capture core, the capture protocols and the portal; skips its
 	# portal phase itself when the tooling is missing
 	'sharing', 'foreign', 'bar', 'session']
@@ -596,6 +601,16 @@ if runnable.length() > 0
 		dependencies: [wayland_client],
 	)
 	scenario_env.set('CANVAS_GAMMA_CLIENT', gamma_client.full_path())
+	# An output-power client of the scenarios' own: no wlopm or swayidle
+	# is needed to prove the protocol.
+	output_power_client = executable(
+		'output-power-client',
+		'tests/clients/output-power-client.c',
+		client_protocols,
+		c_args: ['-Wno-unused-parameter'],
+		dependencies: [wayland_client],
+	)
+	scenario_env.set('CANVAS_OUTPUT_POWER_CLIENT', output_power_client.full_path())
 	# A layer-shell client of the scenarios' own: a plugin's surface on the
 	# canvas, mapped and pressed without the shell.
 	layer_client = executable(
