@@ -42,6 +42,16 @@ public:
 	// when it stands there, else the window used last whose frame centre is
 	// there takes it (docs/intents/windows/window-management.md).
 	void focus_in(wlr_box box);
+	// Every mapped window that takes the focus, on any desktop, free area or
+	// screen, most recently used first; the minimized ones follow the others,
+	// in the same order. The window switcher walks it.
+	std::vector<View *> cycle_order() const;
+	// The keyboard goes to the nearest window in direction (dx, dy) on
+	// `output`: one that takes the focus, is in sight there and is not
+	// minimized, chosen by frame centres within the hop cone from the focused
+	// window's (the screen's, when none stands there). It is raised; with none
+	// that way nothing changes.
+	void focus_toward(Output &output, int dx, int dy);
 	// The focused window went away or hid, having been in sight on `screens`
 	// (Output::bit): the window used most recently among those in sight there
 	// takes the focus, else none does. With no `screens` the output under the

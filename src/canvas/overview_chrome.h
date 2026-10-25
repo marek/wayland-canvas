@@ -67,3 +67,8 @@ CachedText desktop_label(Server &server, const Desktop &desktop, float scale, bo
 // Draws the tabs, the shelf and the help line of `ctx`'s output over the
 // canvas; `bottom` is overview_bottom_layout() of that output.
 void draw_overview_chrome(const RenderCtx &ctx, const OverviewBottom &bottom);
+
+// Draws `view`'s surfaces fitted into `area` (output-local logical px), the
+// frame's aspect kept and centred: the shelf's thumbnails and the window
+// switcher's. Nothing is drawn for a window with no surface.
+void draw_view_thumbnail(const RenderCtx &ctx, View &view, const wlr_box &area);

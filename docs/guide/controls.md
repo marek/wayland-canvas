@@ -75,6 +75,8 @@ excepted — and the shortcuts are back as soon as another window is focused.
 | Super+C / Super+V | `copy` / `paste` | Copy / paste in the focused app: it is sent Ctrl+Insert / Shift+Insert (terminals need the setup below) |
 | Super+Q, Alt+F4 | `close` | Close window |
 | Super+M / Super+Shift+M | `minimize` / `restore` | Minimize / restore last minimized |
+| Alt+Tab / Alt+Shift+Tab | `window-switcher` / `window-switcher-back` | Switch windows: hold Alt, Tab steps (Shift+Tab, arrows too), letting go goes, Return goes, Esc stays, a click goes. A quick Alt+Tab flips to the previous window |
+| none | `focus-left` … `focus-down` | Give the keyboard to the nearest window in that direction on this screen; bind them in `canvas.conf` or the settings window |
 | Super+arrows | `snap-left` … `snap-down` | Step the focused window's slice on a tiled desktop (Super+Up maximizes on a floating one) |
 | Super+F | `fullscreen` | Fullscreen |
 | Super+Tab, Super+W | `overview` | Toggle overview |

@@ -235,6 +235,17 @@ inline constexpr int launcher_footer_height = 28; // the line under the rows
 inline constexpr int launcher_margin_x = 16; // kept clear on each side of the panel
 inline constexpr int launcher_margin_y = 32; // and above and below it
 
+// Window switcher: Alt+Tab. The chord's modifiers held less than this long
+// go to the previous window without the panel showing.
+inline constexpr int switcher_delay_ms = 150;
+inline constexpr int switcher_tile_w = 220;
+inline constexpr int switcher_tile_h = 170;
+inline constexpr int switcher_header_h = 32; // a tile's icon and title row
+inline constexpr int switcher_icon = 20;
+inline constexpr int switcher_gap = 12; // between tiles
+inline constexpr int switcher_pad = 20; // around the tiles
+inline constexpr int switcher_margin = 32; // kept clear on each side of the panel
+
 // Top bar: a Quickshell client autostarted by Server::start() when qs is on
 // PATH. Its config is found beside the compositor binary at one of the two
 // relative paths below (build tree, install prefix), or at

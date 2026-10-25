@@ -123,31 +123,8 @@ void draw_shelf(const RenderCtx &ctx) {
 	for (std::size_t i = 0; i < shelf.size(); i++) {
 		View *view = shelf[i].view;
 		const wlr_box &box = shelf[i].box;
-		wlr_box frame = view->frame_box();
-		double fit = 0.0;
-		if (frame.width > 0 && frame.height > 0) {
-			fit = std::fmin(box.width / static_cast<double>(frame.width),
-				(box.height - config::shelf_title_strip) / frame.height);
-		}
-		Point origin = view->surface_origin();
-		double ox = origin.x, oy = origin.y;
-		view->for_each_surface([&](wlr_surface *surface, int sx, int sy) {
-			double cx = ox + sx, cy = oy + sy;
-			double cw = surface->current.width, ch = surface->current.height;
-			// Popups sticking out of the frame cannot be cropped (the source box
-			// would have to move too): leave them out of the thumbnail.
-			if (cx < frame.x || cy < frame.y
-					|| cx + cw > frame.x + frame.width
-					|| cy + ch > frame.y + frame.height) {
-				return;
-			}
-			double thumbs_h = box.height - config::shelf_title_strip;
-			double x = box.x + (box.width - frame.width * fit) / 2.0
-				+ (cx - frame.x) * fit;
-			double y = box.y + (thumbs_h - frame.height * fit) / 2.0
-				+ (cy - frame.y) * fit;
-			draw_surface_logical(ctx, surface, x, y, cw * fit, ch * fit, 1.0f, true);
-		});
+		draw_view_thumbnail(ctx, *view, {box.x, box.y, box.width,
+			box.height - config::shelf_title_strip});
 
 		const char *title = view->shell_title();
 		if (title != nullptr && title[0] != '\0') {
@@ -175,6 +152,31 @@ void draw_help_line(const RenderCtx &ctx, const OverviewBottom &bottom) {
 }
 
 } // namespace
+
+void draw_view_thumbnail(const RenderCtx &ctx, View &view, const wlr_box &area) {
+	wlr_box frame = view.frame_box();
+	double fit = 0.0;
+	if (frame.width > 0 && frame.height > 0) {
+		fit = std::fmin(area.width / static_cast<double>(frame.width),
+			area.height / static_cast<double>(frame.height));
+	}
+	Point origin = view.surface_origin();
+	double ox = origin.x, oy = origin.y;
+	view.for_each_surface([&](wlr_surface *surface, int sx, int sy) {
+		double cx = ox + sx, cy = oy + sy;
+		double cw = surface->current.width, ch = surface->current.height;
+		// Popups sticking out of the frame cannot be cropped (the source box
+		// would have to move too): leave them out of the thumbnail.
+		if (cx < frame.x || cy < frame.y
+				|| cx + cw > frame.x + frame.width
+				|| cy + ch > frame.y + frame.height) {
+			return;
+		}
+		double x = area.x + (area.width - frame.width * fit) / 2.0 + (cx - frame.x) * fit;
+		double y = area.y + (area.height - frame.height * fit) / 2.0 + (cy - frame.y) * fit;
+		draw_surface_logical(ctx, surface, x, y, cw * fit, ch * fit, 1.0f, true);
+	});
+}
 
 const char *overview_help_text(const GestureOptions &options) {
 	switch (options.swipes) {

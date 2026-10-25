@@ -12,8 +12,8 @@
 ## Requirement
 
 Super (the Windows / logo key) is the compositor's key: every default canvas
-shortcut includes it, so application shortcuts without Super reach the
-client. Super+Space opens the app launcher. Every shortcut is the user's to
+shortcut includes it but Windows' own Alt+F4 and Alt+Tab, so other
+application shortcuts reach the client. Super+Space opens the app launcher. Every shortcut is the user's to
 change, in `canvas.conf` or by pressing the new keys in the settings window.
 
 ## Design considerations
@@ -59,6 +59,8 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
 | Super+C / Super+V | `copy` / `paste` | Copy / paste in the app with the keyboard: it is sent Ctrl+Insert / Shift+Insert, the chord GTK, Qt, Chrome and Electron apps take natively and terminals are set to take; rebindable like every shortcut |
 | Super+Q, Alt+F4 | `close` | Close the window ([../windows/window-management.md](../windows/window-management.md)) |
 | Super+M / Super+Shift+M | `minimize` / `restore` | Minimize / restore the last minimized window |
+| Alt+Tab / Alt+Shift+Tab | `window-switcher` / `window-switcher-back` | The window switcher, opening on the previous / the least recently used window; Alt held, Tab steps, letting go goes; reaches the overview too ([../windows/switcher.md](../windows/switcher.md)) |
+| — | `focus-left` … `focus-down` | Give the keyboard to the nearest window that way on the screen under the pointer; unbound by default ([../windows/switcher.md](../windows/switcher.md)) |
 | Super+arrows | `snap-left`, `snap-right`, `snap-up`, `snap-down` | On a tiled desktop, step the focused window's slice: the far half becomes the whole, the whole the near half, the near half stays (both orders reach the quarters); covered windows are pushed into the largest free slice, or the halving splits one. On a floating desktop only `snap-up` does anything: maximize toggle |
 | Super+F | `fullscreen` | Fullscreen toggle |
 | Super+Tab, Super+W | `overview` | Overview toggle ([../canvas/overview.md](../canvas/overview.md)) |
@@ -91,7 +93,7 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
   for the shot chords' digits — the key's unshifted symbol as well, so
   Super+Shift+3 is `3` on a US layout where Shift+3 is `#`.
 - Super+Ctrl+arrows and its kin are Windows' own virtual-desktop keys.
-- Alt+F4 is the one default close binding without Super, for Windows parity.
+- Alt+F4 and Alt+Tab are the default bindings without Super, for Windows parity: Alt+F4 closes the window, Alt+Tab (with Shift) switches windows.
 - In the overview its own keys come first, then the capture chords, the
   launcher, the terminal and the `[commands]` chords; every other key does
   nothing there. The capture chords also work while the capture UI holds

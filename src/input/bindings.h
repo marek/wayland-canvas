@@ -56,6 +56,10 @@ public:
 	// True when sym with mods is one of the launcher's own chords: while
 	// the launcher is open they close it.
 	bool launcher_chord(xkb_keysym_t sym, uint32_t mods) const;
+	// The step one of the window switcher's own chords makes: 1 for the one
+	// that opens it on the previous window, -1 for the one that opens it on
+	// the least recent, 0 for any other. While it is open they step on.
+	int switcher_chord(xkb_keysym_t sym, uint32_t mods) const;
 
 	// The chord whose action ran last: what an action that names the key
 	// pressed (the quit hint) asks for.

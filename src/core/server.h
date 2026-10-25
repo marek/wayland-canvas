@@ -17,6 +17,7 @@
 #include "platform/lock.h"
 #include "platform/logind.h"
 #include "apps/launcher.h"
+#include "windows/switcher.h"
 #include "apps/capture_ui.h"
 #include "core/theme.h"
 #include "platform/night_light.h"
@@ -107,6 +108,7 @@ public:
 	Hint hint;
 	Quit quit;
 	Launcher launcher;
+	Switcher switcher;
 	Launches launches;
 	Painter painter;
 	Theme theme;

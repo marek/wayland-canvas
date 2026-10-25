@@ -224,6 +224,15 @@ void registry_defaults() {
 	check(keys_of(settings::resolve(settings::parse("")), settings::Scope::global, "pan-back")
 			== std::vector<std::string>{"Super Super"},
 		"the double tap goes back from a look away by default");
+	settings::Resolved fresh = settings::resolve(settings::parse(""));
+	check(keys_of(fresh, settings::Scope::global, "window-switcher")
+			== std::vector<std::string>{"Alt+Tab"}, "Alt+Tab switches windows");
+	check(keys_of(fresh, settings::Scope::global, "window-switcher-back")
+			== std::vector<std::string>{"Alt+Shift+Tab"}, "Alt+Shift+Tab switches backwards");
+	for (const char *name : {"focus-left", "focus-right", "focus-up", "focus-down"}) {
+		check(keys_of(fresh, settings::Scope::global, name).empty(),
+			std::string{name} + " has no default chord");
+	}
 }
 
 void precedence_file_beats_default() {

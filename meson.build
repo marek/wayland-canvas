@@ -175,6 +175,15 @@ capture_toolbar_layout_lib = static_library(
 	dependencies: core_deps,
 )
 
+# The window switcher's panel and how its selection moves: pure, unit-tested
+# on its own.
+switcher_layout_lib = static_library(
+	'canvas-switcher-layout',
+	'src/windows/switcher_layout.cpp',
+	include_directories: src_inc,
+	dependencies: core_deps,
+)
+
 session_bus_lib = static_library(
 	'canvas-session-bus',
 	'src/platform/session_bus.cpp',
@@ -306,6 +315,7 @@ core_lib = static_library(
 		'src/windows/launches.cpp',
 		'src/windows/placement.cpp',
 		'src/windows/popup.cpp',
+		'src/windows/switcher.cpp',
 		'src/windows/view.cpp',
 		'src/windows/view_x11.cpp',
 		'src/windows/view_xdg.cpp',
@@ -315,7 +325,8 @@ core_lib = static_library(
 	protocol_headers,
 	include_directories: src_inc,
 	link_with: [geometry_lib, desktop_entry_lib, theme_prefs_lib, session_bus_lib,
-		settings_lib, keymap_lib, capture_toolbar_layout_lib, night_light_ramp_lib, fs_lib,
+		settings_lib, keymap_lib, capture_toolbar_layout_lib, switcher_layout_lib,
+		night_light_ramp_lib, fs_lib,
 		text_lib],
 	dependencies: core_deps,
 )
@@ -411,6 +422,10 @@ unit_tests = {
 		'dependencies': core_deps,
 	},
 	'desktop-entry': {'link_with': desktop_entry_lib},
+	'switcher-layout': {
+		'link_with': switcher_layout_lib,
+		'dependencies': core_deps,
+	},
 	'fs-text': {
 		'link_with': [fs_lib, text_lib],
 		'dependencies': [glib, json_glib],

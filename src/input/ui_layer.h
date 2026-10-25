@@ -36,6 +36,11 @@ public:
 	// the keyboard.
 	virtual bool allows_tap() const = 0;
 
+	// The binding modifiers held on the keyboard changed (WLR_MODIFIER_*),
+	// delivered after the seat has them. A layer that goes on a modifier
+	// release, like the window switcher, reads it; the others ignore it.
+	virtual void modifiers(uint32_t held) { (void)held; }
+
 	// Pointer at output-local logical (ox, oy). A layer that takes the
 	// pointer there gets every pointer, touch and pen event at that place,
 	// and no window or surface under it does; `pointer_motion` and

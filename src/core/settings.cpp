@@ -48,6 +48,14 @@ const std::vector<ActionDef> &registry() {
 		add(Scope::global, "Windows", "minimize", "Minimize", {"Super+M"});
 		add(Scope::global, "Windows", "restore", "Restore the last minimized",
 			{"Super+Shift+M"});
+		add(Scope::global, "Windows", "window-switcher", "Switch windows",
+			{"Alt+Tab"}, Reach::overview);
+		add(Scope::global, "Windows", "window-switcher-back", "Switch windows backwards",
+			{"Alt+Shift+Tab"}, Reach::overview);
+		add(Scope::global, "Windows", "focus-left", "Focus the window to the left", {});
+		add(Scope::global, "Windows", "focus-right", "Focus the window to the right", {});
+		add(Scope::global, "Windows", "focus-up", "Focus the window above", {});
+		add(Scope::global, "Windows", "focus-down", "Focus the window below", {});
 		add(Scope::global, "Windows", "fullscreen", "Fullscreen", {"Super+F"});
 		add(Scope::global, "Windows", "snap-left", "Snap left", {"Super+Left"});
 		add(Scope::global, "Windows", "snap-right", "Snap right", {"Super+Right"});

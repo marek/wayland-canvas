@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "core/config.h"
 #include "core/server.h"
 #include "platform/layer.h"
 #include "platform/output.h"
@@ -50,6 +51,45 @@ View *Focus::last_minimized_view() const {
 		}
 	}
 	return best;
+}
+
+std::vector<View *> Focus::cycle_order() const {
+	std::vector<View *> order;
+	for (View *view : used_) {
+		if (view->mapped && takes_focus(view->kind())) {
+			order.push_back(view);
+		}
+	}
+	std::ranges::stable_partition(order, [](const View *view) { return !view->minimized; });
+	return order;
+}
+
+void Focus::focus_toward(Output &output, int dx, int dy) {
+	Rect viewport = output.viewport();
+	Point from{viewport.cx(), viewport.cy()};
+	std::vector<View *> views;
+	std::vector<Rect> frames;
+	std::optional<std::size_t> held;
+	for (View *view : server_.views) {
+		if (!view->mapped || view->minimized || !takes_focus(view->kind())) {
+			continue;
+		}
+		Rect frame = view->frame_rect();
+		if (!frame.intersects(viewport)) {
+			continue;
+		}
+		if (view == view_) {
+			held = views.size();
+			from = {frame.cx(), frame.cy()};
+		}
+		views.push_back(view);
+		frames.push_back(frame);
+	}
+	std::optional<std::size_t> best = nav_pick_direction(from.x, from.y, dx, dy, frames, held,
+		config::hop_cone_deg);
+	if (best.has_value()) {
+		focus_view(views[*best]);
+	}
 }
 
 void Focus::view_mapped(View &view) {

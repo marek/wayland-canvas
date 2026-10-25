@@ -50,6 +50,19 @@ void act_launcher(Server &server, Output *output, KeyArg) {
 	server.launcher.toggle(output);
 }
 
+// Alt+Tab and Alt+Shift+Tab: +1 opens the switcher on the previous window,
+// -1 on the least recent one, and steps on while it is open.
+void act_switcher(Server &server, Output *output, KeyArg arg) {
+	server.switcher.step(output, std::get<int>(arg), server.input.held_modifiers());
+}
+
+void act_focus_dir(Server &server, Output *output, KeyArg arg) {
+	Dir dir = std::get<Dir>(arg);
+	if (output != nullptr) {
+		server.focus.focus_toward(*output, dir.dx, dir.dy);
+	}
+}
+
 // Super+C and Super+V: the focused surface gets Ctrl+Insert (copy) or
 // Shift+Insert (paste), the keys GTK, Qt, Chrome and Electron take natively and
 // terminals are set to take, with only that modifier held rather than Super.
@@ -469,6 +482,12 @@ constexpr std::array runners = {
 	Runner{settings::Scope::global, "close", act_close, 0},
 	Runner{settings::Scope::global, "minimize", act_minimize, 0},
 	Runner{settings::Scope::global, "restore", act_restore_minimized, 0},
+	Runner{settings::Scope::global, "window-switcher", act_switcher, 1},
+	Runner{settings::Scope::global, "window-switcher-back", act_switcher, -1},
+	Runner{settings::Scope::global, "focus-left", act_focus_dir, Dir{-1, 0}},
+	Runner{settings::Scope::global, "focus-right", act_focus_dir, Dir{1, 0}},
+	Runner{settings::Scope::global, "focus-up", act_focus_dir, Dir{0, -1}},
+	Runner{settings::Scope::global, "focus-down", act_focus_dir, Dir{0, 1}},
 	Runner{settings::Scope::global, "fullscreen", act_fullscreen, 0},
 	Runner{settings::Scope::global, "snap-left", act_arrow, Dir{-1, 0}},
 	Runner{settings::Scope::global, "snap-right", act_arrow, Dir{1, 0}},
@@ -772,4 +791,15 @@ bool Bindings::launcher_chord(xkb_keysym_t sym, uint32_t mods) const {
 		}
 	}
 	return false;
+}
+
+int Bindings::switcher_chord(xkb_keysym_t sym, uint32_t mods) const {
+	for (const Bind &bind : global_) {
+		if (bind.key != 0 && bind.key == xkb_keysym_to_lower(sym)
+				&& bind.mods == mods && bind.runner >= 0
+				&& runners[bind.runner].fn == act_switcher) {
+			return std::get<int>(runners[bind.runner].arg);
+		}
+	}
+	return 0;
 }

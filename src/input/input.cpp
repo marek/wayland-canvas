@@ -57,6 +57,10 @@ void Keyboard::handle_modifiers() {
 	notify_activity(server_);
 	wlr_seat_set_keyboard(server_.seat, wlr);
 	wlr_seat_keyboard_notify_modifiers(server_.seat, &wlr->modifiers);
+	uint32_t held = server_.input.held_modifiers();
+	for (UiLayer *layer : server_.input.layers()) {
+		layer->modifiers(held);
+	}
 }
 
 void Keyboard::handle_key(wlr_keyboard_key_event *event) {

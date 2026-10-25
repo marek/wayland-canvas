@@ -60,6 +60,7 @@ their values.
 | [windows/title-bars.md](windows/title-bars.md) | Server-side title bars ("menu bars"): the Windows 11 look, buttons, states, negotiation policy, resize zones |
 | [windows/x11.md](windows/x11.md) | X11 applications through Xwayland: the window as a view, the two shell halves, what is out of scope for now |
 | [windows/window-management.md](windows/window-management.md) | Placement, focus, stacking, maximize area, fullscreen, minimize/restore paths, the tiling contract, resize anchoring, close |
+| [windows/switcher.md](windows/switcher.md) | Alt+Tab: the window list and its order, minimized windows last, opening, keys, pointer, the quick tap, going; the focus keys |
 | [apps/launcher.md](apps/launcher.md) | Opening, layout, search ranking, keys, pointer, launching, Terminal=true |
 | [apps/capture.md](apps/capture.md) | Shots and recordings: the key chords, the region/window/output picker, the toolbar, the thumbnail, the recorder |
 | [apps/desktop-entries.md](apps/desktop-entries.md) | The standard XDG entry as the way to add items, precedence, overrides, TryExec, Exec quoting, icon theme lookup order |
@@ -101,7 +102,7 @@ their values.
   input/config-file → input/keyboard-and-pointer → input/gestures →
   shell/settings → shell/toolbar.
 - **Changing windows or title bars**: windows/title-bars →
-  windows/window-management → render/rendering.
+  windows/window-management → windows/switcher → render/rendering.
 - **Changing the launcher**: apps/launcher → apps/desktop-entries.
 - **Changing the top bar or the control IPC**: shell/bar → shell/plugins →
   platform/ipc → apps/launcher.

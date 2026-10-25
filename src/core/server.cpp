@@ -170,14 +170,14 @@ struct Server::Inhibitor {
 Server::Server()
 	: text_cache(*this), outputs(*this), input(*this), bindings(*this), gestures(*this),
 	hint(*this), quit(*this),
-	launcher(*this),
+	launcher(*this), switcher(*this),
 	painter(*this), decorations(*this), canvas(*this), ipc(), ipc_events(*this, ipc),
 	image_capture(*this),
 	capture_ui(*this), lock(*this), night_light(*this), output_power(*this), logind(*this),
 	focus(*this),
 	canvas_surfaces(*this), conf(*this), xwm(*this), xdg_shell(*this), layer_shell(*this) {
 	register_ipc_methods(ipc, *this);
-	input.set_layers({&capture_ui, &launcher});
+	input.set_layers({&capture_ui, &switcher, &launcher});
 	input.set_gate(lock);
 }
 
@@ -429,6 +429,7 @@ void Server::flush_pending() {
 void Server::view_gone(View &view) {
 	quit.view_gone(view);
 	focus.forget(view);
+	switcher.forget(view);
 	input.forget(view);
 	capture_ui.forget(view);
 	image_capture.forget(view);
