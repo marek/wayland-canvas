@@ -3,7 +3,7 @@
 // precedence rules and the first-run template. Pure: no wlroots, no Server.
 
 #include <algorithm>
-#include <array>
+#include <cctype>
 #include <charconv>
 #include <format>
 #include <initializer_list>
@@ -89,6 +89,10 @@ const std::vector<ActionDef> &registry() {
 		add(Scope::global, "Desktops", "desktop-8", "Desktop 8", {"Super+8"});
 		add(Scope::global, "Desktops", "desktop-9", "Desktop 9", {"Super+9"});
 		add(Scope::global, "Desktops", "zoom-reset", "Back to 100 %", {"Super+0"});
+		add(Scope::global, "Desktops", "zoom-in", "Zoom in",
+			{"Super+Equal", "Super+Plus", "Super+KP_Add"});
+		add(Scope::global, "Desktops", "zoom-out", "Zoom out",
+			{"Super+Minus", "Super+KP_Subtract"});
 		// The capture chords are tried before all else.
 		auto capture = [&](std::string_view name, std::string_view label,
 				std::initializer_list<const char *> keys) {
@@ -152,14 +156,35 @@ const ActionDef *find_action(std::string_view name, Scope scope) {
 }
 
 int Field::read(const Resolved &resolved) const {
-	return std::visit([&](auto held) { return static_cast<int>(resolved.*held); }, member);
+	return std::visit([&](auto held) {
+		using Held = std::remove_cvref_t<decltype(resolved.*held)>;
+		if constexpr (std::is_same_v<Held, std::string>) {
+			return 0;
+		} else {
+			return static_cast<int>(resolved.*held);
+		}
+	}, member);
 }
 
 void Field::write(Resolved &resolved, int value) const {
 	std::visit([&](auto held) {
 		using Held = std::remove_reference_t<decltype(resolved.*held)>;
-		resolved.*held = static_cast<Held>(value);
+		if constexpr (!std::is_same_v<Held, std::string>) {
+			resolved.*held = static_cast<Held>(value);
+		}
 	}, member);
+}
+
+const std::string &Field::read_text(const Resolved &resolved) const {
+	static const std::string none;
+	const auto *held = std::get_if<std::string Resolved::*>(&member);
+	return held != nullptr ? resolved.*(*held) : none;
+}
+
+void Field::write_text(Resolved &resolved, std::string_view text) const {
+	if (const auto *held = std::get_if<std::string Resolved::*>(&member)) {
+		resolved.*(*held) = std::string{text};
+	}
 }
 
 Resolved::Resolved() {
@@ -201,6 +226,9 @@ std::string join_or(std::span<const std::string_view> names) {
 } // namespace
 
 std::optional<int> parse_value(const Field &field, std::string_view text) {
+	if (field.kind == Kind::text) {
+		return std::nullopt;
+	}
 	if (field.kind != Kind::integer) {
 		std::span<const std::string_view> names = field.values();
 		auto it = std::ranges::find(names, text);
@@ -220,14 +248,38 @@ std::optional<int> parse_value(const Field &field, std::string_view text) {
 	return static_cast<int>(number);
 }
 
+std::optional<std::string> parse_text(const Field &field, std::string_view text) {
+	bool carries = std::ranges::none_of(text, [](char c) {
+		return std::iscntrl(static_cast<unsigned char>(c)) != 0;
+	});
+	if (field.kind != Kind::text || !carries) {
+		return std::nullopt;
+	}
+	return std::string{text};
+}
+
 std::string value_text(const Field &field, int value) {
+	if (field.kind == Kind::text) {
+		return {};
+	}
 	if (field.kind != Kind::integer) {
 		return std::string{field.values()[static_cast<std::size_t>(value)]};
 	}
 	return value == 0 && field.off ? "off" : std::to_string(value);
 }
 
+std::string default_text(const Field &field) {
+	return value_text(field, field.fallback);
+}
+
+std::string entry_line(std::string_view name, std::string_view value) {
+	return value.empty() ? std::format("{} =", name) : std::format("{} = {}", name, value);
+}
+
 bool allows(const Field &field, long long value) {
+	if (field.kind == Kind::text) {
+		return false;
+	}
 	if (field.kind != Kind::integer) {
 		return value >= 0 && value < static_cast<long long>(field.values().size());
 	}
@@ -241,8 +293,10 @@ std::string allowed(const Field &field) {
 	case Kind::toggle:
 		return "on or off";
 	case Kind::integer:
-		return std::format("{} to {} {}{}", field.min, field.max, field.unit,
-			field.off ? " or off" : "");
+		return std::format("{} to {}{}{}{}", field.min, field.max,
+			field.unit.empty() ? "" : " ", field.unit, field.off ? " or off" : "");
+	case Kind::text:
+		return std::string{field.unit};
 	}
 	return {};
 }
@@ -255,8 +309,9 @@ std::string fields_help() {
 			section = field.section;
 			out += std::format("  [{}]\n", section);
 		}
+		std::string fallback = default_text(field);
 		out += std::format("    {} = {}\n        {}; default {}\n", field.key,
-			allowed(field), field.help, value_text(field, field.fallback));
+			allowed(field), field.help, fallback.empty() ? "empty" : fallback);
 	}
 	return out;
 }
@@ -339,14 +394,24 @@ bool is_setting_section(std::string_view name) {
 	return std::ranges::any_of(fields, [&](const Field &field) { return field.section == name; });
 }
 
-// One `key = value` line of [gestures] or [session]: the setting, or an
-// error saying what the field takes.
+// One `key = value` line of [gestures], [input] or [session]: the setting, or
+// an error saying what the field takes.
 void parse_setting_line(Parsed &out, int line, std::string_view section,
 		std::string_view key, std::string_view value) {
 	const Field *field = find_field(section, key);
 	if (field == nullptr) {
 		out.errors.push_back({.line = line,
 			.text = std::format("unknown setting '{}'", key)});
+		return;
+	}
+	if (field->kind == Kind::text) {
+		std::optional<std::string> text = parse_text(*field, value);
+		if (!text.has_value()) {
+			out.errors.push_back({.line = line,
+				.text = std::format("{} must be {}", key, allowed(*field))});
+			return;
+		}
+		out.settings.push_back({.line = line, .field = field, .text = std::move(*text)});
 		return;
 	}
 	std::optional<int> parsed = parse_value(*field, value);
@@ -358,13 +423,20 @@ void parse_setting_line(Parsed &out, int line, std::string_view section,
 	out.settings.push_back({.line = line, .field = field, .value = *parsed});
 }
 
+// Whether `key` of `section` is a text field: the only kind whose line may
+// have nothing after the `=`.
+bool is_text_key(std::string_view section, std::string_view key) {
+	const Field *field = find_field(section, key);
+	return field != nullptr && field->kind == Kind::text;
+}
+
 } // namespace
 
 Parsed parse(std::string_view text) {
 	Parsed out;
 	enum class Section { none, shortcuts, overview, commands, setting, unknown };
 	Section section = Section::none;
-	std::string_view setting_section; // [gestures] or [session], while in one
+	std::string_view setting_section; // [gestures], [input] or [session], while in one
 	int line_no = 0;
 	for (std::string_view line : split(text, '\n')) {
 		line_no++;
@@ -394,13 +466,15 @@ Parsed parse(std::string_view text) {
 			continue;
 		}
 		std::size_t eq = line.find('=');
-		if (eq == std::string_view::npos || eq == 0 || eq + 1 == line.size()) {
+		if (eq == std::string_view::npos || eq == 0) {
 			out.errors.push_back({.line = line_no, .text = "not a setting"});
 			continue;
 		}
 		std::string_view name = trim(line.substr(0, eq));
 		std::string_view value = trim(line.substr(eq + 1));
-		if (name.empty()) {
+		bool bare = eq + 1 == line.size(); // nothing after the '='
+		if (name.empty() || (bare && !(section == Section::setting
+				&& is_text_key(setting_section, name)))) {
 			out.errors.push_back({.line = line_no, .text = "not a setting"});
 			continue;
 		}
@@ -439,6 +513,15 @@ Parsed parse(std::string_view text) {
 	dedupe(out.shortcuts, out.commands, out.errors);
 	dedupe(out.overview, {}, out.errors);
 	return out;
+}
+
+int line_of(const Parsed &parsed, const Field &field) {
+	for (const Setting &setting : parsed.settings) {
+		if (setting.field == &field) {
+			return setting.line;
+		}
+	}
+	return 0;
 }
 
 Resolved resolve(const Parsed &parsed) {
@@ -500,7 +583,11 @@ Resolved resolve(const Parsed &parsed) {
 	for (const Setting &setting : parsed.settings) {
 		std::size_t index = static_cast<std::size_t>(setting.field - fields.data());
 		if (!seen[index]) {
-			setting.field->write(out, setting.value);
+			if (setting.field->kind == Kind::text) {
+				setting.field->write_text(out, setting.text);
+			} else {
+				setting.field->write(out, setting.value);
+			}
 			seen[index] = true;
 		}
 	}
@@ -545,8 +632,8 @@ std::string template_text() {
 			section = field.section;
 			out += std::format("\n[{}]\n", section);
 		}
-		out += std::format("# {}\n# {} = {}\n{} = {}\n", field.help, field.key,
-			allowed(field), field.key, value_text(field, field.fallback));
+		out += std::format("# {}\n# {} = {}\n{}\n", field.help, field.key, allowed(field),
+			entry_line(field.key, default_text(field)));
 	}
 	return out;
 }

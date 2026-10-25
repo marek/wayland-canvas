@@ -43,7 +43,7 @@ constexpr char usage_head[] =
 	"    4-finger swipe up    zoom out further\n"
 	"    4-finger swipe sideways  swipe a desktop away (abandon it)\n"
 	"    2-finger pinch     zoom the overview around the cursor\n"
-	"  canvas.conf's [gestures] and [session] sections hold these settings:\n";
+	"  canvas.conf's [gestures], [input] and [session] sections hold these settings:\n";
 
 constexpr char usage_tail[] =
 	"\n"

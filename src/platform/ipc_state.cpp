@@ -82,8 +82,10 @@ void add_output(JsonBuilder *builder, const Output &output) {
 }
 
 // A setting's value as JSON: a choice's name, a toggle's boolean, an
-// integer's number.
-void add_field_value(JsonBuilder *builder, const settings::Field &field, int value) {
+// integer's number, a text's string.
+void add_field_value(JsonBuilder *builder, const settings::Field &field,
+		const settings::Resolved &resolved) {
+	int value = field.read(resolved);
 	switch (field.kind) {
 	case settings::Kind::choice:
 		json_builder_add_string_value(builder,
@@ -94,6 +96,9 @@ void add_field_value(JsonBuilder *builder, const settings::Field &field, int val
 		break;
 	case settings::Kind::integer:
 		json_builder_add_int_value(builder, value);
+		break;
+	case settings::Kind::text:
+		json_builder_add_string_value(builder, field.read_text(resolved).c_str());
 		break;
 	}
 }
@@ -128,9 +133,14 @@ void add_field_limits(JsonBuilder *builder, const settings::Field &field) {
 		json_builder_set_member_name(builder, "max");
 		json_builder_add_int_value(builder, field.max);
 		break;
+	case settings::Kind::text:
+		add_string("kind", "text");
+		add_string("unit", field.unit);
+		break;
 	}
 	json_builder_set_member_name(builder, "default");
-	add_field_value(builder, field, field.fallback);
+	static const settings::Resolved defaults;
+	add_field_value(builder, field, defaults);
 }
 
 } // namespace
@@ -266,7 +276,7 @@ void add_settings(JsonBuilder *builder, Server &server) {
 		json_builder_end_object(builder);
 	}
 	json_builder_end_array(builder);
-	// [gestures] and [session]: each setting's value, a section at a time.
+	// [gestures], [input] and [session]: each setting's value, a section at a time.
 	std::string_view section;
 	for (const settings::Field &field : settings::fields) {
 		if (field.section != section) {
@@ -278,7 +288,7 @@ void add_settings(JsonBuilder *builder, Server &server) {
 			json_builder_begin_object(builder);
 		}
 		json_builder_set_member_name(builder, std::string{field.param}.c_str());
-		add_field_value(builder, field, field.read(server.conf.resolved));
+		add_field_value(builder, field, server.conf.resolved);
 	}
 	json_builder_end_object(builder);
 	json_builder_set_member_name(builder, "fields");

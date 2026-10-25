@@ -316,6 +316,8 @@ std::vector<int> edge_values(const settings::Field &field) {
 			out.push_back(0);
 		}
 		break;
+	case settings::Kind::text:
+		break; // not a number: the text tests
 	}
 	return out;
 }
@@ -335,16 +337,22 @@ void the_table_is_well_formed() {
 			name + " is found by its section and key");
 		check(settings::find_param(field.param) == &field,
 			name + " is found by its param");
-		check(settings::allows(field, field.fallback), name + " allows its own default");
+		if (field.kind != settings::Kind::text) {
+			check(settings::allows(field, field.fallback), name + " allows its own default");
+		}
 		check(!field.help.empty(), name + " says what it does");
-		check(field.section == "gestures" || field.section == "session",
-			name + " is in [gestures] or [session]");
+		check(field.section == "gestures" || field.section == "input"
+				|| field.section == "session",
+			name + " is in [gestures], [input] or [session]");
 		if (field.kind == settings::Kind::choice) {
 			check(field.values().size() >= 2, name + " has at least two names");
 		}
 		if (field.kind == settings::Kind::integer) {
-			check(field.min <= field.max && !field.unit.empty(),
-				name + " has bounds and a unit");
+			check(field.min <= field.max, name + " has bounds");
+		}
+		if (field.kind == settings::Kind::text) {
+			check(!field.unit.empty() && field.fallback == 0,
+				name + " says what text it takes and has no number");
 		}
 		for (std::size_t j = 0; j < i; j++) {
 			check(settings::fields[j].param != field.param
@@ -388,10 +396,15 @@ void bad_values_are_errors() {
 		if (field.kind == settings::Kind::integer) {
 			bad = {"sometimes", std::to_string(field.min - 1),
 				std::to_string(static_cast<long long>(field.max) + 1),
-				"4294967301", "-3"};
+				"4294967301"};
+			if (field.min > -3) {
+				bad.push_back("-3");
+			}
 			if (field.off) {
 				bad.push_back("0");
 			}
+		} else if (field.kind == settings::Kind::text) {
+			continue; // any line of text is a text: the text tests
 		}
 		for (const std::string &value : bad) {
 			std::string what = std::format("{} = '{}'", field.key, value);
@@ -439,8 +452,8 @@ void template_and_help_list_every_setting() {
 	std::string help = settings::fields_help();
 	for (const settings::Field &field : settings::fields) {
 		std::string key{field.key};
-		check(text.find(std::format("\n{} = {}\n", field.key,
-				settings::value_text(field, field.fallback))) != std::string::npos,
+		check(text.find("\n" + settings::entry_line(field.key,
+				settings::default_text(field)) + "\n") != std::string::npos,
 			key + " is written in the template at its default");
 		check(text.find(std::string{field.help}) != std::string::npos,
 			key + " is explained in the template");
@@ -686,6 +699,134 @@ void scope_names_round_trip() {
 		"any other text is no scope");
 }
 
+// The [input] rows start where the compositor used to have them fixed, and
+// the keyboard names start empty, which is xkbcommon's default.
+void input_defaults() {
+	settings::Resolved defaults = settings::resolve(settings::parse(""));
+	check(defaults.keyboard_layout.empty() && defaults.keyboard_variant.empty()
+			&& defaults.keyboard_model.empty() && defaults.keyboard_options.empty(),
+		"no keyboard name is set by default");
+	check(defaults.repeat_rate == 25 && defaults.repeat_delay == 600,
+		"the key repeat is 25 per second after 600 ms");
+	check(defaults.tap_to_click && !defaults.click_areas && defaults.disable_while_typing,
+		"tap on, clickfinger, typing disables the pad");
+	check(defaults.mouse_speed == 0 && defaults.touchpad_speed == 0 && !defaults.mouse_flat
+			&& !defaults.touchpad_flat && !defaults.left_handed,
+		"libinput's own speed, adaptive, right-handed");
+}
+
+void input_values_resolve() {
+	settings::Parsed parsed = settings::parse(
+		"[input]\n"
+		"keyboard-layout = us,ru\n"
+		"keyboard-variant = dvorak,\n"
+		"keyboard-model = pc105\n"
+		"keyboard-options = grp:alt_shift_toggle,caps:escape\n"
+		"repeat-rate = off\n"
+		"repeat-delay = 250\n"
+		"tap-to-click = off\n"
+		"touchpad-click = areas\n"
+		"disable-while-typing = off\n"
+		"mouse-speed = -40\n"
+		"touchpad-speed = 100\n"
+		"mouse-acceleration = flat\n"
+		"touchpad-acceleration = flat\n"
+		"left-handed = on\n");
+	check(parsed.errors.empty(), "every [input] line parses");
+	settings::Resolved resolved = settings::resolve(parsed);
+	check(resolved.keyboard_layout == "us,ru" && resolved.keyboard_variant == "dvorak,"
+			&& resolved.keyboard_model == "pc105"
+			&& resolved.keyboard_options == "grp:alt_shift_toggle,caps:escape",
+		"the keyboard names resolve as the text written");
+	check(resolved.repeat_rate == 0 && resolved.repeat_delay == 250,
+		"repeat-rate off is 0, repeat-delay is in ms");
+	check(!resolved.tap_to_click && resolved.click_areas && !resolved.disable_while_typing,
+		"tap, click method and typing resolve");
+	check(resolved.mouse_speed == -40 && resolved.touchpad_speed == 100
+			&& resolved.mouse_flat && resolved.touchpad_flat && resolved.left_handed,
+		"speeds, acceleration and handedness resolve");
+}
+
+// A keyboard name is a line of text: a value with spaces stands, an empty
+// one is the default, the first line wins like any setting's.
+void text_settings_parse() {
+	settings::Parsed parsed = settings::parse("[input]\nkeyboard-layout =   us , ru  \n"
+		"keyboard-variant =\nkeyboard-model = a\nkeyboard-model = b\n");
+	check(parsed.errors.empty(), "text lines parse without errors");
+	settings::Resolved resolved = settings::resolve(parsed);
+	check(resolved.keyboard_layout == "us , ru", "a text is trimmed at its ends only");
+	check(resolved.keyboard_variant.empty(), "a text line without a value is empty");
+	check(resolved.keyboard_model == "a", "the first line of a text wins");
+	check(settings::line_of(parsed, *settings::find_param("keyboardModel")) == 4,
+		"the line in force is the first");
+	check(settings::line_of(parsed, *settings::find_param("keyboardOptions")) == 0,
+		"a text the file does not give has no line");
+	check(error_on_line(settings::parse("[input]\nkeyboard-layout = us\tru\n"), 2),
+		"a control character in a text is an error");
+	check(error_on_line(settings::parse("[input]\nrepeat-rate = 0\n"), 2),
+		"repeat-rate takes off, not 0");
+	check(error_on_line(settings::parse("[input]\nmouse-speed = 101\n"), 2)
+			&& error_on_line(settings::parse("[input]\ntouchpad-speed = -101\n"), 2),
+		"a speed is held to -100 to 100");
+	check(error_on_line(settings::parse("[input]\ntouchpad-click = both\n"), 2),
+		"a click method is fingers or areas");
+	check(error_on_line(settings::parse("[input]\nmouse-acceleration = fast\n"), 2),
+		"an acceleration profile is adaptive or flat");
+}
+
+// The in-place edit of a text row: rewritten where it is, appended where it is
+// not, empty writing `name =`, and a value the file cannot hold refused.
+void text_settings_edit() {
+	const settings::Field &layout = *settings::find_param("keyboardLayout");
+	const std::string before = "[input]\n# kept\nkeyboard-layout = us\nrepeat-delay = 300\n";
+	settings::File file{before};
+	auto edit = file.set_text(layout, "  de,ru ");
+	check(edit.has_value()
+			&& edit->text == "[input]\n# kept\nkeyboard-layout = de,ru\nrepeat-delay = 300\n",
+		"a text rewrites its line and keeps the rest");
+	settings::File emptied{before};
+	auto cleared = emptied.set_text(layout, "");
+	check(cleared.has_value()
+			&& cleared->text == "[input]\n# kept\nkeyboard-layout =\nrepeat-delay = 300\n"
+			&& settings::File{cleared->text}.resolved().keyboard_layout.empty(),
+		"an empty text writes `name =` and resolves to empty");
+	settings::File bare{"[shortcuts]\nlauncher = Super+Space\n"};
+	auto appended = bare.set_text(*settings::find_param("keyboardModel"), "pc104");
+	check(appended.has_value()
+			&& appended->text == "[shortcuts]\nlauncher = Super+Space\n"
+				"\n[input]\nkeyboard-model = pc104\n",
+		"a text in a missing section appends the section");
+	settings::File refused{before};
+	check(!refused.set_text(layout, "us\nru").has_value(),
+		"a text with a line break is refused");
+	check(!refused.set(layout, 1).has_value(), "a number is not a text's value");
+	check(!refused.set_text(*settings::find_param("repeatRate"), "x").has_value(),
+		"a text is not a number row's value");
+	check(refused.text() == before, "a refused edit leaves the file as it was");
+
+	settings::File speeds{before};
+	auto speed = speeds.set(*settings::find_param("mouseSpeed"), -25);
+	check(speed.has_value()
+			&& settings::File{speed->text}.resolved().mouse_speed == -25,
+		"a negative speed is written and resolves");
+}
+
+// The first-run file lists the [input] section before [session], with the
+// empty names written as `name =`.
+void input_template_and_help() {
+	std::string text = settings::template_text();
+	check(text.find("\n[input]\n") != std::string::npos
+			&& text.find("\n[input]\n") < text.find("\n[session]\n"),
+		"the template holds [input] before [session]");
+	check(text.find("\nkeyboard-layout =\n") != std::string::npos,
+		"an empty text is written as `name =`");
+	std::string help = settings::fields_help();
+	check(help.find("[input]") != std::string::npos
+			&& help.find("keyboard-layout = xkb layout names") != std::string::npos
+			&& help.find("default empty") != std::string::npos,
+		"--help lists the text rows with what they take and an empty default");
+}
+
 } // namespace
 
 int main() {
@@ -714,6 +855,11 @@ int main() {
 	edit_errors();
 	overview_resolution();
 	scope_names_round_trip();
+	input_defaults();
+	input_values_resolve();
+	text_settings_parse();
+	text_settings_edit();
+	input_template_and_help();
 
 	return unit::summary();
 }

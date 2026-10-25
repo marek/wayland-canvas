@@ -64,6 +64,11 @@ public:
 	// Nothing else follows: no window is resized or re-flowed, and no
 	// client is told.
 	void settle_scale(DesktopId id, double scale);
+	// Moves the scale of the desktop the normal view of `output` shows
+	// (or is easing to) by `steps` zoom-key steps, clamped, settled like
+	// a pinch and the camera easing to it. A free view is pinned as a
+	// desktop first, as a Super pinch does.
+	void step_scale(Output &output, int steps);
 	// The desktop frame at the point, or an output-sized box centred on it.
 	wlr_box spot_at(double cx, double cy, const Output &output);
 

@@ -134,8 +134,7 @@ void File::ensure_section(std::string_view section) {
 void File::append_entry(std::string_view section, std::string_view name,
 		std::string_view value) {
 	ensure_section(section);
-	lines_.insert(lines_.begin() + append_after(section) + 1,
-		std::format("{} = {}", name, value.empty() ? "none" : value));
+	lines_.insert(lines_.begin() + append_after(section) + 1, entry_line(name, value));
 }
 
 void File::write_entry(std::string_view section, std::string_view name,
@@ -146,8 +145,7 @@ void File::write_entry(std::string_view section, std::string_view name,
 		return;
 	}
 	erase_lines(std::vector<int>(lines.begin() + 1, lines.end()));
-	lines_[static_cast<std::size_t>(lines.front())] =
-		std::format("{} = {}", name, value.empty() ? "none" : value);
+	lines_[static_cast<std::size_t>(lines.front())] = entry_line(name, value);
 }
 
 void File::rejoin() {
@@ -236,7 +234,7 @@ std::expected<Edit, std::string> File::set_action(Scope scope,
 	if (auto repeat = reject_repeats(write); !repeat.has_value()) {
 		return std::unexpected(repeat.error());
 	}
-	write_entry(section_name(scope), action, chords_text(write));
+	write_entry(section_name(scope), action, write.empty() ? "none" : chords_text(write));
 	std::vector<Moved> moved;
 	take_from_actions(write, scope, action, moved);
 	take_from_commands(write, moved);
@@ -273,6 +271,16 @@ std::expected<Edit, std::string> File::set(const Field &field, long long value) 
 		return std::unexpected(std::format("{} must be {}", field.key, allowed(field)));
 	}
 	write_entry(field.section, field.key, value_text(field, static_cast<int>(value)));
+	rejoin();
+	return Edit{text_, {}};
+}
+
+std::expected<Edit, std::string> File::set_text(const Field &field, std::string_view text) {
+	std::optional<std::string> value = parse_text(field, trim(text));
+	if (!value.has_value()) {
+		return std::unexpected(std::format("{} must be {}", field.key, allowed(field)));
+	}
+	write_entry(field.section, field.key, *value);
 	rejoin();
 	return Edit{text_, {}};
 }

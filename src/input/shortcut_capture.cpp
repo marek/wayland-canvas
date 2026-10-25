@@ -63,7 +63,7 @@ void ShortcutCapture::cancel() {
 }
 
 bool ShortcutCapture::takes(const wlr_keyboard_key_event &event,
-		std::span<const xkb_keysym_t> syms) {
+		const KeySyms &syms) {
 	if (!capture_.has_value()) {
 		return false;
 	}
@@ -103,12 +103,12 @@ void ShortcutCapture::end(std::optional<settings::Chord> chord) {
 }
 
 void ShortcutCapture::key(const wlr_keyboard_key_event &event,
-		std::span<const xkb_keysym_t> syms) {
+		const KeySyms &syms) {
 	Capture &capture = *capture_;
 	bool pressed = event.state == WL_KEYBOARD_KEY_STATE_PRESSED;
-	bool all_modifiers = !syms.empty();
+	bool all_modifiers = !syms.produced().empty();
 	bool logo = false;
-	for (xkb_keysym_t sym : syms) {
+	for (xkb_keysym_t sym : syms.produced()) {
 		std::optional<uint32_t> bit = modifier_bit(sym);
 		all_modifiers = all_modifiers && bit.has_value();
 		logo = logo || (bit == settings::mod_logo);
@@ -134,7 +134,7 @@ void ShortcutCapture::key(const wlr_keyboard_key_event &event,
 	if (!pressed) {
 		return;
 	}
-	if (xkb_keysym_to_lower(syms[0]) == XKB_KEY_Escape && capture.mods == 0) {
+	if (syms.recorded() == XKB_KEY_Escape && capture.mods == 0) {
 		end(std::nullopt);
 		return;
 	}
@@ -144,7 +144,7 @@ void ShortcutCapture::key(const wlr_keyboard_key_event &event,
 		end(settings::Chord{settings::mod_logo, 0});
 		return;
 	}
-	end(settings::Chord{capture.mods, xkb_keysym_to_lower(syms[0])});
+	end(settings::Chord{capture.mods, syms.recorded()});
 }
 
 void ShortcutCapture::arm_timer() {

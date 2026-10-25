@@ -10,8 +10,8 @@
 
 A desktop is a rectangle the user positions over the windows however they
 want; moving a desktop frame never moves a window. Each desktop has its
-own scale, set with Super and a two-finger pinch and returned to 100 % with
-Super+0: the scale enlarges or shrinks the desktop's picture, and the
+own scale, set with Super and a two-finger pinch, with the zoom keys or
+Super+Ctrl and a scroll, and returned to 100 % with Super+0: the scale enlarges or shrinks the desktop's picture, and the
 windows on it keep their size and layout and stay usable at it. Each
 desktop can be switched to tiling: while it is on, the desktop keeps its
 windows tiled, and every window opened on it joins the tiling, a modal
@@ -116,8 +116,9 @@ other desktop.
 |---|---|
 | Range | 25 % to 200 %; a new desktop starts at 100 %, one pinned from a free view at the view's zoom |
 | Change | Super + 2-finger pinch on the desktop shown, while the pinch switch is on ([../input/gestures.md](../input/gestures.md)): pinching in scales down, spreading scales up, following the fingers |
+| Keys and scroll | `zoom-in` and `zoom-out` (Super+Equal, Super+Minus) and Super+Ctrl with a scroll in the normal view step the desktop shown by 10 %, a step per scroll notch, scrolling up zooming in; they land on the pinch's settle steps and stop at the range. A free view is pinned as a desktop first, as a Super pinch does; a held key steps the desktop the camera is easing to ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)) |
 | Frame | Resizes around its centre, which no zoom moves, so the desktop keeps filling the screen and is back where it began at 100 %; its windows stay where they are on the canvas, at their size |
-| Settling | Released, the scale settles on the nearest 5 % step, catching at 100 % |
+| Settling | Released, the scale settles on the nearest 5 % step, catching at 100 %; a key step or a scroll step ends there too, the camera easing to the new scale and a hint naming it |
 | Windows | Shown at the scale and fully usable, and never told it: their size, layout and rendering stay as they are, and the compositor scales what they drew ([../render/hidpi.md](../render/hidpi.md)) |
 | Tiled and maximized windows | A scale change never re-lays them out: a tiled board keeps its boxes and a maximized window its size, both scaled with the picture. The next join, or the next maximize, fills the frame at the scale it has then |
 | Reset | Super+0 returns the desktop shown to 100 %, `0` in the overview the target desktop ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md), [overview.md](overview.md)); the camera eases with it, and a hint names it like a settled pinch |

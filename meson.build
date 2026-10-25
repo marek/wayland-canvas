@@ -190,6 +190,15 @@ settings_lib = static_library(
 	dependencies: [xkbcommon],
 )
 
+# The keymap the [input] keyboard names compile to: pure xkbcommon, so the
+# compositor's keyboards and the unit tests build the same one.
+keymap_lib = static_library(
+	'canvas-keymap',
+	'src/input/keymap.cpp',
+	include_directories: src_inc,
+	dependencies: [xkbcommon],
+)
+
 # The night light's gamma ramp for a colour temperature: pure arithmetic,
 # unit-tested on its own.
 night_light_ramp_lib = static_library(
@@ -300,7 +309,7 @@ core_lib = static_library(
 	protocol_headers,
 	include_directories: src_inc,
 	link_with: [geometry_lib, desktop_entry_lib, theme_prefs_lib, session_bus_lib,
-		settings_lib, capture_toolbar_layout_lib, night_light_ramp_lib, fs_lib,
+		settings_lib, keymap_lib, capture_toolbar_layout_lib, night_light_ramp_lib, fs_lib,
 		text_lib],
 	dependencies: core_deps,
 )
@@ -412,6 +421,10 @@ unit_tests = {
 		'link_with': settings_lib,
 		'dependencies': [xkbcommon],
 	},
+	'keymap': {
+		'link_with': [keymap_lib, settings_lib],
+		'dependencies': [xkbcommon],
+	},
 	'bindings': {
 		'sources': protocol_headers,
 		'link_with': core_lib,
@@ -494,7 +507,9 @@ endif
 # services, so they also need qs, a dbus-daemon, PipeWire's daemon and tools and the dbusmock
 # environment the ensure script provisions under tmp/ at configure time; session also needs
 # notify-send.
-scenarios = ['gestures', 'input', 'launcher', 'ipc', 'capture', 'lock',
+scenarios = ['gestures', 'input',
+	'keyboard',
+	'launcher', 'ipc', 'capture', 'lock',
 	'nightlight', 'touch', 'viewgone', 'xwayland',
 	# adds the capture core, the capture protocols and the portal; skips its
 	# portal phase itself when the tooling is missing

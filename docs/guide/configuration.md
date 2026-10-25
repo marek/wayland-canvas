@@ -30,6 +30,10 @@ go = Return, KP_Enter
 [gestures]
 swipes = three-finger-hops
 pinch-scale = on
+
+[input]
+keyboard-layout = us,ru
+keyboard-options = grp:alt_shift_toggle
 ```
 
 A chord written for one action is taken from any other that holds it only
@@ -38,6 +42,30 @@ show. Outside the overview a chord needs Super, Ctrl or Alt, or a key that
 types nothing (the function, media and Print keys); in the overview any
 chord works. In `[commands]` the chord runs its command through `/bin/sh`,
 as the terminal shortcut runs its own.
+
+## Keyboard and pointer settings
+
+The `[input]` section sets the keyboard and the pointing devices. A change
+applies at once to every device and to ones plugged in later. Every key is
+optional; the defaults are what wayland-canvas did before the section existed.
+
+| Key | Takes | Default |
+|---|---|---|
+| `keyboard-layout` | xkb layout names, comma separated: `us,ru` | empty: the system's default, which honours `XKB_DEFAULT_LAYOUT` |
+| `keyboard-variant` | one variant per layout, in the layouts' order: `dvorak` | empty |
+| `keyboard-model` | an xkb model: `pc105` | empty |
+| `keyboard-options` | xkb options, comma separated: `grp:alt_shift_toggle,caps:escape` | empty |
+| `repeat-rate` | keys per second while one is held, or `off` | `25` |
+| `repeat-delay` | ms before a held key repeats | `600` |
+| `tap-to-click` | `on` or `off` | `on` |
+| `touchpad-click` | `fingers` (two fingers a right click, three a middle click) or `areas` (the pad's bottom-right corner is the right button) | `fingers` |
+| `disable-while-typing` | `on` or `off` | `on` |
+| `mouse-speed`, `touchpad-speed` | -100 (slowest) to 100 (fastest) | `0` |
+| `mouse-acceleration`, `touchpad-acceleration` | `adaptive` or `flat` | `adaptive` |
+| `left-handed` | swap the left and right buttons: `on` or `off` | `off` |
+
+Keyboard names xkbcommon cannot compile are an error of their line, shown
+like any other bad line, and the keyboard keeps the layout it had.
 
 ## The settings window
 

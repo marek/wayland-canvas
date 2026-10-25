@@ -7,6 +7,7 @@
 #include <vector>
 #include "core/chord.h"
 #include "core/util.h"
+#include "input/key_syms.h"
 
 class Server;
 class SuperTap;
@@ -35,7 +36,7 @@ public:
 	// Whether the capture takes this key event: a capture under way takes
 	// every key, and one just answered takes the release of each key held
 	// at the end, so nothing of the chord runs after it.
-	bool takes(const wlr_keyboard_key_event &event, std::span<const xkb_keysym_t> syms);
+	bool takes(const wlr_keyboard_key_event &event, const KeySyms &syms);
 
 private:
 	// A capture under way until the chord is pressed or it is cancelled.
@@ -47,7 +48,7 @@ private:
 		std::vector<uint32_t> draining; // their keycodes
 	};
 
-	void key(const wlr_keyboard_key_event &event, std::span<const xkb_keysym_t> syms);
+	void key(const wlr_keyboard_key_event &event, const KeySyms &syms);
 	// Answers the capture — the chord pressed, or nothing on a cancel —
 	// after which the keys held at the end drain before it is gone.
 	void end(std::optional<settings::Chord> chord);

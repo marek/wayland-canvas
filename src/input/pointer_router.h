@@ -84,10 +84,15 @@ private:
 	void handle_held_destroy();
 	// A press while the output is in the overview.
 	void overview_press(Output &output, uint32_t button);
+	// Super+Ctrl with a scroll: the desktop shown steps its scale, a step
+	// per config::scroll_scale_travel of scrolled distance.
+	void scale_scroll(Output &output, const wlr_pointer_axis_event &event);
 
 	Server &server_;
 	Input &input_;
 	uint32_t last_title_click_ = 0;
+	// Scrolled distance toward the next scale step (negative: zooming out).
+	double scale_scrolled_ = 0;
 	// Set of buttons whose press was forwarded to a client.
 	uint32_t pressed_buttons_ = 0;
 	// The surface the first of those presses reached keeps the pointer

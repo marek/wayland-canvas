@@ -2,6 +2,9 @@
 #include <numbers>
 #include <optional>
 
+#include <algorithm>
+
+#include "core/config.h"
 #include "core/geometry.h"
 
 bool Rect::contains(double px, double py) const {
@@ -69,6 +72,13 @@ double fit_zoom(const Rect &content, double vw, double vh, double margin, double
 
 int canvas_units_covered(int px, double zoom) {
 	return static_cast<int>(std::ceil(px / zoom - 1e-9));
+}
+
+double stepped_scale(double scale, int steps) {
+	double per_key = std::round(config::desktop_scale_key_step / config::desktop_scale_step);
+	double settle_steps = std::round(scale / config::desktop_scale_step) + steps * per_key;
+	return std::clamp(settle_steps * config::desktop_scale_step,
+		config::desktop_scale_min, config::desktop_scale_max);
 }
 
 std::optional<std::size_t> nav_pick_direction(double ox, double oy, double dx, double dy,

@@ -8,6 +8,7 @@
 #include <vector>
 #include "input/drag_and_drop.h"
 #include "input/grab.h"
+#include "input/keymap.h"
 #include "input/pointer_router.h"
 #include "input/shortcut_capture.h"
 #include "input/super_tap.h"
@@ -31,13 +32,15 @@ struct CanvasPos {
 class Keyboard {
 public:
 	// `has_keymap`: keep the keymap the device carries (virtual keyboards)
-	// instead of applying the environment's xkbcommon defaults.
+	// instead of applying the one canvas.conf's [input] names compile to.
 	Keyboard(Server &server, wlr_keyboard *wlr, bool has_keymap);
 	~Keyboard();
 	Keyboard(const Keyboard &) = delete;
 	Keyboard &operator=(const Keyboard &) = delete;
 
 	wlr_keyboard *const wlr;
+	// Whether the device carries a keymap of its own, which no setting changes.
+	const bool own_keymap;
 
 private:
 	void handle_modifiers();
@@ -113,9 +116,15 @@ public:
 	bool gestures_blocked() const;
 
 	// canvas.conf was (re-)read: re-applies what the file decides about the
-	// devices — the mouse wheel's and the touchpad's scroll direction
-	// (input/gestures.md).
-	void settings_changed();
+	// devices — the keymap and the key repeat of every keyboard, the scroll
+	// direction, tap, click method, speed, acceleration and handedness of every
+	// pointer (input/keyboard-and-pointer.md, input/gestures.md). The row
+	// whose keyboard names xkbcommon cannot compile a keymap with, else null:
+	// the keymap in force stays.
+	const settings::Field *settings_changed();
+	// The keymap a keyboard without one of its own takes: the [input] names
+	// in force, compiled on first use. Null when xkbcommon has none to give.
+	xkb_keymap *current_keymap();
 
 	// The session locking: every interaction under way ends without running
 	// what it was for — a pointer grab, the press held on a client, every
@@ -161,6 +170,10 @@ private:
 	InputGate *gate_ = nullptr;
 	// The name of the cursor image set, or null while a client owns it.
 	const char *cursor_image_ = nullptr;
+	// The [input] keyboard names in force, and the keymap they compile to.
+	keymap::ContextPtr xkb_context_;
+	keymap::Names keymap_names_;
+	keymap::KeymapPtr keymap_;
 
 	// Presses swallowed by a binding or a compositor grab must have their
 	// release swallowed too, or clients see stuck keys.
@@ -173,6 +186,10 @@ private:
 	void new_pointer(wlr_input_device *device);
 	// The settings' share of a device's libinput configuration.
 	void apply_pointer_settings(libinput_device *dev);
+	// Compiles the [input] keyboard names and hands the result to every
+	// keyboard without a keymap of its own; the row to blame when they do
+	// not compile, whose names change nothing.
+	const settings::Field *apply_keymap();
 
 	// Key events.
 	void process_key(Keyboard &keyboard, wlr_keyboard_key_event *event);

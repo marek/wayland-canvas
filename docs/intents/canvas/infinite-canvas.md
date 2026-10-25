@@ -24,9 +24,10 @@ a free area of the canvas is as easy as going to a desktop.
   keep their size and layout, so zooming never rearranges anything; input
   reaches them through the same camera, so a scaled desktop is as usable
   as one at 100 %.
-- **Only a zoom action changes the zoom.** A Super pinch, Super+0, going
+- **Only a zoom action changes the zoom.** A Super pinch, the zoom keys, Super+Ctrl
+  with a scroll, Super+0, going
   to a desktop (a hop onto one included: it brings its scale) and the
-  overview do; a pan, a scroll or a hop into a free area never does, so a
+  overview do; a pan, a plain scroll or a hop into a free area never does, so a
   free view keeps the zoom the camera brought and stays as usable as the
   desktop it was left from. The overview and a transition on its way are
   the compositor's own, not interactive ([overview.md](overview.md)).

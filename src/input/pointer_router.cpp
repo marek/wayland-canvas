@@ -593,6 +593,13 @@ void PointerRouter::axis(const wlr_pointer_axis_event &event) {
 		}
 		return;
 	}
+	// Super+Ctrl with a scroll scales the desktop shown: a step per
+	// config::scroll_scale_travel scrolled, up zooming in, as the zoom keys.
+	if (!output->overview.active() && input_.super_held()
+			&& (input_.held_modifiers() & WLR_MODIFIER_CTRL)) {
+		scale_scroll(*output, event);
+		return;
+	}
 	// Held Super decides a scroll in the normal view: the view looks away,
 	// wherever the pointer is, and no client sees the scroll. The screen
 	// moves by the scrolled distance whatever the zoom, the way the pan
@@ -610,6 +617,24 @@ void PointerRouter::axis(const wlr_pointer_axis_event &event) {
 		wlr_seat_pointer_notify_axis(server.seat, event.time_msec,
 			event.orientation, event.delta, event.delta_discrete,
 			event.source, event.relative_direction);
+	}
+}
+
+void PointerRouter::scale_scroll(Output &output, const wlr_pointer_axis_event &event) {
+	if (event.orientation != WL_POINTER_AXIS_VERTICAL_SCROLL || event.delta == 0) {
+		return;
+	}
+	// Scrolling up zooms in, as Ctrl+scroll does in the overview; the other
+	// way starts the next step from nothing.
+	double travelled = -event.delta;
+	if (travelled * scale_scrolled_ < 0) {
+		scale_scrolled_ = 0;
+	}
+	scale_scrolled_ += travelled;
+	int steps = static_cast<int>(scale_scrolled_ / config::scroll_scale_travel);
+	if (steps != 0) {
+		scale_scrolled_ -= steps * config::scroll_scale_travel;
+		server_.canvas.step_scale(output, steps);
 	}
 }
 

@@ -34,6 +34,14 @@ budgets of `wait_for` and `act_when` - and `run.h` the life of a run.
 
 ## What each scenario proves
 
+- **`keyboard.cpp`** — canvas.conf's `[input]` keyboard names reaching a real
+  client: foot typing into `cat` reads S, D, F as `sdf` by default and `oeu`
+  once the file sets the dvorak variant, live; a layout xkbcommon cannot
+  compile is an error of its own line, hinted, with the keymap unchanged;
+  `settings.set` takes text values and the repeat settings over the real
+  `msg` client, `settings.get` reports them, every keyboard holds the
+  two-layout keymap and the repeat, and the Menu key (`grp:menu_toggle`)
+  switches the same keys to `ыва`.
 - **`gestures.cpp`** — touchpad gesture semantics through the `Gestures`
   entry points (the same ones the libinput listeners call): mapping three
   foot windows, title-bar button hit-testing, maximize, a 3-finger swipe in

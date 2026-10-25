@@ -262,6 +262,11 @@ std::string field_problem(JsonObject *answer, JsonObject *fields, const settings
 				|| high != field.max || fallback != field.fallback) {
 			return std::format("{} does not report its bounds and default", param);
 		}
+	} else if (field.kind == settings::Kind::text) {
+		if (member_string(row, "kind") != "text" || !json_object_has_member(row, "default")
+				|| member_string(row, "default") != "" || member_string(row, "unit") != field.unit) {
+			return std::format("{} does not report its kind, unit and empty default", param);
+		}
 	} else if (field.kind == settings::Kind::toggle) {
 		if (member_string(row, "kind") != "toggle" || !json_object_has_member(row, "default")
 				|| (json_object_get_boolean_member(row, "default") != FALSE)
@@ -323,6 +328,9 @@ std::vector<Refusal> refusals() {
 		case settings::Kind::integer:
 			bad = {std::to_string(static_cast<long long>(field.max) + 1),
 				field.off ? "-1" : std::to_string(field.min - 1)};
+			break;
+		case settings::Kind::text:
+			bad = {"5"};
 			break;
 		}
 		for (const std::string &value : bad) {

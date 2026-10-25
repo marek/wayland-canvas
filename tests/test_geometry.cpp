@@ -4,6 +4,7 @@
 #include <optional>
 
 #include "check.h"
+#include "core/config.h"
 #include "core/geometry.h"
 
 namespace {
@@ -377,6 +378,29 @@ void test_canvas_units_covered() {
 	check(canvas_units_covered(0, 0.5) == 0);    // no bar, no inset
 }
 
+// The zoom keys: a key step is 10 %, landing on the pinch's 5 % settle steps
+// and stopping at the scale limits.
+void test_stepped_scale() {
+	check_near(stepped_scale(1.0, 1), 1.1, 1e-9);
+	check_near(stepped_scale(1.0, -1), 0.9, 1e-9);
+	check_near(stepped_scale(1.0, 3), 1.3, 1e-9);
+	check_near(stepped_scale(1.0, -2), 0.8, 1e-9);
+	// Off the key steps (a pinch landed on 95 %): the next step is a key step
+	// from there, on a settle step.
+	check_near(stepped_scale(0.95, 1), 1.05, 1e-9);
+	check_near(stepped_scale(0.95, -1), 0.85, 1e-9);
+	// A scale between settle steps (a pinch not yet settled) snaps first.
+	check_near(stepped_scale(1.012, 1), 1.1, 1e-9);
+	// The limits.
+	check_near(stepped_scale(config::desktop_scale_max, 1), config::desktop_scale_max, 1e-9);
+	check_near(stepped_scale(1.95, 1), config::desktop_scale_max, 1e-9);
+	check_near(stepped_scale(config::desktop_scale_min, -1), config::desktop_scale_min, 1e-9);
+	check_near(stepped_scale(0.3, -1), config::desktop_scale_min, 1e-9);
+	check_near(stepped_scale(1.0, 100), config::desktop_scale_max, 1e-9);
+	// No step, no change.
+	check_near(stepped_scale(1.0, 0), 1.0, 1e-9);
+}
+
 } // namespace
 
 int main() {
@@ -393,6 +417,7 @@ int main() {
 	test_camera_viewport();
 	test_fit_zoom();
 	test_canvas_units_covered();
+	test_stepped_scale();
 	test_basics();
 
 	return unit::summary();

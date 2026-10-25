@@ -28,6 +28,12 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
   user can give any action (`Super` in [config-file.md](config-file.md)),
   and the moment Super is used with another key it is only a modifier. A
   double tap goes back from a look away by default.
+- **Shortcuts are written on the first layout.** A key is matched by the
+  symbols it produces, then by its unshifted symbol on the active layout, and
+  then, while the active layout is not the first, by the first layout's: with
+  `us,ru` on its Russian layout Super+T still runs the chord `Super+T`. The
+  shortcut recorder records a letter key as the first layout's letter, so a
+  chord recorded on the Russian layout reads `Super+T` too.
 - **The table below is the defaults.** `canvas.conf` changes any action's
   keys ([config-file.md](config-file.md)), and the settings window records
   new ones by pressing them ([../shell/settings.md](../shell/settings.md)).
@@ -64,13 +70,14 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
 | Super+T | `tiling` | Switch tiling on or off for the current desktop; a free view is pinned as a desktop first ([../canvas/desktops.md](../canvas/desktops.md)) |
 | Super+1..9 | `desktop-1` … `desktop-9` | Go to desktop N, making it beside desktop 1 first when it does not exist ([../canvas/desktops.md](../canvas/desktops.md)) |
 | Super+0 | `zoom-reset` | Return the view to 100 %: the desktop shown ([../canvas/desktops.md](../canvas/desktops.md)), or a free view ([../canvas/infinite-canvas.md](../canvas/infinite-canvas.md)) |
+| Super+Equal / Super+Minus | `zoom-in` / `zoom-out` | Scale the desktop shown 10 % up or down, landing on the pinch's steps ([../canvas/desktops.md](../canvas/desktops.md)); Super+Plus and the keypad's + and − do the same |
 | Super+Shift+3 / 4 / 5 | `shot-screen` / `capture-pick` / `capture-toolbar` | Whole-screen shot / the capture picker / the capture toolbar ([../apps/capture.md](../apps/capture.md)); with Ctrl added, the `-copy` action of each copies the shot |
 | Print / Shift+Print / Alt+Print | `capture-pick` / `shot-screen` / `record-stop` | The picker / whole-screen shot / stop a recording, else the toolbar on its recording choices; Ctrl added, the `-copy` actions ([../apps/capture.md](../apps/capture.md)) |
 | Super+L | `lock` | Lock the screen ([../shell/lock.md](../shell/lock.md)) |
 | Super+Ctrl+N | `night-light` | The night light on or off ([../render/night-light.md](../render/night-light.md)) |
 | Super+N / Super+Shift+N | `notifications-dismiss` / `notifications-dismiss-all` | Take the newest popup, or every popup, off the screen ([../shell/notifications.md](../shell/notifications.md)) |
 | Super+Shift+E, Ctrl+Alt+Backspace | `quit` | Quit the compositor |
-| Ctrl+Alt+F1..F12 | — | Switch to that VT; fixed |
+| Ctrl+Alt+F1..F12 | — | Switch to that VT; fixed. Matched by the F key held with exactly Ctrl+Alt and by the symbol a keymap gives that chord (`XF86Switch_VT_n`), on every path: normal, overview, a layer holding the keyboard, locked |
 | In the overview | `[overview]`: `hop-left` … `hop-down`, `go`, `back`, `abandon`, `tiling`, `combine`, `new-desktop`, `zoom-reset`, `zoom-in`, `zoom-out`, `leave` | Arrows hop, Return go, Esc back, Delete/BackSpace abandon, `t` switch tiling, `m` combine, `n` new desktop, `0` the target desktop back to 100 %, `+`/`−` zoom, Super+Tab / Super+W leave ([../canvas/overview.md](../canvas/overview.md)) |
 
 - A binding matches the keysym the layout produces, lower-cased, and —
@@ -106,7 +113,8 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
 | Drag over a window | Title-bar drag and edge/corner resize: [../windows/title-bars.md](../windows/title-bars.md) |
 | Super+left-drag / Super+right-drag | Move / resize from anywhere on the window ([../windows/window-management.md](../windows/window-management.md)) |
 | Press vs drag | A press becomes a drag only past a small travel (compile-time, `src/core/config.h`); under it, the release is a click |
-| Super with a drag on empty canvas, Super with a scroll anywhere | Looks away ([../canvas/infinite-canvas.md](../canvas/infinite-canvas.md)) |
+| Super with a drag on empty canvas, Super with a scroll anywhere, Ctrl not held | Looks away ([../canvas/infinite-canvas.md](../canvas/infinite-canvas.md)) |
+| Super+Ctrl with a scroll, in the normal view | Scales the desktop shown by the distance scrolled, as the zoom keys do: scrolling up zooms in ([../canvas/desktops.md](../canvas/desktops.md)) |
 | A drag or a scroll on empty canvas, without Super | Nothing moves; a press there is a click |
 | Scroll over a client | Scrolls the client, unless Super is held |
 | In the overview | Pointer actions are [../canvas/overview.md](../canvas/overview.md)'s |
@@ -142,13 +150,23 @@ nothing while the capture UI holds the keyboard.
 
 ### Devices
 
+Every row is a setting of `[input]` ([config-file.md](config-file.md)); the
+defaults are what the compositor did before the settings existed. A change in
+the file applies live to every device and to devices that connect later; a
+setting a device has no control for leaves it as libinput has it.
+
 | Setting | Rule |
 |---|---|
-| Tap to click | On: one finger is a left click, two a right click, three a middle click |
-| Pressing the pad | Two fingers pressed anywhere are a right click, three a middle click (libinput's clickfinger method, as the other desktop sets it); off, the pad's bottom-right corner is the right button |
+| Keyboard layout | `keyboard-layout`, `keyboard-variant`, `keyboard-model` and `keyboard-options` are xkbcommon's rules names (comma-separated for several layouts); empty is xkbcommon's default, which honours `XKB_DEFAULT_*`. Every keyboard without a keymap of its own is recompiled on reload and clients are sent the new keymap; names that do not compile change nothing |
+| Key repeat | `repeat-rate` per second (`off` stops it), default 25; `repeat-delay` in ms, default 600 |
+| Tap to click | `tap-to-click`, default on: one finger is a left click, two a right click, three a middle click |
+| Pressing the pad | `touchpad-click = fingers` (default): two fingers pressed anywhere are a right click, three a middle click (libinput's clickfinger method); `areas`: the pad's bottom-right corner is the right button |
+| Disable touchpad while typing | `disable-while-typing`, default on |
+| Pointer speed | `mouse-speed` and `touchpad-speed`, -100 … 100 (libinput's acceleration speed times 100), default 0 |
+| Acceleration | `mouse-acceleration` and `touchpad-acceleration`: `adaptive` (default) speeds the pointer up with the device's speed, `flat` keeps it one to one |
+| Left-handed | `left-handed`, default off: swaps the left and right buttons of the mouse and the touchpad |
 | Mouse-wheel scrolling | Natural, unless `[gestures] mouse-scroll = traditional` ([gestures.md](gestures.md)) |
 | Touchpad scrolling | Natural, unless `[gestures] touchpad-scroll = traditional`; looking away has its own switch ([gestures.md](gestures.md)) |
-| Disable touchpad while typing | On |
 
 ## Error states, corner cases
 

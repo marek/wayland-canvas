@@ -32,7 +32,8 @@ std::string settings_set_usage() {
 // The value settings.set's param of `field`'s name asks for, as a value of the
 // field: the index of a choice's name, 0 or 1 for a toggle, an integer's
 // number. An integer is compared as the int64 it arrived as: narrowing first
-// would wrap a number past an int into a valid one.
+// would wrap a number past an int into a valid one. A text field's value is
+// not a number: `edit_text_field`.
 std::expected<long long, std::string> field_value(const settings::Field &field,
 		JsonObject *params) {
 	std::string param{field.param};
@@ -66,14 +67,28 @@ std::expected<long long, std::string> field_value(const settings::Field &field,
 		}
 		if (!settings::allows(field, **number)) {
 			// 0 is the user's "never" where the file spells it `off`.
-			return std::unexpected(std::format("params: {} must be {} to {} {}{}", param,
-				field.off ? 0 : field.min, field.max, field.unit,
-				field.off ? ", 0 for off" : ""));
+			return std::unexpected(std::format("params: {} must be {} to {}{}{}{}", param,
+				field.off ? 0 : field.min, field.max, field.unit.empty() ? "" : " ",
+				field.unit, field.off ? ", 0 for off" : ""));
 		}
 		return **number;
 	}
+	case settings::Kind::text:
+		break;
 	}
 	return std::unexpected(std::string{"params: not a setting"});
+}
+
+// The text settings.set's param of a text `field` asks for, written into
+// the field's line.
+std::expected<settings::Edit, std::string> edit_text_field(settings::File &file,
+		const settings::Field &field, JsonObject *params) {
+	std::expected<std::optional<std::string>, std::string> text =
+		opt_string(params, std::string{field.param}.c_str());
+	if (!text.has_value()) {
+		return std::unexpected(text.error());
+	}
+	return file.set_text(field, text->value_or(""));
 }
 
 // scope + action + keys: `keys` null (or absent) writes the action's
@@ -207,11 +222,15 @@ IpcServer::Reply settings_set(Server &server, JsonObject *params) {
 	settings::File file{server.conf.text()};
 	std::expected<settings::Edit, std::string> edit = std::unexpected(std::string{});
 	if (field != nullptr) {
-		std::expected<long long, std::string> value = field_value(*field, params);
-		if (!value.has_value()) {
-			return std::unexpected(value.error());
+		if (field->kind == settings::Kind::text) {
+			edit = edit_text_field(file, *field, params);
+		} else {
+			std::expected<long long, std::string> value = field_value(*field, params);
+			if (!value.has_value()) {
+				return std::unexpected(value.error());
+			}
+			edit = file.set(*field, *value);
 		}
-		edit = file.set(*field, *value);
 	} else if (has_action) {
 		edit = edit_action(file, params);
 	} else {

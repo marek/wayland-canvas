@@ -256,6 +256,14 @@ void act_reset_scale(Server &server, Output *output, KeyArg) {
 	server.hint.set("Free area · 100 %");
 }
 
+// Super+Plus / Super+Minus: the desktop shown a key step bigger or smaller,
+// settling as a pinch does (the overview has its own zoom keys).
+void act_zoom_step(Server &server, Output *output, KeyArg arg) {
+	if (output != nullptr && !output->overview.active()) {
+		server.canvas.step_scale(*output, std::get<int>(arg));
+	}
+}
+
 void act_quit(Server &server, Output *, KeyArg) {
 	wl_display_terminate(server.display);
 }
@@ -451,6 +459,8 @@ constexpr std::array runners = {
 	Runner{settings::Scope::global, "desktop-8", act_goto_desktop, 8},
 	Runner{settings::Scope::global, "desktop-9", act_goto_desktop, 9},
 	Runner{settings::Scope::global, "zoom-reset", act_reset_scale, 0},
+	Runner{settings::Scope::global, "zoom-in", act_zoom_step, 1},
+	Runner{settings::Scope::global, "zoom-out", act_zoom_step, -1},
 	Runner{settings::Scope::global, "shot-screen", act_shot_screen, 0},
 	Runner{settings::Scope::global, "shot-screen-copy", act_shot_screen, 1},
 	Runner{settings::Scope::global, "capture-pick", act_shot_pick, 0},
@@ -491,40 +501,6 @@ int runner_index(const settings::ActionDef &def) {
 		}
 	}
 	return -1;
-}
-
-// VT switching is fixed: in no file, and no chord can take it — the way
-// out of a stuck session stays.
-struct VtBind {
-	uint32_t mods;
-	xkb_keysym_t keysym;
-	int vt;
-};
-
-constexpr std::array vt_keys = {
-	VtBind{settings::mod_ctrl | settings::mod_alt, XKB_KEY_F1, 1},
-	VtBind{settings::mod_ctrl | settings::mod_alt, XKB_KEY_F2, 2},
-	VtBind{settings::mod_ctrl | settings::mod_alt, XKB_KEY_F3, 3},
-	VtBind{settings::mod_ctrl | settings::mod_alt, XKB_KEY_F4, 4},
-	VtBind{settings::mod_ctrl | settings::mod_alt, XKB_KEY_F5, 5},
-	VtBind{settings::mod_ctrl | settings::mod_alt, XKB_KEY_F6, 6},
-	VtBind{settings::mod_ctrl | settings::mod_alt, XKB_KEY_F7, 7},
-	VtBind{settings::mod_ctrl | settings::mod_alt, XKB_KEY_F8, 8},
-	VtBind{settings::mod_ctrl | settings::mod_alt, XKB_KEY_F9, 9},
-	VtBind{settings::mod_ctrl | settings::mod_alt, XKB_KEY_F10, 10},
-	VtBind{settings::mod_ctrl | settings::mod_alt, XKB_KEY_F11, 11},
-	VtBind{settings::mod_ctrl | settings::mod_alt, XKB_KEY_F12, 12},
-};
-
-// Runs the VT switch that sym with mods names. True when there was one.
-bool run_vt(Server &server, Output *output, xkb_keysym_t sym, uint32_t mods) {
-	for (const VtBind &vt : vt_keys) {
-		if (vt.keysym == sym && vt.mods == mods) {
-			act_vt(server, output, vt.vt);
-			return true;
-		}
-	}
-	return false;
 }
 
 } // namespace
@@ -635,18 +611,30 @@ bool Bindings::handle(xkb_keysym_t sym, uint32_t mods, Output *output) {
 	if (handle_everywhere(sym, mods, output)) {
 		return true;
 	}
-	// The fixed VT switching: no chord can take it.
-	if (run_vt(server_, output, sym, mods)) {
-		return true;
-	}
 	return run_found(global_, sym, mods, output)
 		|| run_found(commands_, sym, mods, output);
 }
 
-bool Bindings::handle_locked(xkb_keysym_t sym, uint32_t mods, Output *output) {
-	// Only the way out of a stuck session; every other chord belongs to the
-	// locker while the session is locked.
-	return run_vt(server_, output, sym, mods);
+std::optional<int> Bindings::vt_of(xkb_keysym_t sym, uint32_t mods) {
+	// A keymap gives Ctrl+Alt+Fn a symbol of its own, and it names the VT
+	// whatever else is held.
+	if (sym >= XKB_KEY_XF86Switch_VT_1 && sym <= XKB_KEY_XF86Switch_VT_12) {
+		return static_cast<int>(sym - XKB_KEY_XF86Switch_VT_1) + 1;
+	}
+	if (mods == (settings::mod_ctrl | settings::mod_alt)
+			&& sym >= XKB_KEY_F1 && sym <= XKB_KEY_F12) {
+		return static_cast<int>(sym - XKB_KEY_F1) + 1;
+	}
+	return std::nullopt;
+}
+
+bool Bindings::handle_vt(xkb_keysym_t sym, uint32_t mods, Output *output) {
+	std::optional<int> vt = vt_of(sym, mods);
+	if (!vt.has_value()) {
+		return false;
+	}
+	act_vt(server_, output, *vt);
+	return true;
 }
 
 bool Bindings::handle_everywhere(xkb_keysym_t sym, uint32_t mods, Output *output) {

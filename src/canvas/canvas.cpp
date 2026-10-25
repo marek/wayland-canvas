@@ -471,3 +471,20 @@ void Canvas::settle_scale(DesktopId id, double scale) {
 	server_.hint.set(std::format("Desktop {} · {} %", desktop->number(),
 		static_cast<int>(std::round(scale * 100))));
 }
+
+void Canvas::step_scale(Output &output, int steps) {
+	// The desktop the camera is coming to rest on, not the one it passes: a
+	// held key steps faster than the camera eases, and a desktop that has
+	// shrunk under the view is still the one being scaled.
+	Camera ahead = output.camera.destination();
+	Desktop *desktop = desktops.best_overlap(ahead.viewport(output.width, output.height));
+	if (desktop == nullptr) {
+		output.pin_desktop();
+		desktop = output.desktop_showing();
+	}
+	if (desktop == nullptr) {
+		return;
+	}
+	settle_scale(desktop->id(), stepped_scale(desktop->scale(), steps));
+	output.goto_desktop(*desktop);
+}

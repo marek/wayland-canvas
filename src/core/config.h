@@ -139,6 +139,12 @@ inline constexpr double desktop_scale_max = 2.0;
 // Released pinches settle on this step of scale; 100 % is one of the steps,
 // so a near-100 pinch catches it exactly.
 inline constexpr double desktop_scale_step = 0.05;
+// A zoom key (Super+Plus, Super+Minus) moves the scale of the desktop shown by
+// this much: a whole number of the steps above, so it lands on the pinch's.
+inline constexpr double desktop_scale_key_step = 0.10;
+// Super+Ctrl with a scroll: this much scrolled distance (a wheel notch is 15)
+// is one zoom key's step.
+inline constexpr double scroll_scale_travel = 15.0;
 
 // Overview (zoomed-out view).
 inline constexpr double overview_swipe_distance = 260.0; // 4-finger travel for a full zoom transition
@@ -195,14 +201,8 @@ inline constexpr uint32_t double_click_ms = 400;
 // action of its own waits this long while an action holds the double tap.
 inline constexpr uint32_t double_tap_ms = 300;
 
-// Input devices.
-inline constexpr int repeat_rate = 25;
-inline constexpr int repeat_delay = 600;
-inline constexpr bool tap_to_click = true; // one finger left, two right, three middle
-// Pressing the pad: two fingers are a right click and three a middle click,
-// wherever they press (off: the pad's bottom-right corner is the right button).
-inline constexpr bool clickfinger = true;
-inline constexpr bool disable_while_typing = true;
+// Input devices: the keyboard, the key repeat and the pointers are
+// canvas.conf's [input]; the cursor is not.
 inline constexpr int cursor_size = 24;
 
 // Commands run through /bin/sh -c.

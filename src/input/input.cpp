@@ -34,38 +34,17 @@ bool is_logo_key(std::span<const xkb_keysym_t> syms) {
 	return false;
 }
 
-// The key's unshifted symbols: Super+Shift+3 is '#' on a US layout, so the
-// digit chords are matched through their level-0 symbol as well.
-std::span<const xkb_keysym_t> base_syms(wlr_keyboard *wlr, uint32_t keycode) {
-	xkb_layout_index_t layout = xkb_state_key_get_layout(wlr->xkb_state, keycode);
-	if (layout == XKB_LAYOUT_INVALID) {
-		return {};
-	}
-	const xkb_keysym_t *syms = nullptr;
-	int count = xkb_keymap_key_get_syms_by_level(wlr->keymap, keycode, layout, 0, &syms);
-	return {syms, static_cast<std::size_t>(count)};
-}
-
-
 } // namespace
 
 Keyboard::Keyboard(Server &server, wlr_keyboard *wlr, bool has_keymap)
-	: wlr(wlr), server_(server) {
+	: wlr(wlr), own_keymap(has_keymap), server_(server) {
 	if (!has_keymap) {
-		// Null names: xkbcommon applies its defaults, honouring
-		// XKB_DEFAULT_RULES/MODEL/LAYOUT/VARIANT/OPTIONS from the environment.
-		xkb_context *context = xkb_context_new(XKB_CONTEXT_NO_FLAGS);
-		if (context != nullptr) {
-			xkb_keymap *keymap = xkb_keymap_new_from_names(context, nullptr,
-				XKB_KEYMAP_COMPILE_NO_FLAGS);
-			if (keymap != nullptr) {
-				wlr_keyboard_set_keymap(wlr, keymap);
-				xkb_keymap_unref(keymap);
-			}
-			xkb_context_unref(context);
+		if (xkb_keymap *keymap = server.input.current_keymap()) {
+			wlr_keyboard_set_keymap(wlr, keymap);
 		}
 	}
-	wlr_keyboard_set_repeat_info(wlr, config::repeat_rate, config::repeat_delay);
+	const settings::Resolved &conf = server.conf.resolved;
+	wlr_keyboard_set_repeat_info(wlr, conf.repeat_rate, conf.repeat_delay);
 	modifiers_.connect<&Keyboard::handle_modifiers>(wlr->events.modifiers, this);
 	key_.connect<&Keyboard::handle_key>(wlr->events.key, this);
 	destroy_.connect<&Keyboard::handle_destroy>(wlr->base.events.destroy, this);
@@ -131,39 +110,90 @@ void Input::new_pointer(wlr_input_device *device) {
 	if (dev == nullptr) {
 		return;
 	}
-	if (libinput_device_config_tap_get_finger_count(dev) > 0) {
-		libinput_device_config_tap_set_enabled(dev, config::tap_to_click
-			? LIBINPUT_CONFIG_TAP_ENABLED : LIBINPUT_CONFIG_TAP_DISABLED);
-	}
-	libinput_config_click_method click = config::clickfinger
-		? LIBINPUT_CONFIG_CLICK_METHOD_CLICKFINGER : LIBINPUT_CONFIG_CLICK_METHOD_BUTTON_AREAS;
-	if ((libinput_device_config_click_get_methods(dev) & click) != 0) {
-		libinput_device_config_click_set_method(dev, click);
-	}
-	if (libinput_device_config_dwt_is_available(dev)) {
-		libinput_device_config_dwt_set_enabled(dev, config::disable_while_typing
-			? LIBINPUT_CONFIG_DWT_ENABLED : LIBINPUT_CONFIG_DWT_DISABLED);
-	}
 	apply_pointer_settings(dev);
 	pointers.push_back(std::make_unique<PointerDevice>(*this, device, dev));
 }
 
-// The scroll direction canvas.conf chooses for apps, the mouse wheel's and
-// the touchpad's apart: natural unless set traditional
-// (docs/intents/input/gestures.md). A touchpad is the device that taps.
+// What canvas.conf decides about a pointer device (input/keyboard-and-pointer.md,
+// input/gestures.md). A touchpad is the device that taps; the mouse settings
+// are every other pointer's. A setting the device has no such control for is
+// left as libinput has it.
 void Input::apply_pointer_settings(libinput_device *dev) {
+	const settings::Resolved &conf = server_.conf.resolved;
+	bool touchpad = libinput_device_config_tap_get_finger_count(dev) > 0;
 	if (libinput_device_config_scroll_has_natural_scroll(dev)) {
-		bool touchpad = libinput_device_config_tap_get_finger_count(dev) > 0;
-		bool traditional = touchpad ? server_.conf.resolved.touchpad_traditional
-			: server_.conf.resolved.mouse_traditional;
+		bool traditional = touchpad ? conf.touchpad_traditional : conf.mouse_traditional;
 		libinput_device_config_scroll_set_natural_scroll_enabled(dev, !traditional);
+	}
+	if (touchpad) {
+		libinput_device_config_tap_set_enabled(dev, conf.tap_to_click
+			? LIBINPUT_CONFIG_TAP_ENABLED : LIBINPUT_CONFIG_TAP_DISABLED);
+	}
+	libinput_config_click_method click = conf.click_areas
+		? LIBINPUT_CONFIG_CLICK_METHOD_BUTTON_AREAS : LIBINPUT_CONFIG_CLICK_METHOD_CLICKFINGER;
+	if ((libinput_device_config_click_get_methods(dev) & click) != 0) {
+		libinput_device_config_click_set_method(dev, click);
+	}
+	if (libinput_device_config_dwt_is_available(dev)) {
+		libinput_device_config_dwt_set_enabled(dev, conf.disable_while_typing
+			? LIBINPUT_CONFIG_DWT_ENABLED : LIBINPUT_CONFIG_DWT_DISABLED);
+	}
+	if (libinput_device_config_accel_is_available(dev)) {
+		libinput_config_accel_profile profile =
+			(touchpad ? conf.touchpad_flat : conf.mouse_flat)
+			? LIBINPUT_CONFIG_ACCEL_PROFILE_FLAT : LIBINPUT_CONFIG_ACCEL_PROFILE_ADAPTIVE;
+		if ((libinput_device_config_accel_get_profiles(dev) & profile) != 0) {
+			libinput_device_config_accel_set_profile(dev, profile);
+		}
+		// The speed is set after the profile, which has its own curve.
+		int speed = touchpad ? conf.touchpad_speed : conf.mouse_speed;
+		libinput_device_config_accel_set_speed(dev, speed / 100.0);
+	}
+	if (libinput_device_config_left_handed_is_available(dev)) {
+		libinput_device_config_left_handed_set(dev, conf.left_handed);
 	}
 }
 
-void Input::settings_changed() {
+xkb_keymap *Input::current_keymap() {
+	if (keymap_ == nullptr) {
+		if (xkb_context_ == nullptr) {
+			xkb_context_ = keymap::new_context();
+		}
+		keymap_ = keymap::compile(xkb_context_.get(), keymap_names_);
+	}
+	return keymap_.get();
+}
+
+const settings::Field *Input::apply_keymap() {
+	keymap::Names wanted = keymap::Names::of(server_.conf.resolved);
+	if (wanted == keymap_names_ && keymap_ != nullptr) {
+		return nullptr;
+	}
+	current_keymap(); // the context, and a keymap to fall back on
+	keymap::KeymapPtr compiled = keymap::compile(xkb_context_.get(), wanted);
+	if (compiled == nullptr) {
+		return keymap::uncompilable(xkb_context_.get(), wanted);
+	}
+	keymap_ = std::move(compiled);
+	keymap_names_ = std::move(wanted);
+	for (const std::unique_ptr<Keyboard> &keyboard : keyboards) {
+		if (!keyboard->own_keymap) {
+			wlr_keyboard_set_keymap(keyboard->wlr, keymap_.get());
+		}
+	}
+	return nullptr;
+}
+
+const settings::Field *Input::settings_changed() {
+	const settings::Field *uncompilable = apply_keymap();
+	const settings::Resolved &conf = server_.conf.resolved;
+	for (const std::unique_ptr<Keyboard> &keyboard : keyboards) {
+		wlr_keyboard_set_repeat_info(keyboard->wlr, conf.repeat_rate, conf.repeat_delay);
+	}
 	for (const std::unique_ptr<PointerDevice> &pointer : pointers) {
 		apply_pointer_settings(pointer->dev);
 	}
+	return uncompilable;
 }
 
 void Input::handle_new_input(wlr_input_device *device) {
@@ -224,16 +254,21 @@ void Input::process_key(Keyboard &keyboard, wlr_keyboard_key_event *event) {
 	int nsyms = xkb_state_key_get_syms(wlr->xkb_state, keycode, &syms);
 	std::span<const xkb_keysym_t> produced(syms, static_cast<std::size_t>(nsyms));
 	uint32_t mods = wlr_keyboard_get_modifiers(wlr) & binding_mods;
+	KeySyms keys = KeySyms::of(wlr->xkb_state, wlr->keymap, keycode, produced);
+	Output *output = server.outputs.under_cursor();
+	// VT switching answers on every path, the locked one included: what
+	// the keymap produces for Ctrl+Alt+F1 is XF86Switch_VT_1, not F1.
+	auto switches_vt = [&] {
+		return event->state == WL_KEYBOARD_KEY_STATE_PRESSED
+			&& keys.any([&](xkb_keysym_t sym) {
+				return server.bindings.handle_vt(sym, mods, output);
+			});
+	};
 	if (server.input.gate().locked()) {
 		// Only the locker and VT switching; no canvas shortcut, no tap.
 		super_tap.disarm();
-		if (event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
-			for (xkb_keysym_t sym : produced) {
-				if (server.bindings.handle_locked(sym, mods,
-						server.outputs.under_cursor())) {
-					return;
-				}
-			}
+		if (switches_vt()) {
+			return;
 		}
 		wlr_seat_set_keyboard(seat, wlr);
 		wlr_seat_keyboard_notify_key(seat, event->time_msec, event->keycode,
@@ -244,7 +279,7 @@ void Input::process_key(Keyboard &keyboard, wlr_keyboard_key_event *event) {
 
 	// From begin to end a shortcut capture takes every key: nothing runs,
 	// no surface sees one.
-	bool handled = shortcut_capture.takes(*event, produced);
+	bool handled = shortcut_capture.takes(*event, keys);
 	bool tap = false;
 	if (handled && event->state == WL_KEYBOARD_KEY_STATE_PRESSED
 			&& event->keycode < 256) {
@@ -253,9 +288,9 @@ void Input::process_key(Keyboard &keyboard, wlr_keyboard_key_event *event) {
 	if (!handled && event->state == WL_KEYBOARD_KEY_STATE_PRESSED) {
 		// A logo key pressed on its own may become a tap (see release).
 		super_tap.key_pressed(logo, wlr->num_keycodes == 1);
-		Output *output = server.outputs.under_cursor();
-		KeySyms keys(produced, base_syms(wlr, keycode));
-		if (UiLayer *layer = layer_for_keys()) {
+		if (switches_vt()) {
+			handled = true;
+		} else if (UiLayer *layer = layer_for_keys()) {
 			// A layer owns the keyboard: every key is consumed, and nothing
 			// it sees reaches a client.
 			if (!layer->allows_tap()) {

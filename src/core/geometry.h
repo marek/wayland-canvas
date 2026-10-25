@@ -70,6 +70,11 @@ double fit_zoom(const Rect &content, double vw, double vh, double margin, double
 // part of a scaled desktop under a bar.
 int canvas_units_covered(int px, double zoom);
 
+// A desktop's scale moved by `steps` zoom-key steps (config::desktop_scale_key_step,
+// each a whole number of the pinch's settle steps), landing on one of those
+// settle steps and clamped to config::desktop_scale_min and _max.
+double stepped_scale(double scale, int steps);
+
 // The candidate closest to (ox, oy) in direction (dx, dy): its centre must lie within
 // max_angle_deg of the direction, and distance off-axis is penalised so the most "straight
 // ahead" neighbour wins over a slightly nearer diagonal one. `exclude` is skipped.

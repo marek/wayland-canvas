@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 #include "core/settings.h"
@@ -22,12 +23,19 @@ public:
 	Bindings &operator=(const Bindings &) = delete;
 
 	// True when sym with mods is a compositor shortcut, and its action has
-	// run: the chords that reach everywhere first, then VT switching, the
-	// global table and the [commands] chords.
+	// run: the chords that reach everywhere first, then the global table
+	// and the [commands] chords. VT switching is not here: it is
+	// `handle_vt`, asked first on every path.
 	bool handle(xkb_keysym_t sym, uint32_t mods, Output *output);
-	// The only chords a locked session answers: VT switching, so the way
-	// out of a stuck session stays ([docs/intents/shell/lock.md]).
-	bool handle_locked(xkb_keysym_t sym, uint32_t mods, Output *output);
+	// True when sym with mods names a VT (`vt_of`), and the switch has run.
+	// Fixed, in no file, and no chord can take it: the way out of a stuck
+	// session stays, locked ([docs/intents/shell/lock.md]), in the overview
+	// and under a UI layer too.
+	bool handle_vt(xkb_keysym_t sym, uint32_t mods, Output *output);
+	// The VT sym with mods names: XF86Switch_VT_1 … 12, which a keymap
+	// gives Ctrl+Alt+F1 … F12 (whatever else is held), or F1 … F12 with
+	// exactly Ctrl+Alt. Nullopt for any other key.
+	static std::optional<int> vt_of(xkb_keysym_t sym, uint32_t mods);
 	// True when sym with mods is a chord of an action that reaches
 	// everywhere (shots, recordings, the toolbar), and its action has run.
 	bool handle_everywhere(xkb_keysym_t sym, uint32_t mods, Output *output);

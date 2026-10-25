@@ -10,8 +10,9 @@ the keyboard. Shortcuts and gesture choices are yours to change — see
 |---|---|---|
 | Normal | 3-finger swipe | **Hop** to the closest desktop in that direction, at its zoom; none that way → you stay put (a hint says so). A swipe never leaves the desktops: reach a free area from the overview, or look there with Super |
 | Normal | 4-finger swipe up | Zoom out into the overview (follows your fingers; release early to cancel) |
-| Normal | Super + 2-finger pinch | **Zoom** the desktop shown, following your fingers; it settles on 5 % steps. Windows keep their size; Super+0 returns to 100 % |
+| Normal | Super + 2-finger pinch | **Zoom** the desktop shown, following your fingers; it settles on 5 % steps. Windows keep their size; Super+Equal / Super+Minus step it 10 %, Super+0 returns to 100 % |
 | Normal | Super + 2-finger scroll | **Look away**: the view pans, over windows too; double Super goes back to the view you left. Without Super a scroll is the window's, and nothing over empty canvas |
+| Normal | Super + Ctrl + 2-finger scroll | **Zoom** the desktop shown in steps of 10 %, as the wheel does above |
 | Overview | 3-finger swipe | Jump to the closest desktop in that direction; none that way → move one screen that way (free spot) |
 | Overview | 4-finger swipe down | Zoom into the target |
 | Overview | 4-finger swipe up | Zoom out further |
@@ -42,6 +43,7 @@ under `off`).
 | Window edges/corners | drag | Resize |
 | Anywhere | Super+left / Super+right drag | Move / resize |
 | Empty canvas | Super + drag / Super + scroll | Look away (double Super goes back); without Super nothing moves |
+| Normal view | Super + Ctrl + scroll | **Zoom** the desktop shown, 10 % a wheel notch, scrolling up zooming in |
 | Overview | click desktop / window / empty canvas | Go there (empty canvas = free area) |
 | Overview | drag a frame (tab or empty interior) | Reposition the desktop over the windows |
 | Overview | drop a frame onto another | Combine them |
@@ -58,7 +60,10 @@ keys in the settings window; the table is the defaults. A lone tap of Super
 runs nothing by default — it is a key any action can hold (`Super` in
 `canvas.conf`) — and a double tap (`Super Super`) goes back from a look away.
 VT switching (Ctrl+Alt+F1…F12) is fixed: in no file, and no chord can take it,
-so the way out of a stuck session stays.
+so the way out of a stuck session stays. Shortcuts are written on the first
+layout of `keyboard-layout` ([Configuration](configuration.md)): with `us,ru`
+on its Russian layout Super+T still runs the `Super+T` chord, and a chord
+recorded there reads `Super+T` too.
 
 | Default keys | Name in `canvas.conf` | Action |
 |---|---|---|
@@ -77,6 +82,7 @@ so the way out of a stuck session stays.
 | Super+T | `tiling` | Tile the current desktop (or view) |
 | Super+1…9 | `desktop-1` … `desktop-9` | Go to desktop N |
 | Super+0 | `zoom-reset` | Return the desktop shown, or a free area, to 100 % |
+| Super+Equal / Super+Minus | `zoom-in` / `zoom-out` | Zoom the desktop shown 10 % in or out, 25 % to 200 % (Super+Plus and the keypad's + and − too); a free area is pinned as a desktop first |
 | Super+Shift+3 / 4 / 5 | `shot-screen` / `capture-pick` / `capture-toolbar` | Whole-screen shot / the capture picker / the capture toolbar (Ctrl on a shot: clipboard) |
 | Print / Shift+Print / Alt+Print | `capture-pick` / `shot-screen` / `record-stop` | The capture picker / whole-screen shot / stop a recording, else the toolbar on its recordings |
 | Super+L | `lock` | Lock the screen (the password is your login one, through PAM) |

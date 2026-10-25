@@ -27,11 +27,16 @@ the same file, so the two never disagree.
   collides with a default the user cannot see in the file.
 - **Edits keep the user's file**: the settings window rewrites only the line
   it changes; comments, order and every other line stay as written.
-- **One table of settings.** Every `[gestures]` and `[session]` setting — its
+- **One table of settings.** Every `[gestures]`, `[input]` and `[session]` setting — its
   key, the name `settings.get` and `settings.set` know it by, what it takes,
   its default — is one row of one table. The parser, the first-run file,
   the in-place edit, the IPC and `--help` all read it, so none of them can
-  disagree about a key or a bound.
+  disagree about a key or a bound. A row takes a name from a list, a switch,
+  a bounded number or a line of text; the keyboard names of `[input]` are the
+  text rows, and an empty one is the default.
+- **Keyboard names xkbcommon cannot compile are an error of their line.** The
+  line is logged, listed in the settings window and hinted on reload like any
+  other bad line; the keymap in force stays as it was.
 - **Only what the user acts with is here.** Tuning constants — thresholds,
   sizes, colours — stay compile-time in `src/core/config.h`; the shell's own
   settings (which bar widgets show, the toolbar's edge) are its `shell.json`
@@ -56,6 +61,7 @@ the same file, so the two never disagree.
 | `[overview]` | `<action> = <chords>` | That action's keys while the overview is open ([../canvas/overview.md](../canvas/overview.md)) |
 | `[commands]` | `<chord> = <command>` | The chord runs the command through `/bin/sh`, as the terminal shortcut runs its own: started from the overview, its windows open in the overview's target |
 | `[gestures]` | `swipes = three-finger-hops`, `four-finger-hops` or `off`; `pinch-scale = on` or `off`; `mouse-scroll`, `touchpad-scroll` and `pan = natural` or `traditional`; `overview-swipe = up` or `down`; `hop-swipe = toward` or `away` | The gesture choices and the direction of each kind of scroll and swipe ([gestures.md](gestures.md)) |
+| `[input]` | `keyboard-layout`, `keyboard-variant`, `keyboard-model`, `keyboard-options` = xkbcommon names (empty is its default, which honours `XKB_DEFAULT_*`); `repeat-rate = <per second>` or `off`; `repeat-delay = <ms>`; `tap-to-click`, `disable-while-typing`, `left-handed = on` or `off`; `touchpad-click = fingers` or `areas`; `mouse-speed`, `touchpad-speed = -100 … 100`; `mouse-acceleration`, `touchpad-acceleration = adaptive` or `flat` | The keyboard layouts and key repeat, applied live to every keyboard and to ones that connect later, and the mouse and touchpad settings applied live to every pointer device ([keyboard-and-pointer.md](keyboard-and-pointer.md)) |
 | `[session]` | `lock-idle = <minutes>` or `off`; `night-light = on` or `off`; `night-light-temperature = <kelvin>` | How long the session may idle before it locks ([../shell/lock.md](../shell/lock.md)) and the night light ([../render/night-light.md](../render/night-light.md)) |
 
 ### Chords

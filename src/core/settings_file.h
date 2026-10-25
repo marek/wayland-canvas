@@ -49,10 +49,12 @@ public:
 	// A chord twice in `commands` is an error.
 	std::expected<Edit, std::string> set_commands(const std::vector<Command> &commands);
 
-	// Sets one [gestures] or [session] setting: its line is rewritten or
-	// appended at the end of its section. A value the field does not allow
-	// is an error.
+	// Sets one [gestures], [input] or [session] setting: its line is
+	// rewritten or appended at the end of its section. A value the field does
+	// not allow is an error.
 	std::expected<Edit, std::string> set(const Field &field, long long value);
+	// The same for a text field, its text trimmed; empty writes `key =`.
+	std::expected<Edit, std::string> set_text(const Field &field, std::string_view text);
 
 private:
 	Parsed parsed_;
@@ -69,7 +71,7 @@ private:
 	// before the next section header, the header itself when the section is
 	// empty, one past the last line when the section is missing.
 	int append_after(std::string_view section) const;
-	// Writes `name = value` into `section` (an empty value writes `none`):
+	// Writes `name = value` into `section` (`name =` for an empty value):
 	// the first line that sets `name` is rewritten, any later duplicate is
 	// dropped, and a name the file does not have is appended.
 	void write_entry(std::string_view section, std::string_view name,

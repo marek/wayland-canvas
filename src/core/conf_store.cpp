@@ -1,5 +1,6 @@
 #include "core/conf_store.h"
 
+#include <algorithm>
 #include <cstdlib>
 #include <cstring>
 #include <format>
@@ -97,7 +98,18 @@ void ConfStore::load(bool first) {
 	errors_ = std::move(parsed.errors);
 	server_.bindings.apply(resolved);
 	server_.gestures.set_options(gesture_options(resolved));
-	server_.input.settings_changed();
+	// Keyboard names xkbcommon cannot compile are an error of their line like
+	// any other; the keymap in force stays.
+	if (const settings::Field *bad = server_.input.settings_changed()) {
+		int line = settings::line_of(parsed, *bad);
+		settings::Error error{.line = line, .text = std::format(
+			"{} '{}': xkbcommon cannot compile a keymap with it", bad->key,
+			bad->read_text(resolved))};
+		auto at = std::ranges::find_if(errors_, [line](const settings::Error &each) {
+			return each.line > line;
+		});
+		errors_.insert(at, std::move(error));
+	}
 	server_.lock.settings_changed();
 	server_.night_light.settings_changed();
 	if (!errors_.empty()) {
