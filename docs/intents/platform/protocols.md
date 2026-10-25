@@ -20,7 +20,8 @@ without a policy is not added.
 | foreign-toplevel-management | taskbars and docks: each window's title, app id and state; activate, maximize, minimize, fullscreen and close requests are honoured ([../windows/window-management.md](../windows/window-management.md)) |
 | xdg-activation | activation only with tokens that came from real input |
 | pointer-gestures | the gestures the canvas does not claim are forwarded to clients ([../input/gestures.md](../input/gestures.md)) |
-| relative-pointer | relative pointer motion for clients that ask for it |
+| relative-pointer | relative pointer motion for clients that ask for it, in the client's own px at the zoom its window is drawn at; a locked pointer still delivers it ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)) |
+| pointer-constraints-v1 | a client's lock or confinement of the pointer to its surface, active while the surface has the pointer focus and its window the keyboard; the confine region follows the window on a zoomed canvas, a lock's position hint is honoured on release, and compositor grabs keep working ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)) |
 | wl_seat touch | touchscreens: a touch on a client surface reaches its client as touch ([../input/touch-and-pen.md](../input/touch-and-pen.md)) |
 | tablet-v2 | the pen: in and out of range, motion, pressure, tilt, the tip and the buttons, for the client under it ([../input/touch-and-pen.md](../input/touch-and-pen.md)) |
 | cursor-shape | standard cursor shapes |
@@ -38,6 +39,54 @@ without a policy is not added.
 | ext-session-lock-v1 | locking the session: one locker at a time, the lock outliving its client ([../shell/lock.md](../shell/lock.md)) |
 | virtual-keyboard | virtual keyboards; the scenarios type with wtype |
 | keyboard-shortcuts-inhibit-v1 | a window that asks keeps every key while it has the keyboard; the one chord the compositor still takes is VT switching ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)) |
+| text-input-v3 | a text field's wish for text input, with the text around the cursor, the content type and where the text cursor is; it follows the keyboard focus and is entered only while an input method runs ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md#text-input-and-the-input-method)) |
+| input-method-v2 | the seat's one input method (fcitx5, ibus): activated by the focused text input, it holds the keyboard through a grab while active, commits and pre-edits text back, and has a popup drawn beside the text cursor; it takes its keys after the bindings and hands back what it did not use through a virtual keyboard ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md#text-input-and-the-input-method)) |
+| security-context-v1 | a sandbox engine (flatpak) hands the compositor a socket, and every client that connects through it is sandboxed: it is offered none of the privileged globals ([Globals](#globals)) |
+
+## Globals
+
+Every global the compositor creates is in this table with its policy, and a
+scenario holds the table to what a client is offered. A client that connected
+through a security context (security-context-v1) is offered the globals that
+are not marked hidden; it is the global filter that decides, for every client
+and for every global, those created after the first client as well. The
+privileged ones are named by interface, so a protocol added later is hidden
+by adding its interface to the list, and a protocol that is not in this table
+is not added.
+
+| Global | Policy | Sandboxed client |
+|---|---|---|
+| `wl_compositor`, `wl_subcompositor` | surfaces and sub-surfaces; a sub-surface is drawn with its window, in the window's own place and zoom | offered |
+| `wl_shm`, `zwp_linux_dmabuf_v1` | shared-memory and dmabuf buffers, created together by the renderer ([../render/rendering.md](../render/rendering.md)); dmabuf only where the renderer can import it | offered |
+| `wl_output` | each screen: its place in the layout, size, scale and name ([outputs.md](outputs.md)) | offered |
+| `zxdg_output_manager_v1` | the logical position, size and name of each output, the data `wl_output` carries, for toolkits that lay windows out by it | offered |
+| `wl_seat` | keyboard, pointer, touch and the pen's tablet for the client with the focus | offered |
+| `wl_data_device_manager`, `zwp_primary_selection_device_manager_v1` | the clipboard, drag and drop and the primary selection, for the client with the keyboard focus | offered |
+| `xdg_wm_base`, `xdg_wm_dialog_v1`, `xdg_activation_v1` | xdg-shell, dialogs and activation (rows above) | offered |
+| `zxdg_decoration_manager_v1`, `org_kde_kwin_server_decoration_manager` | server-side decorations (rows above) | offered |
+| `wp_viewporter`, `wp_fractional_scale_manager_v1`, `wp_presentation`, `wp_single_pixel_buffer_manager_v1`, `wp_cursor_shape_manager_v1` | scaling, presentation feedback, solid buffers and cursor shapes (rows above) | offered |
+| `zwp_pointer_gestures_v1`, `zwp_relative_pointer_manager_v1`, `zwp_pointer_constraints_v1`, `zwp_tablet_manager_v2` | the pointer's and the pen's extras (rows above); a constraint holds only while the client's surface has the pointer | offered |
+| `zwp_text_input_manager_v3` | a text field's wish for text input (row above); it reaches an input method only when one runs | offered |
+| `zwp_idle_inhibit_manager_v1`, `ext_idle_notifier_v1` | idle inhibition and notification (row above) | offered |
+| `zwlr_screencopy_manager_v1`, `zwlr_export_dmabuf_manager_v1` | reading the screen | hidden |
+| `ext_image_copy_capture_manager_v1`, `ext_output_image_capture_source_manager_v1`, `ext_foreign_toplevel_image_capture_source_manager_v1` | reading an output or a window | hidden |
+| `zwlr_data_control_manager_v1`, `ext_data_control_manager_v1` | reading and setting the clipboard from outside the focus | hidden |
+| `zwp_virtual_keyboard_manager_v1` | typing for the user | hidden |
+| `zwp_input_method_manager_v2` | being the seat's input method: it sees every key typed into a text field | hidden |
+| `zwp_keyboard_shortcuts_inhibit_manager_v1` | keeping the compositor's shortcuts from the user | hidden |
+| `zwlr_foreign_toplevel_manager_v1`, `ext_foreign_toplevel_list_v1` | listing and driving other clients' windows | hidden |
+| `zwlr_gamma_control_manager_v1` | the screens' colour | hidden |
+| `zwlr_layer_shell_v1` | surfaces above and below every window | hidden |
+| `ext_session_lock_manager_v1` | locking the session | hidden |
+| `zwlr_output_power_manager_v1`, `zwlr_output_manager_v1` | switching screens off, configuring them | hidden |
+| `wp_security_context_manager_v1` | making a context for another socket: only the sandbox engine, an unsandboxed client, does | hidden |
+| `xwayland_shell_v1` | the X server's shell, offered to the Xwayland client alone, never to another client | the X server only |
+
+The list is sway's, with `zxdg_output_manager_v1` kept open (sway hides it): a
+sandbox is offered `wl_output` with the same position, size and name, and the
+toolkits that lay windows out by the xdg-output data keep working. Sway's
+virtual-pointer, DRM-lease, transient-seat and workspace globals do not exist
+here.
 
 ## Screen sharing
 

@@ -112,11 +112,17 @@ foreach xml : [
 	wl_protocol_dir / 'staging/ext-image-capture-source/ext-image-capture-source-v1.xml',
 	wl_protocol_dir / 'staging/ext-image-copy-capture/ext-image-copy-capture-v1.xml',
 	wl_protocol_dir / 'unstable/keyboard-shortcuts-inhibit/keyboard-shortcuts-inhibit-unstable-v1.xml',
+	wl_protocol_dir / 'unstable/pointer-constraints/pointer-constraints-unstable-v1.xml',
+	wl_protocol_dir / 'unstable/relative-pointer/relative-pointer-unstable-v1.xml',
+	wl_protocol_dir / 'staging/security-context/security-context-v1.xml',
+	wl_protocol_dir / 'unstable/text-input/text-input-unstable-v3.xml',
+	'protocols/input-method-unstable-v2.xml',
 	'protocols/wlr-foreign-toplevel-management-unstable-v1.xml',
 	'protocols/wlr-gamma-control-unstable-v1.xml',
 	'protocols/wlr-layer-shell-unstable-v1.xml',
 	'protocols/wlr-output-management-unstable-v1.xml',
 	'protocols/wlr-output-power-management-unstable-v1.xml',
+	'protocols/virtual-keyboard-unstable-v1.xml',
 ]
 	client_protocols += custom_target(
 		xml.underscorify() + '_client_h',
@@ -189,6 +195,13 @@ session_bus_lib = static_library(
 	'canvas-session-bus',
 	'src/platform/session_bus.cpp',
 	'src/platform/session_services.cpp',
+	include_directories: src_inc,
+)
+
+# The interfaces a sandboxed client never sees: a list, unit-tested on its own.
+sandbox_lib = static_library(
+	'canvas-sandbox',
+	'src/platform/sandbox.cpp',
 	include_directories: src_inc,
 )
 
@@ -273,6 +286,8 @@ core_lib = static_library(
 		'src/input/gesture.cpp',
 		'src/input/grab.cpp',
 		'src/input/input.cpp',
+		'src/input/input_method.cpp',
+		'src/input/pointer_constraints.cpp',
 		'src/input/pointer_router.cpp',
 		'src/input/shortcut_capture.cpp',
 		'src/input/shortcut_inhibit.cpp',
@@ -304,6 +319,7 @@ core_lib = static_library(
 		'src/platform/output_power.cpp',
 		'src/platform/outputs.cpp',
 		'src/platform/portal_chooser.cpp',
+		'src/platform/security_context.cpp',
 		'src/platform/session_environment.cpp',
 		'src/render/capture.cpp',
 		'src/render/draw.cpp',
@@ -327,7 +343,7 @@ core_lib = static_library(
 	protocol_headers,
 	include_directories: src_inc,
 	link_with: [geometry_lib, desktop_entry_lib, theme_prefs_lib, session_bus_lib,
-		settings_lib, keymap_lib, capture_toolbar_layout_lib, switcher_layout_lib,
+		sandbox_lib, settings_lib, keymap_lib, capture_toolbar_layout_lib, switcher_layout_lib,
 		night_light_ramp_lib, fs_lib,
 		text_lib],
 	dependencies: core_deps,
@@ -455,6 +471,7 @@ unit_tests = {
 	},
 	'night-light-ramp': {'link_with': night_light_ramp_lib},
 	'output-power-rules': {'link_with': []},
+	'sandbox': {'link_with': sandbox_lib},
 	'session-services': {'link_with': session_bus_lib},
 	'session-bus': {'link_with': session_bus_lib},
 }
@@ -767,9 +784,10 @@ if runnable.length() > 0
 		dependencies: [xcb],
 	)
 	scenario_env.set('CANVAS_X11_CLIENT', x11_client.full_path())
-	# A keyboard client of the scenarios' own: it reports the keys that reach
-	# it and asks for keyboard-shortcuts-inhibit, so "the window got every
-	# key" is read from what it received.
+	# A seat client of the scenarios' own: it reports the keys and the pointer
+	# that reach it and asks for keyboard-shortcuts-inhibit, pointer-constraints
+	# and relative-pointer, so "the window got every key" and "the pointer held
+	# still" are read from what it received.
 	seat_client = executable(
 		'seat-client',
 		'tests/clients/seat-client.c',
@@ -778,6 +796,29 @@ if runnable.length() > 0
 		dependencies: [wayland_client],
 	)
 	scenario_env.set('CANVAS_SEAT_CLIENT', seat_client.full_path())
+	# An input method of the scenarios' own, the part of fcitx5 the relay
+	# between a text input and the input method depends on: it takes the
+	# keyboard while a text input is active, answers with a pre-edit string and
+	# a commit, hands the other keys back through a virtual keyboard, and has a
+	# popup surface.
+	input_method_client = executable(
+		'input-method-client',
+		'tests/clients/input-method-client.c',
+		client_protocols,
+		c_args: ['-Wno-unused-parameter'],
+		dependencies: [wayland_client],
+	)
+	scenario_env.set('CANVAS_INPUT_METHOD_CLIENT', input_method_client.full_path())
+	# A sandbox engine of the scenarios' own: it makes a security context for a
+	# socket of its own and lists the globals each side of it is offered.
+	security_client = executable(
+		'security-client',
+		'tests/clients/security-client.c',
+		client_protocols,
+		c_args: ['-Wno-unused-parameter'],
+		dependencies: [wayland_client],
+	)
+	scenario_env.set('CANVAS_SECURITY_CLIENT', security_client.full_path())
 	if standins_py != ''
 		scenario_env.set('CANVAS_BAR_STANDIN_PY', standins_py)
 		scenario_env.set(

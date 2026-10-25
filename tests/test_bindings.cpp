@@ -19,6 +19,7 @@
 #include "core/settings.h"
 #include "input/bindings.h"
 #include "input/key_syms.h"
+#include "input/shortcut_inhibit.h"
 
 namespace {
 
@@ -207,6 +208,20 @@ void vt_switching_matches_what_the_keymap_produces() {
 	}
 }
 
+// The way out of a window that holds every key is Escape with exactly Super.
+void the_inhibit_way_out_is_super_escape_alone() {
+	check(ShortcutInhibit::is_exit_chord(XKB_KEY_Escape, settings::mod_logo),
+		"Super+Escape is the way out");
+	for (uint32_t mods : {0u, settings::mod_logo | settings::mod_shift,
+			settings::mod_logo | settings::mod_ctrl, settings::mod_logo | settings::mod_alt,
+			settings::mod_ctrl, settings::mod_alt, settings::mod_shift}) {
+		check(!ShortcutInhibit::is_exit_chord(XKB_KEY_Escape, mods),
+			"Escape with any other modifier set is not");
+	}
+	check(!ShortcutInhibit::is_exit_chord(XKB_KEY_Tab, settings::mod_logo),
+		"Super and another key is not");
+}
+
 } // namespace
 
 // Shortcuts on a layout past the first: on `us,ru` switched to its second
@@ -270,6 +285,7 @@ int main() {
 	every_action_has_a_runner();
 	tables_follow_scope_and_reach();
 	vt_switching_matches_what_the_keymap_produces();
+	the_inhibit_way_out_is_super_escape_alone();
 	renaming_the_group_changes_only_the_label();
 	shortcuts_match_the_first_layout();
 

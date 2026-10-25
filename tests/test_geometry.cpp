@@ -439,6 +439,53 @@ void test_screen_landing() {
 	check_near(at.y, 1000 - 100, 1e-9);
 }
 
+// Where a pointer confined to a region may go: the nearest point of it.
+void test_closest_in_rects() {
+	const Rect one[] = {{100, 80, 100, 80}};
+	// Inside is itself.
+	check(closest_in_rects(one, {150, 100}) == Point{150, 100});
+	// Outside clamps on each axis; the far edges are open, one 256th inside.
+	check(closest_in_rects(one, {10, 100}) == Point{100, 100});
+	check(closest_in_rects(one, {150, -50}) == Point{150, 80});
+	check(closest_in_rects(one, {500, 500}) == Point{200 - 1.0 / 256, 160 - 1.0 / 256});
+	// The nearest of several rectangles wins.
+	const Rect two[] = {{0, 0, 10, 10}, {100, 0, 10, 10}};
+	check(closest_in_rects(two, {30, 5}) == Point{10 - 1.0 / 256, 5});
+	check(closest_in_rects(two, {80, 5}) == Point{100, 5});
+	// A rectangle thinner than the inset still holds its own point.
+	const Rect thin[] = {{5, 5, 1.0 / 1024, 4}};
+	check(closest_in_rects(thin, {50, 6}) == Point{5, 6});
+	// Nothing with area, nothing to settle on.
+	const Rect empty[] = {{0, 0, 0, 10}, {3, 3, 5, 0}};
+	check(!closest_in_rects(empty, {1, 1}).has_value());
+	check(!closest_in_rects({}, {1, 1}).has_value());
+}
+
+// Where an input method's popup goes beside the text cursor.
+void test_popup_beside() {
+	const Rect screen{0, 0, 1000, 800};
+	const Rect cursor{100, 200, 10, 20};
+	// Room all round: below the cursor, flush with its left edge.
+	check(popup_beside(cursor, screen, 200, 100) == Rect{100, 220, 200, 100});
+	// Short of room to the right, more to the left: flush with the right edge.
+	const Rect right{900, 200, 10, 20};
+	check(popup_beside(right, screen, 200, 100) == Rect{710, 220, 200, 100});
+	// Short of room below, more above: above the cursor.
+	const Rect low{100, 750, 10, 20};
+	check(popup_beside(low, screen, 200, 100) == Rect{100, 650, 200, 100});
+	// Short everywhere: the side with more room, both ways.
+	const Rect corner{990, 790, 5, 10};
+	check(popup_beside(corner, screen, 200, 100) == Rect{795, 690, 200, 100});
+	// Bounds that do not start at the origin (a screen on the plane's far side).
+	const Rect far{5000, 3000, 1000, 800};
+	check(popup_beside({5900, 3200, 10, 20}, far, 200, 100) == Rect{5710, 3220, 200, 100});
+	check(popup_beside({5100, 3750, 10, 20}, far, 200, 100) == Rect{5100, 3650, 200, 100});
+	// A popup larger than the bounds still takes the side with more room.
+	check(popup_beside({100, 100, 10, 20}, {0, 0, 150, 130}, 300, 200) == Rect{-190, -100, 300, 200});
+	// Equal room both ways keeps it below and flush left.
+	check(popup_beside({400, 100, 200, 20}, {0, 0, 1000, 300}, 700, 100) == Rect{400, 120, 700, 100});
+}
+
 } // namespace
 
 int main() {
@@ -457,6 +504,8 @@ int main() {
 	test_canvas_units_covered();
 	test_stepped_scale();
 	test_screen_landing();
+	test_closest_in_rects();
+	test_popup_beside();
 	test_basics();
 
 	return unit::summary();

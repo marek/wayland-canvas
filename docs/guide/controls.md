@@ -44,6 +44,7 @@ under `off`).
 | Anywhere | Super+left / Super+right drag | Move / resize |
 | Empty canvas | Super + drag / Super + scroll | Look away (double Super goes back); without Super nothing moves |
 | Normal view | Super + Ctrl + scroll | **Zoom** the desktop shown, 10 % a wheel notch, scrolling up zooming in |
+| A game or virtual machine | locked or confined pointer | A window that asks holds the pointer while it has the pointer and the keyboard: a lock keeps the cursor still, a confinement keeps it inside the region; Super+drag still moves the window, and clicking another window frees the pointer |
 | Overview | click desktop / window / empty canvas | Go there (empty canvas = free area) |
 | Overview | drag a frame (tab or empty interior) | Reposition the desktop over the windows |
 | Overview | drop a frame onto another | Combine them |
@@ -69,6 +70,9 @@ recorded there reads `Super+T` too. A window that asks to keep every
 shortcut (a virtual machine, a remote desktop, a game) gets all the keys
 while it has the keyboard — Super+T and Alt+Tab included, VT switching
 excepted — and the shortcuts are back as soon as another window is focused.
+When no other window can be reached (a fullscreen virtual machine), Super+Escape
+takes the shortcuts back at once: a hint says "Shortcuts are back", and the
+window keeps every key again when you focus it the next time.
 
 | Default keys | Name in `canvas.conf` | Action |
 |---|---|---|

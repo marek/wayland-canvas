@@ -89,6 +89,18 @@ std::optional<std::size_t> nav_pick_direction(double ox, double oy, double dx, d
 	std::span<const Rect> candidates, std::optional<std::size_t> exclude,
 	double max_angle_deg);
 
+// The point of the union of `rects` nearest to `p`: `p` itself when a
+// rectangle contains it. A rectangle is half-open, so a point past its far
+// edge settles one 256th inside it. nullopt when `rects` hold no area.
+std::optional<Point> closest_in_rects(std::span<const Rect> rects, Point p);
+
+// Where a popup of `width` x `height` goes beside the text cursor `cursor`, kept
+// inside `bounds` as far as it can be: below the cursor and flush with its
+// left edge; flush with its right edge instead when the room to the right is
+// short and the room to the left is the greater; above the cursor when the room
+// below is short and the room above is the greater.
+Rect popup_beside(const Rect &cursor, const Rect &bounds, double width, double height);
+
 // Snaps a direction to one of the 8 compass directions.
 Compass nav_quantize_direction(double dx, double dy);
 

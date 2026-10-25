@@ -24,6 +24,7 @@
 #include "platform/output_config.h"
 #include "platform/output_power.h"
 #include "platform/outputs.h"
+#include "platform/security_context.h"
 #include "render/hint.h"
 #include "render/render.h"
 #include "render/text_cache.h"
@@ -127,6 +128,7 @@ public:
 	Focus focus;
 	CanvasSurfaces canvas_surfaces;
 	ConfStore conf;
+	SecurityContext security_context;
 	Xwm xwm;
 	XdgShell xdg_shell;
 	LayerShell layer_shell;

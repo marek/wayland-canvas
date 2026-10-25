@@ -125,14 +125,15 @@ The contracts live in
 
 ## Protocols
 
-- [x] keyboard-shortcuts-inhibit: a focused client that asks gets every chord but the VT switch
-- [ ] pointer-constraints: the pointer locks or confines to the focused surface at any zoom
-- [ ] text-input-v3 and input-method-v2: an input method types into the focused app, its popup beside the text cursor
-- [ ] security-context: a sandboxed client sees none of the privileged globals
-- [ ] protocols.md lists every global the compositor creates, with its policy
+- [x] keyboard-shortcuts-inhibit: a focused client that asks gets every chord but the VT switch; Super+Escape takes the shortcuts back
+- [x] pointer-constraints: the pointer locks or confines to the focused surface at any zoom
+- [x] text-input-v3 and input-method-v2: an input method types into the focused app, its popup beside the text cursor
+- [x] security-context: a sandboxed client sees none of the privileged globals
+- [x] protocols.md lists every global the compositor creates, with its policy
 
 ## Finishing
 
+- [ ] The shell watches its files through one inotify instance: one per watched path (about 190 per shell) ran the user's limit out under parallel scenarios, failing bar-plugin_settings and the compositor's canvas.conf watch
 - [ ] Every slice merged into one branch and `tools/check.sh` green
 - [ ] `tools/check.sh --sanitize` green
 - [ ] `tools/package.sh` green for both formats

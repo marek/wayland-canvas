@@ -30,6 +30,25 @@ bool ShortcutInhibit::active() const {
 	return false;
 }
 
+bool ShortcutInhibit::is_exit_chord(xkb_keysym_t sym, uint32_t mods) {
+	return sym == XKB_KEY_Escape && mods == WLR_MODIFIER_LOGO;
+}
+
+bool ShortcutInhibit::release() {
+	if (manager_ == nullptr) {
+		return false;
+	}
+	bool released = false;
+	wlr_keyboard_shortcuts_inhibitor_v1 *inhibitor = nullptr;
+	wl_list_for_each(inhibitor, &manager_->inhibitors, link) {
+		if (inhibitor->active && inhibitor->seat == server_.seat) {
+			wlr_keyboard_shortcuts_inhibitor_v1_deactivate(inhibitor);
+			released = true;
+		}
+	}
+	return released;
+}
+
 void ShortcutInhibit::follow(wlr_keyboard_shortcuts_inhibitor_v1 &inhibitor,
 		const wlr_surface *focus) {
 	bool wanted = focus != nullptr && inhibitor.surface == focus;

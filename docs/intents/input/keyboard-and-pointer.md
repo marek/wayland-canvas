@@ -38,7 +38,8 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
   keys ([config-file.md](config-file.md)), and the settings window records
   new ones by pressing them ([../shell/settings.md](../shell/settings.md)).
   The way out stays fixed: VT switching is in no file and no chord takes it,
-  not even a client's shortcuts inhibitor.
+  not even a client's shortcuts inhibitor, and neither is the one chord that
+  takes the shortcuts back from a window that holds every key (Super+Escape).
 - **Windows' own virtual-desktop keys are kept** (Super+Ctrl+arrows,
   Super+Ctrl+D, Super+Ctrl+F4), so the habits transfer.
 - **Click-to-focus with raise** is the Windows pointer model the title
@@ -87,6 +88,7 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
 | XF86AudioPlay, XF86AudioPause / Next / Prev | `media-play-pause` / `media-next` / `media-previous` | The active music player (MPRIS) plays or pauses, skips to the next track, goes back to the previous |
 | Super+Shift+E, Ctrl+Alt+Backspace | `quit` | End the session, asking first: one press shows a hint naming the chord for a moment; the chord again within it asks every window to close, and the compositor ends once none is left. Windows still open after a wait are counted in a hint, and one more press ends the session at once |
 | Ctrl+Alt+F1..F12 | — | Switch to that VT; fixed. Matched by the F key held with exactly Ctrl+Alt and by the symbol a keymap gives that chord (`XF86Switch_VT_n`), on every path: normal, overview, a layer holding the keyboard, locked |
+| Super+Escape | — | Take the shortcuts back from the window that holds every key (below); fixed, in no file, matched by the Escape key held with exactly Super while a window's inhibitor is active. The window is told its inhibitor is inactive, a hint says "Shortcuts are back", and the chords are the compositor's until that window gets the keyboard again |
 | In the overview | `[overview]`: `hop-left` … `hop-down`, `go`, `back`, `abandon`, `tiling`, `combine`, `new-desktop`, `zoom-reset`, `zoom-in`, `zoom-out`, `leave` | Arrows hop, Return go, Esc back, Delete/BackSpace abandon, `t` switch tiling, `m` combine, `n` new desktop, `0` the target desktop back to 100 %, `+`/`−` zoom, Super+Tab / Super+W leave ([../canvas/overview.md](../canvas/overview.md)) |
 
 - A binding matches the keysym the layout produces, lower-cased, and —
@@ -128,6 +130,7 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
 |---|---|
 | Focus | Click-to-focus, and the click raises the window |
 | A button held on a client | The surface the press reached — a window, a shell surface, a note — keeps the pointer until the last button is released, past its edges too, in its own coordinates at the zoom the press was made at: a text selection or a slider dragged out of it still follows the pointer (Wayland's implicit grab, as other compositors keep it). A drag-and-drop the client starts and a drag it hands to the compositor take the pointer from there |
+| A client's pointer constraint | A client may ask for the pointer locked in place or confined to a region of its surface (pointer-constraints-v1), with relative-pointer for the motion. The constraint is active exactly while its surface has the pointer focus and its window has the keyboard, and stands down the moment either moves on. Locked: the cursor does not move, no `wl_pointer` motion is sent, and the client is told the motion as relative motion, in its own px; when the lock ends the cursor goes to the position hint the client gave, if it gave one. Confined: the cursor stays inside the region as drawn — the region is in the surface's px, so on a zoomed canvas it is the region scaled with the window — and a region or a canvas that moves under the cursor pulls it to the nearest point inside. A compositor grab (Super+drag, a title-bar drag, a resize) moves the cursor as ever and the constraint holds again after it; an absolute pointer is held the same way |
 | Drag over a window | Title-bar drag and edge/corner resize: [../windows/title-bars.md](../windows/title-bars.md) |
 | Super+left-drag / Super+right-drag | Move / resize from anywhere on the window ([../windows/window-management.md](../windows/window-management.md)) |
 | Press vs drag | A press becomes a drag only past a small travel (compile-time, `src/core/config.h`); under it, the release is a click |
@@ -148,7 +151,7 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
 | The password dialog | Holds the keyboard exclusively while it is open, so no part of a password reaches a window ([../shell/password-dialog.md](../shell/password-dialog.md)) |
 | A locked session | The locker's surface holds the keyboard; nothing else sees a key, and only VT switching is still a compositor chord ([../shell/lock.md](../shell/lock.md)) |
 | A chord being recorded for the settings | The compositor takes every key, modifiers included, until the chord is pressed or the recording is cancelled: nothing runs and no surface sees them ([../shell/settings.md](../shell/settings.md)) |
-| A window whose keyboard-shortcuts inhibitor is active | Every key, modifiers included, while it has the keyboard: no canvas shortcut, no Super tap and no capture chord runs, and VT switching is the one chord the compositor still takes. The inhibitor is honoured whenever a client asks and is suspended the moment the keyboard moves to another surface, so a virtual machine, a remote desktop or a game gets Super+T and Alt+Tab, and the way back to the compositor is the click or the chord on another window. A compositor UI that holds the keyboard (the launcher, the capture UI) keeps it |
+| A window whose keyboard-shortcuts inhibitor is active | Every key, modifiers included, while it has the keyboard: no canvas shortcut, no Super tap and no capture chord runs, and VT switching and Super+Escape are the only chords the compositor still takes. The inhibitor is honoured whenever a client asks and is suspended the moment the keyboard moves to another surface, so a virtual machine, a remote desktop or a game gets Super+T and Alt+Tab, and the way back to the compositor is the click or the chord on another window, or Super+Escape when none can be reached (a fullscreen window). A compositor UI that holds the keyboard (the launcher, the capture UI) keeps it |
 
 ### Who takes an event first
 
@@ -160,13 +163,29 @@ capture UI above the launcher.
 |---|---|
 | A locked session | Everything ([../shell/lock.md](../shell/lock.md)); no UI below it is reached |
 | A chord being recorded | Every key |
-| A window with an active shortcuts inhibitor | Every key but VT switching, while it has the keyboard; a compositor UI above it that holds the keyboard takes the keys first |
+| A window with an active shortcuts inhibitor | Every key but VT switching and Super+Escape, while it has the keyboard; a compositor UI above it that holds the keyboard takes the keys first |
 | The capture UI | Every key while its picker, toolbar or countdown is up; the pointer, a touch, the pen and a scroll wherever its picker, toolbar or thumbnail is; every swipe and pinch while it holds the keyboard ([../apps/capture.md](../apps/capture.md)) |
 | The launcher | Every key while it is open; the pointer, a touch and the pen on the output it is open on (a press outside its panel closes it); a scroll over its panel ([../apps/launcher.md](../apps/launcher.md)) |
 | The overview, then the bindings | What is left |
+| The input method, then the focused client | What the bindings left, while a text input is active: the input method's keyboard grab first; the keys it did not use come back from its virtual keyboard and go to the client as they are |
 
 A lone Super tap still runs its action while the launcher is open, and does
 nothing while the capture UI holds the keyboard.
+
+### Text input and the input method
+
+A client's text field (text-input-v3) and the input method that composes for
+it (input-method-v2: fcitx5, ibus) are joined by the compositor, which is
+their relay.
+
+| Subject | Rule |
+|---|---|
+| Which text input | The one of the client that has the keyboard. It is entered when its surface — a window, or a shell surface that holds the keyboard — gets the keyboard and left when the keyboard moves on, so a click on another window, a shell surface taking the keyboard and a closing window all move it. A client's text input is entered only while an input method is running; one that starts later enters the focused window's at once, and one that goes leaves it again |
+| Text input to input method | A text input that enables itself activates the input method, which is sent the text around the cursor, why it changed, the content type and, with `done`, all of it at once; a change of that state, or a disable, or the window losing the keyboard, is sent the same way. One input method serves the seat; a second is told it is unavailable |
+| Input method to text input | A pre-edit string, a commit string and a delete of the text around the cursor are sent to the client's text input, in that `done`; the compositor applies nothing itself |
+| The keys | While a text input is active the input method holds the keyboard: the keys a client would get go to its keyboard grab, modifiers included, with the keymap the keyboard has. They are matched against the bindings first, and a key the compositor took, or a layer or the overview holds, never reaches the grab; a window's shortcuts inhibitor changes only what the bindings take, so its keys pass through the grab like any client's. When the grab goes (the text input is disabled, the window loses the keyboard, the input method quits) the client is told the modifiers it missed |
+| The popup | The input method's candidate surface is drawn beside the text cursor the text input gave. It is below the cursor and flush with its left edge, flush with its right edge instead when the screen has more room to the left than to the right of it, and above the cursor when the screen has more room above than below, so it stays on the screen. For a window, or a surface a plugin placed on the plane, it is at the window's place and zoom, as an xdg popup is; for a shell surface on a screen it is on that screen, at full size. The input method is told the cursor's rectangle in the popup's own px whenever either moves. A text input that gave no rectangle has the whole surface as its cursor |
+| No input method | Keys go to the client as they always did, and its text input is simply not entered |
 
 ### Devices
 

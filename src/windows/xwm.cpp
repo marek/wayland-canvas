@@ -45,6 +45,16 @@ void Xwm::init() {
 	new_surface_.connect<&Xwm::handle_new_surface>(wlr_->events.new_surface, this);
 	ready_.connect<&Xwm::handle_ready>(wlr_->events.ready, this);
 	wlr_xwayland_set_seat(wlr_, server_.seat);
+	// An X window that sets no cursor of its own shows this one. Without it X
+	// has a hidden cursor there, and reads the warp of put_pointer as a game's
+	// and locks the pointer (pointer-constraints).
+	wlr_xcursor *cursor = wlr_xcursor_manager_load(server_.xcursor_mgr, 1)
+		? wlr_xcursor_manager_get_xcursor(server_.xcursor_mgr, "default", 1) : nullptr;
+	if (cursor != nullptr && cursor->image_count > 0) {
+		wlr_xcursor_image *image = cursor->images[0];
+		wlr_xwayland_set_cursor(wlr_, wlr_xcursor_image_get_buffer(image),
+			static_cast<int32_t>(image->hotspot_x), static_cast<int32_t>(image->hotspot_y));
+	}
 	setenv("DISPLAY", wlr_->display_name, true);
 	wlr_->data = this;
 	wlr_->user_event_handler = [](wlr_xwayland *wlr, xcb_generic_event_t *event) {

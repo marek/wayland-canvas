@@ -8,7 +8,9 @@
 #include <vector>
 #include "input/drag_and_drop.h"
 #include "input/grab.h"
+#include "input/input_method.h"
 #include "input/keymap.h"
+#include "input/pointer_constraints.h"
 #include "input/pointer_router.h"
 #include "input/shortcut_capture.h"
 #include "input/shortcut_inhibit.h"
@@ -142,6 +144,8 @@ public:
 	SuperTap super_tap;
 	ShortcutCapture shortcut_capture;
 	ShortcutInhibit shortcut_inhibit;
+	InputMethod input_method;
+	PointerConstraints pointer_constraints;
 	PointerRouter router;
 	DragAndDrop dnd;
 
@@ -195,6 +199,8 @@ private:
 
 	// Key events.
 	void process_key(Keyboard &keyboard, wlr_keyboard_key_event *event);
+	// A key the compositor did not take: the input method's grab or the client.
+	void forward_key(wlr_keyboard &keyboard, const wlr_keyboard_key_event &event);
 
 	// Cursor events.
 	void handle_cursor_motion(wlr_pointer_motion_event *event);

@@ -1,3 +1,4 @@
+#include <algorithm>
 #include <cmath>
 #include <numbers>
 #include <optional>
@@ -331,4 +332,38 @@ Rect slice_box(const Rect &area, const Slice &slice, double gap) {
 		out.h = 1;
 	}
 	return out;
+}
+
+std::optional<Point> closest_in_rects(std::span<const Rect> rects, Point p) {
+	constexpr double inset = 1.0 / 256;
+	std::optional<Point> best;
+	double best_distance = 0;
+	for (const Rect &rect : rects) {
+		if (rect.w <= 0 || rect.h <= 0) {
+			continue;
+		}
+		Point at{clampd(p.x, rect.x, rect.x + rect.w - std::min(inset, rect.w)),
+			clampd(p.y, rect.y, rect.y + rect.h - std::min(inset, rect.h))};
+		double distance = (at.x - p.x) * (at.x - p.x) + (at.y - p.y) * (at.y - p.y);
+		if (!best.has_value() || distance < best_distance) {
+			best = at;
+			best_distance = distance;
+		}
+	}
+	return best;
+}
+
+Rect popup_beside(const Rect &cursor, const Rect &bounds, double width, double height) {
+	double x = cursor.x, y = cursor.y + cursor.h;
+	double room_right = bounds.x + bounds.w - cursor.x;
+	double room_left = cursor.x + cursor.w - bounds.x;
+	if (room_right < width && room_left > room_right) {
+		x = cursor.x + cursor.w - width;
+	}
+	double room_below = bounds.y + bounds.h - (cursor.y + cursor.h);
+	double room_above = cursor.y - bounds.y;
+	if (room_below < height && room_above > room_below) {
+		y = cursor.y - height;
+	}
+	return {x, y, width, height};
 }

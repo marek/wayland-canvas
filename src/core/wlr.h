@@ -1,8 +1,9 @@
 #pragma once
 
-// The one place wlroots enters C++. Its headers use three things C++ rejects:
+// The one place wlroots enters C++. Its headers use four things C++ rejects:
 // `[static N]` array parameters (render/color.h), a member named `namespace`
-// (layer-shell headers) and one named `class` (xwayland.h). Every C header they
+// (layer-shell headers), one named `class` (xwayland.h) and one named `delete`
+// (input-method-v2.h). Every C header they
 // depend on is included first, so the macros below touch only wlroots' own
 // declarations: xcb.h reaches pthread.h, whose C++ cleanup class (compiled under
 // -fexceptions, makepkg's flags) the `class` macro would break.
@@ -70,6 +71,11 @@ extern "C" {
 #include <wlr/types/wlr_idle_inhibit_v1.h>
 #include <wlr/types/wlr_idle_notify_v1.h>
 #include <wlr/types/wlr_input_device.h>
+// input-method-v2.h names a member `delete`, as xwayland.h names one `class`:
+// the same trick, undone immediately after.
+#define delete delete_
+#include <wlr/types/wlr_input_method_v2.h>
+#undef delete
 #include <wlr/types/wlr_keyboard.h>
 #include <wlr/types/wlr_keyboard_shortcuts_inhibit_v1.h>
 #include <wlr/types/wlr_layer_shell_v1.h>
@@ -78,6 +84,7 @@ extern "C" {
 #include <wlr/types/wlr_output_management_v1.h>
 #include <wlr/types/wlr_output_power_management_v1.h>
 #include <wlr/types/wlr_pointer.h>
+#include <wlr/types/wlr_pointer_constraints_v1.h>
 #include <wlr/types/wlr_pointer_gestures_v1.h>
 #include <wlr/types/wlr_presentation_time.h>
 #include <wlr/types/wlr_primary_selection.h>
@@ -85,12 +92,14 @@ extern "C" {
 #include <wlr/types/wlr_relative_pointer_v1.h>
 #include <wlr/types/wlr_screencopy_v1.h>
 #include <wlr/types/wlr_seat.h>
+#include <wlr/types/wlr_security_context_v1.h>
 #include <wlr/types/wlr_session_lock_v1.h>
 #include <wlr/types/wlr_server_decoration.h>
 #include <wlr/types/wlr_single_pixel_buffer_v1.h>
 #include <wlr/types/wlr_subcompositor.h>
 #include <wlr/types/wlr_tablet_tool.h>
 #include <wlr/types/wlr_tablet_v2.h>
+#include <wlr/types/wlr_text_input_v3.h>
 #include <wlr/types/wlr_touch.h>
 #include <wlr/types/wlr_viewporter.h>
 #include <wlr/types/wlr_virtual_keyboard_v1.h>

@@ -176,7 +176,8 @@ Server::Server()
 	capture_ui(*this), lock(*this), night_light(*this), output_power(*this), output_config(*this),
 	logind(*this),
 	focus(*this),
-	canvas_surfaces(*this), conf(*this), xwm(*this), xdg_shell(*this), layer_shell(*this) {
+	canvas_surfaces(*this), conf(*this), security_context(*this), xwm(*this),
+	xdg_shell(*this), layer_shell(*this) {
 	register_ipc_methods(ipc, *this);
 	input.set_layers({&capture_ui, &switcher, &launcher});
 	input.set_gate(lock);
@@ -197,6 +198,7 @@ Server::~Server() {
 		wl_display_destroy_clients(display);
 	}
 	ipc.finish();
+	security_context.finish();
 	xwm.finish();
 	night_light.finish();
 	output_config.finish();
@@ -283,7 +285,6 @@ bool Server::init(const Options &options) {
 	presentation = wlr_presentation_create(d, backend, 2);
 	wlr_export_dmabuf_manager_v1_create(d);
 	wlr_screencopy_manager_v1_create(d);
-	wlr_relative_pointer_manager_v1_create(d);
 	pointer_gestures = wlr_pointer_gestures_v1_create(d);
 	foreign_mgr = wlr_foreign_toplevel_manager_v1_create(d);
 	idle_notifier = wlr_idle_notifier_v1_create(d);
@@ -326,6 +327,7 @@ bool Server::init(const Options &options) {
 	night_light.init();
 	output_power.init();
 	output_config.init();
+	security_context.init();
 	return true;
 }
 

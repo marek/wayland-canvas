@@ -60,6 +60,8 @@ inline constexpr uint32_t alt[] = {KEY_LEFTALT};
 } // namespace mods
 
 void move_to(double x, double y);
+// The pointer moves by (dx, dy) layout px, as a mouse's relative motion does.
+void move_by(double dx, double dy);
 void button(uint32_t code, bool pressed);
 void click(double x, double y, uint32_t code = BTN_LEFT);
 // Presses at (x0, y0), moves to (x1, y1) in ten steps and lets go.

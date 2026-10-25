@@ -57,6 +57,27 @@ void draw_canvas_surfaces(const RenderCtx &ctx) {
 	}
 }
 
+// The input method's candidate list beside the text cursor
+// (docs/intents/input/keyboard-and-pointer.md): on the plane at the window's
+// place and zoom, as one of its xdg popups is, or on the screen with the shell
+// surface that has the cursor.
+void draw_input_method_popups(const RenderCtx &ctx, bool on_plane) {
+	ctx.output->server.input.input_method.for_each_popup(*ctx.output,
+		[&](wlr_surface *surface, const InputMethod::Place &place) {
+			if (place.on_plane != on_plane) {
+				return;
+			}
+			if (on_plane) {
+				CanvasIter it{.ctx = &ctx, .cx = int(std::lround(place.at.x)),
+					.cy = int(std::lround(place.at.y))};
+				wlr_surface_for_each_surface(surface, canvas_surface_iter, &it);
+			} else {
+				ScreenIter it{.ctx = &ctx, .ox = place.at.x, .oy = place.at.y};
+				wlr_surface_for_each_surface(surface, screen_surface_iter, &it);
+			}
+		});
+}
+
 void draw_layers(const RenderCtx &ctx, int from, int to) {
 	for (int i = from; i <= to; i++) {
 		// the vector's front is the newest, which is on top: draw it last
@@ -397,6 +418,7 @@ void Painter::draw_scene(const RenderCtx &ctx) {
 
 	// and the surfaces plugins put on the plane, above both
 	draw_canvas_surfaces(ctx);
+	draw_input_method_popups(ctx, true);
 
 	// top layer, unless a fullscreen view covers the output
 	if (!fullscreen_covers(ctx)) {
@@ -415,6 +437,7 @@ void Painter::draw_scene(const RenderCtx &ctx) {
 	server_.hint.draw(ctx, bottom.transform([](const OverviewBottom &b) { return b.hint; }));
 	draw_layers(ctx, ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY,
 		ZWLR_LAYER_SHELL_V1_LAYER_OVERLAY);
+	draw_input_method_popups(ctx, false);
 	for (UiLayer *layer : std::views::reverse(server_.input.layers())) {
 		layer->draw(ctx);
 	}

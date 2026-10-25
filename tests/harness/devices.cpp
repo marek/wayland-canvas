@@ -217,6 +217,13 @@ void move_to(double x, double y) {
 	wl_signal_emit_mutable(&pointer_device.events.frame, &pointer_device);
 }
 
+void move_by(double dx, double dy) {
+	wlr_pointer_motion_event event = {.pointer = &pointer_device, .time_msec = event_time(),
+		.delta_x = dx, .delta_y = dy, .unaccel_dx = dx, .unaccel_dy = dy};
+	wl_signal_emit_mutable(&pointer_device.events.motion, &event);
+	wl_signal_emit_mutable(&pointer_device.events.frame, &pointer_device);
+}
+
 void button(uint32_t code, bool pressed) {
 	wlr_pointer_button_event event = {.pointer = &pointer_device, .time_msec = event_time(),
 		.button = code,

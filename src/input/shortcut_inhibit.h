@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include "core/util.h"
 
 class Server;
@@ -21,6 +22,13 @@ public:
 
 	// An inhibitor of the seat is active: no chord of the compositor runs.
 	bool active() const;
+	// The way out of a window that holds every key: Super+Escape, exactly,
+	// fixed like the VT chords (in no file, and no chord takes it).
+	static bool is_exit_chord(xkb_keysym_t sym, uint32_t mods);
+	// Takes the shortcuts back from the window that has the keyboard: its
+	// inhibitor turns inactive until the window gets the keyboard again.
+	// False when none was active.
+	bool release();
 
 private:
 	void handle_new_inhibitor(wlr_keyboard_shortcuts_inhibitor_v1 *inhibitor);

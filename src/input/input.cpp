@@ -55,6 +55,9 @@ Keyboard::~Keyboard() = default;
 
 void Keyboard::handle_modifiers() {
 	notify_activity(server_);
+	if (server_.input.input_method.take_modifiers(wlr)) {
+		return;
+	}
 	wlr_seat_set_keyboard(server_.seat, wlr);
 	wlr_seat_keyboard_notify_modifiers(server_.seat, &wlr->modifiers);
 	uint32_t held = server_.input.held_modifiers();
@@ -94,7 +97,7 @@ void PointerDevice::handle_destroy() {
 Input::Input(Server &server)
 	: grab(server), x_gate(server), super_tap(server),
 		shortcut_capture(server, super_tap), shortcut_inhibit(server),
-		router(server, *this), dnd(server),
+		input_method(server), pointer_constraints(server), router(server, *this), dnd(server),
 		touch(server, *this), tablets(server, *this), server_(server) {
 }
 
@@ -249,11 +252,28 @@ bool Input::gestures_blocked() const {
 		[](const UiLayer *layer) { return layer->blocks_gestures(); });
 }
 
+void Input::forward_key(wlr_keyboard &keyboard, const wlr_keyboard_key_event &event) {
+	// A key the compositor did not take goes to the input method when its
+	// keyboard grab holds the keyboard, else to the client that has it.
+	if (input_method.take_key(&keyboard, event)) {
+		return;
+	}
+	wlr_seat_set_keyboard(server_.seat, &keyboard);
+	wlr_seat_keyboard_notify_key(server_.seat, event.time_msec, event.keycode, event.state);
+}
+
 void Input::process_key(Keyboard &keyboard, wlr_keyboard_key_event *event) {
 	Server &server = server_;
-	wlr_seat *seat = server.seat;
 	wlr_keyboard *wlr = keyboard.wlr;
 	notify_activity(server);
+	if (input_method.is_method_keyboard(wlr)) {
+		// What the input method did not use, handed back: the bindings and
+		// the grab have had this key already.
+		wlr_seat_set_keyboard(server.seat, wlr);
+		wlr_seat_keyboard_notify_key(server.seat, event->time_msec, event->keycode,
+			event->state);
+		return;
+	}
 
 	uint32_t keycode = event->keycode + 8;
 	const xkb_keysym_t *syms = nullptr;
@@ -284,15 +304,27 @@ void Input::process_key(Keyboard &keyboard, wlr_keyboard_key_event *event) {
 			}
 			return;
 		}
+		// The way out of a window that holds every key, fixed like VT
+		// switching: the shortcuts are the compositor's again until the
+		// window gets the keyboard back.
+		if (inhibited && event->state == WL_KEYBOARD_KEY_STATE_PRESSED
+				&& keys.any([&](xkb_keysym_t sym) {
+					return ShortcutInhibit::is_exit_chord(sym, mods);
+				})
+				&& shortcut_inhibit.release()) {
+			if (consumable) {
+				key_consumed_[event->keycode] = true;
+			}
+			server.hint.set("Shortcuts are back");
+			return;
+		}
 		if (event->state == WL_KEYBOARD_KEY_STATE_RELEASED && consumable
 				&& key_consumed_[event->keycode]) {
 			// Release of a press the client never saw.
 			key_consumed_[event->keycode] = false;
 			return;
 		}
-		wlr_seat_set_keyboard(seat, wlr);
-		wlr_seat_keyboard_notify_key(seat, event->time_msec, event->keycode,
-			event->state);
+		forward_key(*wlr, *event);
 		return;
 	}
 	bool logo = is_logo_key(produced);
@@ -359,9 +391,7 @@ void Input::process_key(Keyboard &keyboard, wlr_keyboard_key_event *event) {
 	}
 
 	if (!handled) {
-		wlr_seat_set_keyboard(seat, wlr);
-		wlr_seat_keyboard_notify_key(seat, event->time_msec, event->keycode,
-			event->state);
+		forward_key(*wlr, *event);
 	}
 	if (tap) {
 		super_tap.lone_tap();
@@ -417,6 +447,7 @@ void Input::forget(const View &view) {
 void Input::rebase_cursor() {
 	if (!grab.active()) {
 		router.motion(static_cast<uint32_t>(now_ms()));
+		pointer_constraints.pull_in();
 	}
 }
 
@@ -485,8 +516,11 @@ void Input::handle_cursor_motion(wlr_pointer_motion_event *event) {
 		return;
 	}
 	notify_activity(server_);
-	wlr_cursor_move(server_.cursor, &event->pointer->base,
-		event->delta_x, event->delta_y);
+	std::optional<Point> to = pointer_constraints.relative(*event);
+	if (!to.has_value()) {
+		return; // a locked pointer holds still, and tells its client no motion
+	}
+	wlr_cursor_warp_closest(server_.cursor, &event->pointer->base, to->x, to->y);
 	router.motion(event->time_msec);
 }
 
@@ -496,8 +530,14 @@ void Input::handle_cursor_motion_absolute(
 		return;
 	}
 	notify_activity(server_);
-	wlr_cursor_warp_absolute(server_.cursor, &event->pointer->base,
-		event->x, event->y);
+	double lx, ly;
+	wlr_cursor_absolute_to_layout_coords(server_.cursor, &event->pointer->base,
+		event->x, event->y, &lx, &ly);
+	std::optional<Point> to = pointer_constraints.absolute({lx, ly});
+	if (!to.has_value()) {
+		return;
+	}
+	wlr_cursor_warp_closest(server_.cursor, &event->pointer->base, to->x, to->y);
 	router.motion(event->time_msec);
 }
 
@@ -693,6 +733,8 @@ void Input::init() {
 	touch.init();
 	tablets.init();
 	shortcut_inhibit.init();
+	input_method.init();
+	pointer_constraints.init();
 }
 
 void Input::finish() {
@@ -722,4 +764,6 @@ void Input::finish() {
 	tablets.finish();
 	dnd.finish();
 	shortcut_inhibit.finish();
+	input_method.finish();
+	pointer_constraints.finish();
 }
