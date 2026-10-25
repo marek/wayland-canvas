@@ -43,11 +43,31 @@ types nothing (the function, media and Print keys); in the overview any
 chord works. In `[commands]` the chord runs its command through `/bin/sh`,
 as the terminal shortcut runs its own.
 
+## Gesture and session settings
+
+`[gestures]` and `[session]` hold one choice per line, each with the values
+below; `swipes` and `pinch-scale` say what the gestures do, the five after
+them which way each one moves.
+
+| Key | Takes | Default |
+|---|---|---|
+| `swipes` | `three-finger-hops` (3 fingers hop, 4 open the overview), `four-finger-hops` or `off` (the clients get 3 and 4 fingers) | `three-finger-hops` |
+| `pinch-scale` | a Super + 2-finger pinch scales a desktop: `on` or `off` | `on` |
+| `mouse-scroll` | which way the mouse wheel scrolls apps: `natural` or `traditional` | `natural` |
+| `touchpad-scroll` | which way the touchpad scrolls apps: `natural` or `traditional` | `natural` |
+| `pan` | which way Super + scroll looks around: `natural` or `traditional` | `natural` |
+| `overview-swipe` | the swipe that opens the overview: `up` or `down` | `up` |
+| `hop-swipe` | which way a swipe hops: `toward` the fingers or `away` | `toward` |
+| `lock-idle` | minutes of idleness before the screen locks, or `off` | `5` |
+| `screen-off-idle` | minutes of idleness before the screens turn off, or `off` | `10` |
+| `night-light` | warm the screen: `on` or `off` | `off` |
+| `night-light-temperature` | the night light's colour temperature, 1000 to 6500 K | `4000` |
+
 ## Keyboard and pointer settings
 
 The `[input]` section sets the keyboard and the pointing devices. A change
 applies at once to every device and to ones plugged in later. Every key is
-optional; the defaults are what wayland-canvas did before the section existed.
+optional, and a missing line means the default below.
 
 | Key | Takes | Default |
 |---|---|---|
@@ -69,17 +89,20 @@ like any other bad line, and the keyboard keeps the layout it had.
 
 ## The settings window
 
-The gear button in the overview toolbar opens the settings window, a panel
-with five tabs. It edits the same `canvas.conf`, so the two never disagree,
-and records a new shortcut by pressing it:
+The gear button in the overview toolbar, or Super+I, opens the settings
+window, a panel of tabs (Plugins shows only while a plugin declares
+settings). It edits the same `canvas.conf`, so the two never disagree, and
+records a new shortcut by pressing it:
 
 | Tab | Sets | Written to |
 |---|---|---|
 | Shortcuts | Every keyboard shortcut — click a row and press the new chord (Esc cancels); Reset restores the defaults, Clear leaves the action without keys; a chord another action holds is taken from it, and the row says where it came from. Below them, commands: a chord and a shell command line each | `canvas.conf` |
-| Gestures | The swipe preset (three- or four-finger hops, or off) and the pinch-to-scale switch | `canvas.conf` |
+| Gestures | The swipe preset (three- or four-finger hops, or off), the pinch-to-scale switch and the five direction switches: mouse and touchpad scrolling, looking away, the overview swipe and the hops | `canvas.conf` |
 | Session | How long the screen may idle before it locks and before the screens turn off (never is one of the choices for each), and the night light's switch and temperature | `canvas.conf` |
 | Toolbar | The edge the overview toolbar sits on: right, left, top or bottom | `shell.json` |
 | Bar | Which bar widgets show, every one by section with a switch | `shell.json` |
+| Input | The keyboard's layouts, variants, model and options, and the key repeat; the touchpad's tapping, click method, typing pause, speed and acceleration; the mouse's speed and acceleration; left-handed buttons. A line the file refuses shows under its row | `canvas.conf` |
+| Plugins | The settings each plugin declares, plugin by plugin | `shell.json` |
 
 A change applies at once and is written to the file that holds it; a hand
 edit of either file shows in the window while it is open. The footer names

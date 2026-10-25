@@ -634,7 +634,7 @@ bool shot_landed(const char *name);
 // kit's fixed panel metrics. Keep in sync with the panel and
 // UiTheme.qml — the phase aims its clicks by these numbers and
 // cross-checks each against the screenshot's bands before clicking.
-inline constexpr int settings_panel = 488;
+inline constexpr int settings_panel = 566;
 
 inline constexpr int settings_pad = 10;     // the kit's panelPadding
 
@@ -652,10 +652,14 @@ inline constexpr int settings_footer = 2 * settings_detail + 2; // the two file 
 
 inline constexpr int settings_switch_w = 38; // PanelSwitch's width
 
-// Shortcuts, Gestures, Session, Toolbar, Bar, then one tab per plugin that
-// declares settings (docs/intents/shell/plugins.md): canvas.notifications is
-// the built-in one that does.
-inline constexpr int settings_tabs = 6;
+// Shortcuts, Gestures, Session, Toolbar, Bar, Input, then one tab per plugin
+// that declares settings (docs/intents/shell/plugins.md): canvas.notifications
+// is the built-in one that does.
+inline constexpr int settings_tabs = 7;
+
+// The tabs' places in that row.
+inline constexpr int settings_input_tab = 5;
+inline constexpr int settings_plugins_tab = 6;
 
 // The kit lays the tabs in one row of equal shares (PanelTabs.qml); the
 // card is wide enough that no label has to elide.

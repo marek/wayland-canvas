@@ -3,7 +3,7 @@
 	"name": "Settings",
 	"version": "1.0.0",
 	"apiVersion": 1,
-	"description": "The settings window: shortcuts, commands and gestures from canvas.conf, the bar and the toolbar from shell.json, opened from the overview toolbar's gear and by the settings action",
+	"description": "The settings window: shortcuts, commands, gestures, input and session settings from canvas.conf, the bar and the toolbar from shell.json, opened from the overview toolbar's gear and by the settings action",
 	"contributes": {
 		"toolbarButtons": [
 			{

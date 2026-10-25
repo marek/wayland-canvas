@@ -158,7 +158,7 @@ std::vector<harness::Step> plugin_settings_steps() {
 			check(panel_layer("settings") != nullptr,
 				"the gear opened the settings panel for the Plugins page");
 			{
-				auto [tx, ty] = settings_tab_point(5, 8); // Plugins
+				auto [tx, ty] = settings_tab_point(settings_plugins_tab, 8);
 				click(tx, ty);
 			}
 			return after(700);
@@ -187,11 +187,11 @@ std::vector<harness::Step> plugin_settings_steps() {
 			auto row = settings_band_at(rows, switch_y);
 			bool labelled = row != rows.end()
 				&& std::abs(row->centre() - switch_y) <= 12;
-			if (auto wait = wait_for(!((chosen != 5 || !labelled || !on)), {.poll_ms = 700, .budget_ms = 15000})) {
+			if (auto wait = wait_for(!((chosen != settings_plugins_tab || !labelled || !on)), {.poll_ms = 700, .budget_ms = 15000})) {
 				shot("settings-plugins-tab");
 				return *wait;
 			}
-			check(chosen == 5, "the Plugins tab is the one chosen");
+			check(chosen == settings_plugins_tab, "the Plugins tab is the one chosen");
 			{
 				cairo_surface_t *shot_s = load_png("settings-plugins-tab");
 				bool inside = settings_tab_labels_within_cells(shot_s, card_y);

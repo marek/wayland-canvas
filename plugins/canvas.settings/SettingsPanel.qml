@@ -2,16 +2,16 @@ import QtQuick
 import WaylandCanvas.Ui
 import "."
 
-// The settings panel: canvas.conf's shortcuts, commands and gestures through
-// the compositor's socket, the shell's own bar and toolbar through api.shell,
-// as one card of tabs. SettingsModel owns the socket and the one write; each
-// tab reads it.
+// The settings panel: canvas.conf's shortcuts, commands, gestures, session and
+// input through the compositor's socket, the shell's own bar and toolbar
+// through api.shell, as one card of tabs. SettingsModel owns the socket and
+// the one write; each tab reads it.
 PanelCard {
 	id: root
 
-	// Wide enough for its tabs' names on one row: six shares of 78 px hold
+	// Wide enough for its tabs' names on one row: seven shares of 78 px hold
 	// the longest of them ("Shortcuts") without eliding.
-	panelWidth: 488
+	panelWidth: 566
 
 	SettingsModel {
 		id: settingsModel
@@ -37,6 +37,7 @@ PanelCard {
 		{id: "session", label: "Session", component: sessionTab},
 		{id: "toolbar", label: "Toolbar", component: toolbarTab},
 		{id: "bar", label: "Bar", component: barTab},
+		{id: "input", label: "Input", component: inputTab},
 		{id: "plugins", label: "Plugins", component: pluginsTab,
 			shown: api.shell.pluginSettingsPages.length > 0},
 	]
@@ -98,6 +99,15 @@ PanelCard {
 
 		BarTab {
 			shell: root.api.shell
+		}
+	}
+
+	Component {
+		id: inputTab
+
+		InputTab {
+			model: settingsModel
+			maxHeight: root.listMaxHeight
 		}
 	}
 

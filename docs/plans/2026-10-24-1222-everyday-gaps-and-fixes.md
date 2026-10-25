@@ -77,9 +77,9 @@ The contracts live in
 - [x] VT switching while locked: Ctrl+Alt+F1…F12 match what the keymap produces (XF86Switch_VT_n) as well as the F-key, on every path; a unit test holds it
 - [x] `[input]` in canvas.conf: layout, variant, model, options; repeat rate and delay; tap-to-click, the click method, disable-while-typing; mouse and touchpad speed and acceleration; left-handed — applied live to every device, defaults as today; a layout xkbcommon cannot compile is an error of its line
 - [x] Shortcuts match the first layout's symbols too, and a recorded shortcut takes them, so Super+letter chords work while a non-Latin layout is active
-- [ ] An Input page in the settings window for the `[input]` settings
+- [x] An Input page in the settings window for the `[input]` settings
 - [x] Super+Plus and Super+Minus step the desktop shown, Super+Ctrl with a scroll scales it, settling as the pinch does
-- [ ] The guide: Super+C and Super+V with the terminal keys they need, the five direction switches, the settings tabs
+- [x] The guide: Super+C and Super+V with the terminal keys they need, the five direction switches, the settings tabs
 
 ## Window switching and focus
 

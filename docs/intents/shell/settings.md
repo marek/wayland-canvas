@@ -9,7 +9,8 @@
 
 A gear button in the overview toolbar opens the settings: every keyboard
 shortcut, set by pressing it; the swipe preset, the pinch switch and the
-scroll direction; the
+scroll direction; the keyboard layouts and key repeat, the touchpad's and the
+mouse's speed and clicking; the
 toolbar's edge; which bar widgets show. A change applies at once and is
 written to the file that holds it, and a hand edit of that file shows in the
 window while it is open.
@@ -38,7 +39,7 @@ window while it is open.
 |---|---|
 | Opening | The gear button in the overview toolbar ([toolbar.md](toolbar.md)); the window is a panel beside it, through the common trigger. The `settings` action (Super+I, which reaches the overview too) opens it in either view, hanging from the top centre of the output the cursor is on, and closes it when it is open |
 | Closing | As any panel: a click outside, Escape, a second click of the gear, leaving the overview. Closing while a shortcut is being recorded cancels the recording |
-| Pages | Tabs: Shortcuts, Gestures, Session, Toolbar, Bar, and Plugins while any plugin declares settings; a footer names the two files |
+| Pages | Tabs: Shortcuts, Gestures, Session, Toolbar, Bar, Input, and Plugins while any plugin declares settings; a footer names the two files |
 | Where a setting lives | What two surfaces must agree on — the edges the overview's strips take — is the shell config's own (`toolbar.position`, `appbar.*`) and sits on the Toolbar page; what one plugin alone reads is that plugin's, declared in its manifest and rendered from it |
 
 | Page | Holds | Writes |
@@ -48,6 +49,7 @@ window while it is open.
 | Gestures | The three swipe presets, a line each saying what it does; the switch "Pinch to scale a desktop (Super + 2 fingers)"; then the directions, a two-way choice each with a line saying which way it moves: the mouse wheel and the touchpad, each natural or traditional; looking away, natural or traditional; the overview swipe, up or down; the hops, toward the fingers or away from them ([../input/gestures.md](../input/gestures.md)) | `canvas.conf`: `[gestures]` |
 | Toolbar | The toolbar's edge: right, left, top or bottom; then the app bar's switch and its own edge, left by default ([app-bar.md](app-bar.md)) | `shell.json`: `toolbar.position`, `appbar.enabled`, `appbar.position` |
 | Bar | Every bar widget by section, in bar order, with a switch; a widget that hides itself without a source says when it shows | `shell.json`: `bar.hidden` |
+| Input | The keyboard: a text field each for the layouts, the variants, the model and the options (Enter or leaving the field saves it), and the key repeat's rate and delay as numbers. The touchpad: tap to click, the click method (by fingers or by area), pausing while typing, the pointer speed on a slider and the acceleration (adaptive or flat). The mouse: its speed and acceleration the same way. Left-handed. A line the file or a write refused (keyboard names xkbcommon cannot compile, a number out of range) shows under its row ([../input/config-file.md](../input/config-file.md)). The list scrolls | `canvas.conf`: `[input]` |
 | Plugins | Every plugin's declared settings, plugin by plugin and group by group in declaration order, a header naming each: a switch, a choice, a number or a text field per entry, with its label and description ([plugins.md](plugins.md)). The window names no plugin of its own; one page holds them all, so a new plugin's settings cost the window nothing | `shell.json`: `plugins.<id>.settings` |
 
 ### Recording a shortcut

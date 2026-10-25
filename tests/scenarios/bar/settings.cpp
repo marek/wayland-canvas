@@ -15,6 +15,7 @@ int settings_terminal_y = 0; // the Terminal row's label line, on the Shortcuts 
 int settings_chip_before = 0; // its chord chip's width before the recording
 int settings_first_top = 0; // the Gestures tab's first preset row
 std::string settings_conf_before; // canvas.conf before a write its directory refuses
+int settings_input_card_y = 0; // the card on the Input tab: the tall one
 bool settings_esc_sent = false; // the Escape that closes the panel went out
 std::string keys_marker;    // what a plain key typed into the keys terminal lands in
 std::string command_marker; // the file the Commands row's command touches
@@ -241,6 +242,30 @@ double settings_direction_y(int index) {
 		+ settings_header + settings_gap + settings_choice / 2.0;
 	return pinch_y + settings_choice + settings_header + 2 * settings_gap
 		+ index * (settings_choice + settings_gap);
+}
+
+// The Input tab's rows: the keyboard section's six two-line rows from the
+// list's top (Layout, Variant, Model, Options, Repeat rate, Repeat delay), then
+// the Touchpad header over its first row, Tap to click. The list is the tall
+// card's, scrolled to its start.
+int settings_input_first_top() {
+	return settings_input_card_y + settings_pad + settings_tabs_h + settings_gap
+		+ settings_header + settings_gap;
+}
+
+double settings_input_text_y(int index) {
+	return settings_input_first_top() + index * (settings_choice + settings_gap)
+		+ settings_row / 2.0;
+}
+
+double settings_input_tap_y() {
+	return settings_input_first_top() + 6 * (settings_choice + settings_gap)
+		+ settings_header + settings_gap + settings_choice / 2.0;
+}
+
+// A click inside a text row's field, near its right end.
+double settings_input_field_x() {
+	return settings_card_x + settings_panel - settings_pad - 8 - 60;
 }
 
 // canvas.conf's value on `name`'s line, "" when the file gives it none:
@@ -1052,6 +1077,125 @@ std::vector<harness::Step> settings_steps() {
 				return *wait;
 			}
 			check(hop == "toward", "the second click wrote hop-swipe = toward");
+			return after(700);
+		}},
+		{"settings_input_tab_clicked", [] {
+			// The panel still shows the Gestures tab: its card is the short one.
+			int card_y = settings_card_top(
+				settings_card_height(settings_gestures_column()), settings_gear_y);
+			auto [tx, ty] = settings_tab_point(settings_input_tab, card_y);
+			click(tx, ty);
+			return after(700);
+		}},
+		{"settings_input_tab_redraws", [] {
+			shot("settings-input-tab");
+			return after(700);
+		}},
+		{"settings_input_rows_drawn", [] {
+			// The list outgrows the output: the card is the tall one, at the top.
+			settings_input_card_y = 8;
+			cairo_surface_t *s = load_png("settings-input-tab");
+			int chosen = s != nullptr ? settings_chosen_tab(s, settings_input_card_y) : -1;
+			bool centred = s != nullptr
+				&& settings_tab_labels_centred(s, settings_input_card_y);
+			// Labels only: the fields and the switch would light a row by themselves.
+			std::vector<Band> rows = s != nullptr ? bands_in(s,
+				{settings_card_x + settings_pad + 4, settings_input_card_y, 150,
+					screen_h - settings_input_card_y}) : std::vector<Band>{};
+			int labelled = 0;
+			for (int i = 0; i < 6; i++) {
+				auto band = settings_band_at(rows, settings_input_text_y(i));
+				labelled += band != rows.end()
+					&& std::abs(band->centre() - settings_input_text_y(i)) <= 8;
+			}
+			auto tap = settings_band_at(rows, settings_input_tap_y() - 7);
+			bool tap_labelled = tap != rows.end()
+				&& std::abs(tap->centre() - (settings_input_tap_y() - 7)) <= 8;
+			bool tap_on = s != nullptr && settings_switch_is(s, settings_input_tap_y(), true);
+			cairo_surface_destroy(s);
+			if (auto wait = wait_for(!((chosen != settings_input_tab || !centred
+					|| labelled != 6 || !tap_labelled || !tap_on)), {.poll_ms = 700, .budget_ms = 15000})) {
+				shot("settings-input-tab");
+				return *wait;
+			}
+			check(chosen == settings_input_tab, "the Input tab is the one chosen");
+			check(centred, "all seven tab labels sit centred in their shares");
+			check(labelled == 6, std::format("the Input tab lists the keyboard's six rows, "
+				"a label on each ({} of 6)", labelled));
+			check(tap_labelled && tap_on, "the Touchpad section starts with the Tap to "
+				"click row, its switch on (the default)");
+			click(settings_input_field_x(), settings_input_text_y(2)); // Model
+			return after(500);
+		}},
+		{"settings_input_model_typed", [] {
+			type_text("pc104");
+			tap(KEY_ENTER);
+			return after(700);
+		}},
+		{"settings_input_text_field_wrote_its_line", [] {
+			std::string model = conf_value("keyboard-model");
+			if (auto wait = wait_for(model == "pc104" && server->conf.resolved.keyboard_model == "pc104",
+					{.poll_ms = 300, .budget_ms = 15000})) {
+				return *wait;
+			}
+			check(model == "pc104", std::format("Enter in the Model field wrote keyboard-model "
+				"= pc104 into canvas.conf (\"{}\")", model));
+			check(server->conf.errors().empty(), "the keymap compiled: the file has no error");
+			click(settings_input_field_x(), settings_input_text_y(2));
+			return after(400);
+		}},
+		{"settings_input_model_emptied", [] {
+			chord(KEY_A, mods::ctrl);
+			tap(KEY_BACKSPACE);
+			tap(KEY_ENTER);
+			return after(700);
+		}},
+		{"settings_input_model_back_to_default", [] {
+			std::string model = conf_value("keyboard-model");
+			if (auto wait = wait_for(model.empty() && server->conf.resolved.keyboard_model.empty(),
+					{.poll_ms = 300, .budget_ms = 15000})) {
+				return *wait;
+			}
+			check(model.empty(), "an emptied Model field wrote the default back (keyboard-model =)");
+			click(settings_card_x + settings_pad + settings_panel - 2 * settings_pad
+				- 8 - settings_switch_w / 2.0, settings_input_tap_y());
+			return after(500);
+		}},
+		{"settings_input_tap_to_click_switched_off", [] {
+			std::string tap = conf_value("tap-to-click");
+			if (auto wait = wait_for(tap == "off" && !server->conf.resolved.tap_to_click,
+					{.poll_ms = 300, .budget_ms = 15000})) {
+				return *wait;
+			}
+			check(tap == "off", std::format("the Tap to click switch wrote tap-to-click = off "
+				"(\"{}\")", tap));
+			shot("settings-input-set");
+			return after(700);
+		}},
+		{"settings_input_switch_drawn_off", [] {
+			cairo_surface_t *s = load_png("settings-input-set");
+			bool off = s != nullptr && settings_switch_is(s, settings_input_tap_y(), false);
+			cairo_surface_destroy(s);
+			if (auto wait = wait_for(off, {.poll_ms = 700, .budget_ms = 15000})) {
+				shot("settings-input-set");
+				return *wait;
+			}
+			check(off, "the switch shows off once the file says so");
+			click(settings_card_x + settings_pad + settings_panel - 2 * settings_pad
+				- 8 - settings_switch_w / 2.0, settings_input_tap_y());
+			return after(500);
+		}},
+		{"settings_input_tap_to_click_switched_on", [] {
+			std::string tap = conf_value("tap-to-click");
+			if (auto wait = wait_for(tap == "on" && server->conf.resolved.tap_to_click,
+					{.poll_ms = 300, .budget_ms = 15000})) {
+				return *wait;
+			}
+			check(tap == "on", "the second click wrote tap-to-click = on");
+			// Back to the Gestures tab, the short card, where the steps after
+			// this expect the panel.
+			auto [tx, ty] = settings_tab_point(1, settings_input_card_y);
+			click(tx, ty);
 			return after(700);
 		}},
 		{"settings_choice_drawn_the_panel_up", [] {

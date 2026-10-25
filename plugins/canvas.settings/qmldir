@@ -9,6 +9,9 @@ SettingsModel SettingsModel.qml
 ShortcutsTab ShortcutsTab.qml
 GesturesTab GesturesTab.qml
 SessionTab SessionTab.qml
+InputTab InputTab.qml
+TextSettingRow TextSettingRow.qml
+SpeedRow SpeedRow.qml
 ToolbarTab ToolbarTab.qml
 BarTab BarTab.qml
 PluginsTab PluginsTab.qml

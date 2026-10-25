@@ -699,8 +699,10 @@ void scope_names_round_trip() {
 		"any other text is no scope");
 }
 
-// The [input] rows start where the compositor used to have them fixed, and
-// the keyboard names start empty, which is xkbcommon's default.
+// The [input] defaults: key repeat 25 a second after 600 ms, tap-to-click on
+// with the fingers choosing the button, typing pauses the touchpad, both
+// pointers at speed 0 with adaptive acceleration, buttons not swapped; the
+// keyboard names empty, which is xkbcommon's own default.
 void input_defaults() {
 	settings::Resolved defaults = settings::resolve(settings::parse(""));
 	check(defaults.keyboard_layout.empty() && defaults.keyboard_variant.empty()

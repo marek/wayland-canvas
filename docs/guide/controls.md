@@ -72,6 +72,7 @@ excepted — and the shortcuts are back as soon as another window is focused.
 |---|---|---|
 | Super+Space | `launcher` | App launcher |
 | Super+Return | `terminal` | Terminal |
+| Super+C / Super+V | `copy` / `paste` | Copy / paste in the focused app: it is sent Ctrl+Insert / Shift+Insert (terminals need the setup below) |
 | Super+Q, Alt+F4 | `close` | Close window |
 | Super+M / Super+Shift+M | `minimize` / `restore` | Minimize / restore last minimized |
 | Super+arrows | `snap-left` … `snap-down` | Step the focused window's slice on a tiled desktop (Super+Up maximizes on a floating one) |
@@ -99,6 +100,21 @@ excepted — and the shortcuts are back as soon as another window is focused.
 | Play/pause, next, previous keys | `media-play-pause` / `media-next` / `media-previous` | Control the music player that is playing (any MPRIS player) |
 | Super+Shift+E, Ctrl+Alt+Backspace | `quit` | Quit, asking first: a hint names the chord; press it again within a few seconds and every window is asked to close, then the session ends. Windows that stay open are counted in a hint, and one more press quits at once |
 | Overview: arrows, Return, Escape, Delete, T, M, N, 0, +/- | `[overview]`: `hop-left` … `leave` | Jump, enter, back, abandon, tile, combine, new desktop, target back to 100 %, zoom; Super+Tab / Super+W leave |
+
+### Copy and paste in a terminal
+
+GTK, Qt, Chrome and Electron apps take Ctrl+Insert (copy) and Shift+Insert
+(paste) natively. A terminal has to be set to: stock foot binds Shift+Insert
+to the primary selection and Ctrl+Insert to nothing. In
+`~/.config/foot/foot.ini`, point both at the clipboard and take the primary
+paste off Shift+Insert; middle-click still pastes the primary selection:
+
+```
+[key-bindings]
+clipboard-copy=Control+Shift+c XF86Copy Control+Insert
+clipboard-paste=Control+Shift+v XF86Paste Shift+Insert
+primary-paste=none
+```
 
 ## See also
 

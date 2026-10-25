@@ -108,9 +108,22 @@ Item {
 			&& movedRow.action === entry.action ? movedText : ""
 	}
 
-	// The fault line of a [gestures] or [session] setting, by its param.
+	// The fault line of a [gestures], [input] or [session] setting, by its param.
 	function fieldFault(what) {
 		return faultRow != null && faultRow.what === what ? faultText : ""
+	}
+
+	// The file's complaint about a setting's line, by its key in canvas.conf;
+	// "" when the line has none. A write the file accepted can still be one
+	// the compositor refuses (a keymap xkbcommon cannot compile).
+	function fileError(key) {
+		var errors = settings && settings.errors ? settings.errors : []
+		for (var i = 0; i < errors.length; i++) {
+			if (errors[i].text.indexOf(key + " ") === 0) {
+				return errors[i].text
+			}
+		}
+		return ""
 	}
 
 	// Where a moved chord came from: the loser action's label, or the
@@ -149,7 +162,7 @@ Item {
 		})
 	}
 
-	// One setting of [gestures] or [session], by its param in settings.get.
+	// One setting of [gestures], [input] or [session], by its param in settings.get.
 	function setField(what, value) {
 		var params = {}
 		params[what] = value
