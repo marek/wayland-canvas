@@ -57,7 +57,7 @@ What was decided is in the intents: [canvas/infinite-canvas.md](../intents/canva
 ## Decisions for the user
 
 - [x] Xwayland for X11 applications (decided: yes, started with the first X11 client — [2026-10-17-0722-login-session-gaps.md](2026-10-17-0722-login-session-gaps.md))
-- [ ] Output configuration protocol, so wlr-randr and kanshi can set modes and scale at run time (the user to decide)
+- [x] Output configuration protocol, so wlr-randr and kanshi can set modes and scale at run time (decided: yes — [2026-10-24-1222-everyday-gaps-and-fixes.md](2026-10-24-1222-everyday-gaps-and-fixes.md))
 - [x] Session lock for screen lockers (decided: yes, with the shell's own locker — [2026-10-17-0722-login-session-gaps.md](2026-10-17-0722-login-session-gaps.md))
 - [x] Gamma control for night light (decided: yes, with a built-in night light — [2026-10-17-0722-login-session-gaps.md](2026-10-17-0722-login-session-gaps.md))
 - [ ] Repainting only damaged regions instead of whole outputs (the user to decide)

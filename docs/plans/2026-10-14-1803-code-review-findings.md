@@ -20,6 +20,6 @@ the scenarios had not reached, most serious first, plus two areas to check. The 
 
 ## Owed
 
-- [ ] A drag-and-drop between two clients in a scenario, or tried on screen with a file or a browser tab (the drag fix has not been run)
-- [ ] An output unplugged mid-gesture in a scenario (a second headless output destroyed while a gesture is forwarded)
-- [ ] Two outputs of different scale in a scenario, a popup opening across them
+The three scenarios still owed here — a drag-and-drop between two clients, an output unplugged while a gesture is
+forwarded, two outputs of different scale with a popup across them — moved to
+[2026-10-24-1222-everyday-gaps-and-fixes.md](2026-10-24-1222-everyday-gaps-and-fixes.md).
