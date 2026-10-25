@@ -1,6 +1,7 @@
 import Quickshell.Services.Pipewire
 import QtQuick
 import WaylandCanvas.Ui
+import "."
 
 // The audio panel: the default sink's volume and mute, and the output device
 // to make default.
@@ -9,7 +10,9 @@ PanelCard {
 
 	panelWidth: 280
 
-	readonly property var sink: Pipewire.defaultAudioSink
+	// The default sink, from the state that also holds its binding (and so
+	// exists from the shell's start, whether or not this panel is ever open).
+	readonly property var sink: AudioState.sink
 
 	// Every output device: the sinks that are not an application's stream.
 	readonly property var sinks: {

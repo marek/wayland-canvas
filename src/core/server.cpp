@@ -169,7 +169,7 @@ struct Server::Inhibitor {
 
 Server::Server()
 	: text_cache(*this), outputs(*this), input(*this), bindings(*this), gestures(*this),
-	hint(*this),
+	hint(*this), quit(*this),
 	launcher(*this),
 	painter(*this), decorations(*this), canvas(*this), ipc(), ipc_events(*this, ipc),
 	image_capture(*this),
@@ -205,6 +205,7 @@ Server::~Server() {
 	}
 	image_capture.finish();
 	text_cache.clear();
+	quit.finish();
 	hint.finish();
 	// wlroots asserts that destroyed objects have no listeners left.
 	input.finish();
@@ -426,6 +427,7 @@ void Server::flush_pending() {
 }
 
 void Server::view_gone(View &view) {
+	quit.view_gone(view);
 	focus.forget(view);
 	input.forget(view);
 	capture_ui.forget(view);

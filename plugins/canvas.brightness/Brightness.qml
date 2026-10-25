@@ -3,9 +3,10 @@ import QtQuick
 import WaylandCanvas.Ui
 import "."
 
-// Brightness: the display glyph; the wheel steps the backlight by 5 %, a left
-// click opens the slider panel (the manifest names it). Hidden without a
-// controllable backlight; BrightnessState holds the one value all bars share.
+// Brightness: the display glyph; the wheel steps the backlight by 5 % and shows
+// the level, a left click opens the slider panel (the manifest names it).
+// Hidden without a controllable backlight; BrightnessState holds the one
+// value all bars share, and reads it again while a widget is on screen.
 BarButton {
 	id: root
 
@@ -16,6 +17,10 @@ BarButton {
 	text: Quickshell.screens.length > 1 ? "󰍺" : "󰍹"
 
 	onWheeled: function(notches) {
-		BrightnessState.apply(BrightnessState.percent + notches * 5)
+		BrightnessState.stepBy(root.api, notches)
 	}
+
+	onVisibleChanged: BrightnessState.watch(visible)
+	Component.onCompleted: if (visible) BrightnessState.watch(true)
+	Component.onDestruction: if (visible) BrightnessState.watch(false)
 }

@@ -3,6 +3,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include "core/config.h"
 #include "core/util.h"
 #include "core/wlr.h"
 
@@ -17,10 +18,10 @@ public:
 	Hint(const Hint &) = delete;
 	Hint &operator=(const Hint &) = delete;
 
-	// Shows `text` for about 2 s; empty clears. The text already showing
-	// only has its 2 s restarted.
-	void set(std::string_view text);
-	// Restarts the 2 s of the text showing; nothing when none shows.
+	// Shows `text` for `ms` (config::hint_ms unless it asks for longer);
+	// empty clears. The text already showing only has its time restarted.
+	void set(std::string_view text, int ms = config::hint_ms);
+	// Restarts the time of the text showing; nothing when none shows.
 	void keep();
 	void finish(); // releases the timer before the display goes
 
@@ -38,5 +39,6 @@ private:
 
 	Server &server_;
 	std::string text_;
+	int ms_ = config::hint_ms; // how long the text showing stays
 	EventSourcePtr timer_;
 };

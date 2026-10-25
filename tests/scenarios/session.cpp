@@ -310,6 +310,41 @@ Result the_shell_keeps_serving() {
 	return after(800);
 }
 
+// A notification its sender closes leaves the screen, a critical one included:
+// CloseNotification on the bus, with the id notify-send printed.
+Result a_sender_closes_its_notification() {
+	spawn(std::format("notify-send -p -a Tests -u critical 'Closing' 'the sender takes it back' "
+		"> '{}/closing-id.txt' 2>&1", scratch()).c_str());
+	return after(1200);
+}
+
+Result the_closing_one_shows() {
+	if (auto wait = wait_for(popup_shown())) {
+		return *wait;
+	}
+	check(popup_shown(), "a critical notification shows before its sender closes it");
+	std::string id = read_text(scratch() + "/closing-id.txt");
+	while (!id.empty() && (id.back() == '\n' || id.back() == ' ')) {
+		id.pop_back();
+	}
+	check(!id.empty() && id.find_first_not_of("0123456789") == std::string::npos,
+		std::format("notify-send printed the notification's id ('{}')", id));
+	spawn(std::format(
+		"busctl --address='{}' --user call org.freedesktop.Notifications "
+		"/org/freedesktop/Notifications org.freedesktop.Notifications "
+		"CloseNotification u {} > '{}/close.txt' 2>&1",
+		session_bus_address(), id, scratch()).c_str());
+	return after(1200);
+}
+
+Result the_closed_one_left() {
+	if (auto wait = wait_for(!popup_shown(), {.poll_ms = 300, .budget_ms = 12'000})) {
+		return *wait;
+	}
+	check(!popup_shown(), "a notification its sender closed leaves the screen");
+	return after(300);
+}
+
 // The lock plugin: the shortcut locks the session.
 Result lock_shortcut() {
 	chord(KEY_L, mods::super);
@@ -444,6 +479,10 @@ int main() {
 	}
 	setenv("GSETTINGS_BACKEND", "keyfile", 1);
 	setenv("PYTHONDONTWRITEBYTECODE", "1", 1);
+	// The locker asks the system for the account when the environment names
+	// none (a session a service started): the unlock below proves it.
+	unsetenv("USER");
+	unsetenv("LOGNAME");
 
 	// Isolation first: without both private buses nothing of the shell may
 	// start, so the machine's notification server and polkit agent are
@@ -508,6 +547,9 @@ int main() {
 		{"a second daemon asks for the name", a_second_daemon_asks_for_the_name},
 		{"the shell keeps the name", the_shell_keeps_the_name},
 		{"the shell keeps serving", the_shell_keeps_serving},
+		{"a sender closes its notification", a_sender_closes_its_notification},
+		{"the closing one shows", the_closing_one_shows},
+		{"the closed one left", the_closed_one_left},
 		{"lock shortcut", lock_shortcut},
 		{"the session is locked", the_session_is_locked},
 		{"wait for the next minute", wait_for_the_next_minute},

@@ -15,6 +15,7 @@
 #include "core/server.h"
 #include "core/process.h"
 #include "core/settings.h"
+#include "core/shell_actions.h"
 #include "harness/check.h"
 #include "harness/child.h"
 #include "harness/devices.h"
@@ -37,7 +38,7 @@ constexpr uint32_t locker_fill = 0xff3050a0;
 
 // How many times the compositor has asked the shell to run the lock action.
 int lock_asks() {
-	return count_of(events.said(), config::lock_action);
+	return count_of(events.said(), shell_actions::lock);
 }
 
 // A shot's share of the colour `argb`, -1 when it cannot be read.

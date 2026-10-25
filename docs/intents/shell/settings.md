@@ -36,7 +36,7 @@ window while it is open.
 
 | Subject | Rule |
 |---|---|
-| Opening | The gear button in the overview toolbar ([toolbar.md](toolbar.md)); the window is a panel beside it, through the common trigger |
+| Opening | The gear button in the overview toolbar ([toolbar.md](toolbar.md)); the window is a panel beside it, through the common trigger. The `settings` action (Super+I, which reaches the overview too) opens it in either view, hanging from the top centre of the output the cursor is on, and closes it when it is open |
 | Closing | As any panel: a click outside, Escape, a second click of the gear, leaving the overview. Closing while a shortcut is being recorded cancels the recording |
 | Pages | Tabs: Shortcuts, Gestures, Session, Toolbar, Bar, and Plugins while any plugin declares settings; a footer names the two files |
 | Where a setting lives | What two surfaces must agree on — the edges the overview's strips take — is the shell config's own (`toolbar.position`, `appbar.*`) and sits on the Toolbar page; what one plugin alone reads is that plugin's, declared in its manifest and rendered from it |

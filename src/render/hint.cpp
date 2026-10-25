@@ -9,12 +9,13 @@ Hint::Hint(Server &server) : server_(server) {}
 
 Hint::~Hint() = default;
 
-void Hint::set(std::string_view text) {
+void Hint::set(std::string_view text, int ms) {
 	if (text.empty()) {
 		clear();
 		server_.outputs.damage_all();
 		return;
 	}
+	ms_ = ms;
 	if (text == text_) {
 		keep();
 		return;
@@ -44,7 +45,7 @@ void Hint::restart_timer() {
 			}, this));
 	}
 	if (timer_) {
-		wl_event_source_timer_update(timer_.get(), 2000);
+		wl_event_source_timer_update(timer_.get(), ms_);
 	}
 }
 

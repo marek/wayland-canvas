@@ -255,6 +255,7 @@ core_lib = static_library(
 		'src/canvas/overview_chrome.cpp',
 		'src/core/conf_store.cpp',
 		'src/core/process.cpp',
+		'src/core/quit.cpp',
 		'src/core/server.cpp',
 		'src/input/bindings.cpp',
 		'src/input/drag_and_drop.cpp',
@@ -519,6 +520,8 @@ scenarios = ['gestures', 'input',
 	'moves',
 	'boards',
 	'outputs',
+	'quit',
+	'quitstuck',
 	# adds the capture core, the capture protocols and the portal; skips its
 	# portal phase itself when the tooling is missing
 	'sharing', 'foreign', 'bar', 'session']
@@ -708,6 +711,7 @@ if runnable.length() > 0
 		'edges',
 		'handover',
 		'main',
+		'media',
 		'network',
 		'nightlight',
 		'note_helpers',
@@ -720,6 +724,7 @@ if runnable.length() > 0
 		'screenshots',
 		'settings',
 		'settings_helpers',
+		'settings_key',
 		'shared',
 		'socket',
 		'standins',
@@ -767,7 +772,7 @@ if runnable.length() > 0
 		bar_phases = ['walk', 'plugins', 'overview', 'toolbar', 'theme', 'watcher',
 			'nightlight', 'wheel', 'notes', 'network', 'agents', 'recording', 'edges',
 			'barwrites', 'socket', 'settings', 'appbar', 'plugin_settings',
-			'appbar_hover', 'screenshots', 'shared', 'handover']
+			'appbar_hover', 'screenshots', 'shared', 'handover', 'media', 'settings_key']
 		test('bar-phases', exe, args: ['--phases', ','.join(bar_phases)],
 			suite: 'scenarios', env: scenario_env)
 		foreach phase : bar_phases

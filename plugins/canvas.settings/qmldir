@@ -12,3 +12,4 @@ SessionTab SessionTab.qml
 ToolbarTab ToolbarTab.qml
 BarTab BarTab.qml
 PluginsTab PluginsTab.qml
+singleton SettingsAnchors SettingsAnchors.qml

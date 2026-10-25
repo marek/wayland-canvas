@@ -2,6 +2,7 @@
 
 #include "core/config.h"
 #include "core/server.h"
+#include "core/shell_actions.h"
 #include "platform/output.h"
 
 LockSurface::LockSurface(SessionLock &lock, Output &output,
@@ -255,5 +256,5 @@ void SessionLock::request(const char *reason) {
 	}
 	requested_ = true;
 	wlr_log(WLR_INFO, "lock requested (%s)", reason);
-	server_.ipc_events.emit_action(config::lock_action, "{}");
+	server_.ipc_events.emit_action(shell_actions::lock, "{}");
 }

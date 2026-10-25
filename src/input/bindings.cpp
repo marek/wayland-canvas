@@ -21,6 +21,7 @@
 #include "core/server.h"
 #include "core/process.h"
 #include "core/settings_file.h"
+#include "core/shell_actions.h"
 
 namespace {
 
@@ -303,8 +304,10 @@ void act_zoom_step(Server &server, Output *output, KeyArg arg) {
 	}
 }
 
+// Asks first: the first press names the chord, the second closes the windows
+// (core/quit.h).
 void act_quit(Server &server, Output *, KeyArg) {
-	wl_display_terminate(server.display);
+	server.quit.press(settings::chord_text(server.bindings.pressed()));
 }
 
 void act_lock(Server &server, Output *, KeyArg) {
@@ -523,11 +526,25 @@ constexpr std::array runners = {
 	Runner{settings::Scope::global, "record-stop", act_record_stop, 0},
 	Runner{settings::Scope::global, "record-stop-copy", act_record_stop, 1},
 	Runner{settings::Scope::global, "lock", act_lock, 0},
+	Runner{settings::Scope::global, "settings", act_shell, shell_actions::settings},
 	Runner{settings::Scope::global, "night-light", act_night_light, 0},
 	Runner{settings::Scope::global, "notifications-dismiss", act_shell,
-		config::notification_dismiss_action},
+		shell_actions::notifications_dismiss},
 	Runner{settings::Scope::global, "notifications-dismiss-all", act_shell,
-		config::notification_dismiss_all_action},
+		shell_actions::notifications_dismiss_all},
+	Runner{settings::Scope::global, "volume-up", act_shell, shell_actions::volume_up},
+	Runner{settings::Scope::global, "volume-down", act_shell, shell_actions::volume_down},
+	Runner{settings::Scope::global, "volume-mute", act_shell, shell_actions::volume_mute},
+	Runner{settings::Scope::global, "mic-mute", act_shell, shell_actions::mic_mute},
+	Runner{settings::Scope::global, "brightness-up", act_shell,
+		shell_actions::brightness_up},
+	Runner{settings::Scope::global, "brightness-down", act_shell,
+		shell_actions::brightness_down},
+	Runner{settings::Scope::global, "media-play-pause", act_shell,
+		shell_actions::media_play_pause},
+	Runner{settings::Scope::global, "media-next", act_shell, shell_actions::media_next},
+	Runner{settings::Scope::global, "media-previous", act_shell,
+		shell_actions::media_previous},
 	Runner{settings::Scope::global, "quit", act_quit, 0},
 	Runner{settings::Scope::overview, "hop-left", act_ov_hop, Dir{-1, 0}},
 	Runner{settings::Scope::overview, "hop-right", act_ov_hop, Dir{1, 0}},
@@ -641,6 +658,7 @@ const Bindings::Bind *Bindings::find(xkb_keysym_t sym, uint32_t mods,
 }
 
 void Bindings::run(const Bind &bind, Output *output) {
+	pressed_ = {.mods = bind.mods, .key = bind.key, .twice = bind.twice};
 	if (bind.command >= 0) {
 		act_spawn(server_, output, command_lines_[bind.command].c_str());
 		return;

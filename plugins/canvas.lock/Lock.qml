@@ -1,5 +1,6 @@
 import QtQuick
 import Quickshell
+import Quickshell.Io
 import Quickshell.Services.Pam
 import Quickshell.Wayland
 import WaylandCanvas.Ui
@@ -22,6 +23,21 @@ Item {
 	property string password: ""
 	property string failure: ""
 	property bool checking: false
+
+	// The account the password is checked for: $USER or $LOGNAME, else the
+	// name the system gives this process's uid (a session started by a
+	// service sets neither).
+	property string account: ""
+	readonly property string user: Quickshell.env("USER") || Quickshell.env("LOGNAME")
+		|| account
+
+	Process {
+		command: ["id", "-un"]
+		running: root.user === ""
+		stdout: StdioCollector {
+			onStreamFinished: root.account = text.trim()
+		}
+	}
 
 	function submit() {
 		if (checking || password.length === 0) {
@@ -56,7 +72,7 @@ Item {
 		id: pam
 		config: root.pamService
 		configDirectory: root.pamConfigDirectory
-		user: Quickshell.env("USER") || Quickshell.env("LOGNAME")
+		user: root.user
 
 		onResponseRequiredChanged: root.answerPam()
 		onPamMessage: root.answerPam()

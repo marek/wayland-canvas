@@ -178,6 +178,7 @@ inline constexpr int shelf_thumb_h = 100; // and its height
 inline constexpr int shelf_gap = 12; // between thumbnails
 inline constexpr int shelf_backing = 10; // the panel behind the shelf, beyond its thumbnails
 inline constexpr int shelf_title_strip = 16; // under a thumbnail, for the title
+inline constexpr int hint_ms = 2000; // how long a hint stays unless it asks for longer
 inline constexpr int hint_bottom_margin = 48; // the hint's gap above the bottom edge outside the overview
 
 inline constexpr double abandon_distance = 200.0; // 4-finger sideways travel that abandons a desktop
@@ -284,18 +285,15 @@ inline constexpr const char *canvas_surface_prefix = "wayland-canvas-canvas-";
 // while no locker surface covers it: locked with nothing drawn yet, or a
 // locker that died.
 inline constexpr uint32_t lock_fill = 0x000000ff;
-// The shell action a lock trigger runs: the locker plugin draws the lock
-// and unlocks through the protocol.
-inline constexpr const char *lock_action = "canvas.lock/lock";
-// The shell actions the notification shortcuts run.
-inline constexpr const char *notification_dismiss_action =
-	"canvas.notifications/dismiss";
-inline constexpr const char *notification_dismiss_all_action =
-	"canvas.notifications/dismiss-all";
 // How long a sleep is held back for the lock to be drawn; past it the
 // machine sleeps anyway, locked or not.
 inline constexpr int lock_sleep_wait_ms = 5000;
 // How long after the last input the screens go off while the session is
 // locked, whatever minutes screen-off-idle names (docs/intents/platform/outputs.md).
 inline constexpr int screen_off_locked_ms = 60 * 1000;
+// The quit chord asks first (core/quit.h): how long its hint stays, which is
+// how long a second press counts as the answer, and how long the windows have
+// to close once they are asked to before the ones left open are counted.
+inline constexpr int quit_confirm_ms = 3000;
+inline constexpr int quit_close_wait_ms = 5000;
 } // namespace config

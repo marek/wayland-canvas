@@ -313,6 +313,12 @@ void Input::process_key(Keyboard &keyboard, wlr_keyboard_key_event *event) {
 					return server.bindings.handle_overview(sym, mods, *output);
 				});
 				handled = true; // the overview owns every other key
+			} else {
+				// What reaches everywhere (the media keys, the capture
+				// chords) is not typed into the panel.
+				handled = keys.any([&](xkb_keysym_t sym) {
+					return server.bindings.handle_everywhere(sym, mods, output);
+				});
 			}
 		} else {
 			handled = keys.any([&](xkb_keysym_t sym) {

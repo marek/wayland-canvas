@@ -31,9 +31,17 @@ IpcServer::Reply action_run(Server &server, JsonObject *params) {
 	return std::string{"true"};
 }
 
+// The asking way out, for the power panel: every window is asked to close and
+// the session ends once none is left (core/quit.h). `quit` is the immediate one.
+IpcServer::Reply logout(Server &server) {
+	server.quit.logout();
+	return std::string{"true"};
+}
+
 } // namespace
 
 void register_action_methods(IpcServer &ipc, Server &server) {
+	ipc.register_method("logout", [&server](JsonObject *) { return logout(server); });
 	ipc.register_method("action.run",
 		[&server](JsonObject *params) { return action_run(server, params); });
 }

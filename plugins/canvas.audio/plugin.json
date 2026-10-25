@@ -3,7 +3,7 @@
 	"name": "Audio",
 	"version": "1.0.0",
 	"apiVersion": 1,
-	"description": "The audio indicator: the default sink, crossed out when muted, with the audio panel",
+	"description": "The audio indicator: the default sink, crossed out when muted, with the audio panel and the volume, microphone and media keys",
 	"contributes": {
 		"barWidgets": [
 			{
@@ -18,6 +18,36 @@
 			{
 				"id": "audio",
 				"entry": "AudioPanel.qml"
+			}
+		],
+		"actions": [
+			{
+				"id": "volume-up",
+				"entry": "VolumeUp.qml"
+			},
+			{
+				"id": "volume-down",
+				"entry": "VolumeDown.qml"
+			},
+			{
+				"id": "volume-mute",
+				"entry": "VolumeMute.qml"
+			},
+			{
+				"id": "mic-mute",
+				"entry": "MicMute.qml"
+			},
+			{
+				"id": "media-play-pause",
+				"entry": "MediaPlayPause.qml"
+			},
+			{
+				"id": "media-next",
+				"entry": "MediaNext.qml"
+			},
+			{
+				"id": "media-previous",
+				"entry": "MediaPrevious.qml"
 			}
 		]
 	}

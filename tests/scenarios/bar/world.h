@@ -318,6 +318,11 @@ inline constexpr double standin_sink_start = 0.5;
 // answer or the sink is not there yet.
 bool pw_sink(int &id, double &volume);
 
+// Whether the stand-in sink, and the stand-in microphone, are muted.
+bool pw_sink_muted();
+
+bool pw_source_muted();
+
 bool start_pipewire_standin();
 
 // The network panel's tool log, one line a call: what the panel asked of
@@ -842,6 +847,8 @@ std::vector<harness::Step> appbar_hover_steps();
 std::vector<harness::Step> screenshots_steps();
 std::vector<harness::Step> shared_steps();
 std::vector<harness::Step> handover_steps();
+std::vector<harness::Step> settings_key_steps();
+std::vector<harness::Step> media_steps();
 
 // Called before the harness starts; what the bring-up and the run share.
 void remember_machine_environment();

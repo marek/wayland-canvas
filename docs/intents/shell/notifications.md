@@ -39,6 +39,7 @@ reaches, and popups can be silenced without losing them.
 | Place | a column down the top-right of every output, below the bar, newest at the top |
 | Stacking | at most the setting's number of popups; an older one leaves the screen as a newer arrives, and the history keeps it |
 | Expiry | the sender's own timeout when it set one, else the setting (5 s by default); a critical notification stays until it is dismissed or acted on |
+| Letting go | a notification is tracked only while it is live: a dismissed or expired popup, an invoked action, a silenced arrival and a close by the sender each release it, and the sender is told it was dismissed or expired; the history keeps what it said |
 | Content | the sender's name, the summary, the body (markup honoured), its image or icon, and a button per action |
 | An action | clicking it invokes it on the sender and the popup goes |
 | A click on the card | dismisses that popup; the history keeps it |

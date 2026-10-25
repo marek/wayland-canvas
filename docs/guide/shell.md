@@ -12,6 +12,13 @@ and your own.
   opens its panel under it (Wi-Fi networks, Bluetooth devices, volume and the
   output device, the backlight, power profiles and the session menu, the
   forecast, a calendar); widgets without a working source hide themselves.
+- **Media keys**: the volume, mute, microphone, brightness and play/pause,
+  next and previous keys work wherever you are, even in the overview, and
+  the volume, mute, microphone and brightness ones (and the wheel on the
+  bar's audio and brightness icons) show the new level in a small card on the
+  screen your pointer is on. Play/pause, next and previous go to the music
+  player that is playing (any MPRIS player). The keys are actions you can
+  rebind in the settings window ([Controls](controls.md)).
 - **Overview toolbar**: on an edge of a screen while it shows the overview —
   the right by default, else the left, top or bottom as `toolbar.position` in
   the shell config names — holding the buttons plugins contribute: each runs
@@ -28,7 +35,7 @@ and your own.
   (started from a TTY or a login manager), it also sets the applications'
   preference, GNOME's `color-scheme`, which GTK, Qt through the portal and
   browsers follow; nested and headless runs leave it alone.
-- **Settings**: the toolbar's gear opens the settings window — every keyboard
+- **Settings**: the toolbar's gear, or Super+I in either view, opens the settings window — every keyboard
   shortcut, the swipe presets, the toolbar's edge and which bar widgets show
   ([Configuration](configuration.md)).
 

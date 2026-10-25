@@ -1,0 +1,16 @@
+{
+	"id": "canvas.level",
+	"name": "On-screen level",
+	"version": "1.0.0",
+	"apiVersion": 1,
+	"description": "The level card a volume, mute or brightness change shows for a moment on the screen under the cursor",
+	"contributes": {
+		"surfaces": [
+			{
+				"id": "level",
+				"entry": "Level.qml",
+				"perOutput": true
+			}
+		]
+	}
+}

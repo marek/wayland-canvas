@@ -71,13 +71,15 @@ void tables_follow_scope_and_reach() {
 	using Table = Bindings::Table;
 	for (std::string_view name : {"shot-screen", "shot-screen-copy", "capture-pick",
 			"capture-pick-copy", "capture-toolbar", "capture-toolbar-copy",
-			"record-stop", "record-stop-copy"}) {
+			"record-stop", "record-stop-copy", "volume-up", "volume-down", "volume-mute",
+			"mic-mute", "brightness-up", "brightness-down", "media-play-pause", "media-next",
+			"media-previous"}) {
 		const settings::ActionDef &def = action(name);
 		check(def.reach == settings::Reach::everywhere, std::string{name} + " reaches everywhere");
 		check(Bindings::table_of(def) == Table::everywhere,
 			std::string{name} + " is tried before all else");
 	}
-	for (std::string_view name : {"launcher", "terminal"}) {
+	for (std::string_view name : {"launcher", "terminal", "settings"}) {
 		const settings::ActionDef &def = action(name);
 		check(def.reach == settings::Reach::overview, std::string{name} + " reaches the overview");
 		check(Bindings::table_of(def) == Table::global, std::string{name} + " is a global action");

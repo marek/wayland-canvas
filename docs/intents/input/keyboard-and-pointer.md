@@ -75,10 +75,14 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
 | Super+Equal / Super+Minus | `zoom-in` / `zoom-out` | Scale the desktop shown 10 % up or down, landing on the pinch's steps ([../canvas/desktops.md](../canvas/desktops.md)); Super+Plus and the keypad's + and − do the same |
 | Super+Shift+3 / 4 / 5 | `shot-screen` / `capture-pick` / `capture-toolbar` | Whole-screen shot / the capture picker / the capture toolbar ([../apps/capture.md](../apps/capture.md)); with Ctrl added, the `-copy` action of each copies the shot |
 | Print / Shift+Print / Alt+Print | `capture-pick` / `shot-screen` / `record-stop` | The picker / whole-screen shot / stop a recording, else the toolbar on its recording choices; Ctrl added, the `-copy` actions ([../apps/capture.md](../apps/capture.md)) |
+| Super+I | `settings` | Open the settings window, or close it when it is open, in the normal view and in the overview ([../shell/settings.md](../shell/settings.md)) |
 | Super+L | `lock` | Lock the screen ([../shell/lock.md](../shell/lock.md)) |
 | Super+Ctrl+N | `night-light` | The night light on or off ([../render/night-light.md](../render/night-light.md)) |
 | Super+N / Super+Shift+N | `notifications-dismiss` / `notifications-dismiss-all` | Take the newest popup, or every popup, off the screen ([../shell/notifications.md](../shell/notifications.md)) |
-| Super+Shift+E, Ctrl+Alt+Backspace | `quit` | Quit the compositor |
+| XF86AudioRaiseVolume / LowerVolume / Mute / MicMute | `volume-up` / `volume-down` / `volume-mute` / `mic-mute` | Run the audio plugin's action: the default speakers 5 % up or down, muted, or the default microphone muted ([../shell/bar.md](../shell/bar.md)); each shows its level on the screen under the cursor |
+| XF86MonBrightnessUp / Down | `brightness-up` / `brightness-down` | The backlight 5 % up or down, never below the minimum the brightness plugin keeps, and its level on screen |
+| XF86AudioPlay, XF86AudioPause / Next / Prev | `media-play-pause` / `media-next` / `media-previous` | The active music player (MPRIS) plays or pauses, skips to the next track, goes back to the previous |
+| Super+Shift+E, Ctrl+Alt+Backspace | `quit` | End the session, asking first: one press shows a hint naming the chord for a moment; the chord again within it asks every window to close, and the compositor ends once none is left. Windows still open after a wait are counted in a hint, and one more press ends the session at once |
 | Ctrl+Alt+F1..F12 | — | Switch to that VT; fixed. Matched by the F key held with exactly Ctrl+Alt and by the symbol a keymap gives that chord (`XF86Switch_VT_n`), on every path: normal, overview, a layer holding the keyboard, locked |
 | In the overview | `[overview]`: `hop-left` … `hop-down`, `go`, `back`, `abandon`, `tiling`, `combine`, `new-desktop`, `zoom-reset`, `zoom-in`, `zoom-out`, `leave` | Arrows hop, Return go, Esc back, Delete/BackSpace abandon, `t` switch tiling, `m` combine, `n` new desktop, `0` the target desktop back to 100 %, `+`/`−` zoom, Super+Tab / Super+W leave ([../canvas/overview.md](../canvas/overview.md)) |
 
@@ -91,8 +95,15 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
   launcher, the terminal and the `[commands]` chords; every other key does
   nothing there. The capture chords also work while the capture UI holds
   the keyboard, so the chord that opened it closes it.
+- The media keys (volume, mute, microphone, brightness, play/pause, next,
+  previous) reach everywhere the capture chords do, and also while a panel
+  of the shell holds the keyboard: they are keys that type nothing, wanted
+  with a window, the overview or a panel in front. Only the lock keeps them
+  from the session. Each runs a plugin action
+  ([../shell/plugins.md](../shell/plugins.md)): the compositor holds the key,
+  the audio and brightness plugins do the work.
 - An action says where its chords apply (the capture actions' before all
-  else, the launcher's and the terminal's also in the overview); the group
+  else, as are the media keys', the launcher's and the terminal's also in the overview); the group
   the settings window files it under decides nothing about a key. Every
   action in the registry has something to run, so no bound key passes to
   the client instead.
@@ -188,6 +199,14 @@ setting a device has no control for leaves it as libinput has it.
 - **The session locking while a button is held on a client**: the lock
   takes the pointer and the hold ends, so after the unlock the pointer
   goes to what is under it, not back to the surface the press reached.
+- **The quit chord with windows that do not close**: the session stays up
+  and a hint says how many windows are still open; a window that closes
+  meanwhile is not counted, and one more press of the chord ends the
+  session whatever is open. The chord pressed while the windows are being
+  asked does nothing more. The control socket's `quit` never asks, so a
+  script ends the session at once; its `logout` takes the same asking path
+  the chord does from its second press, for the power panel
+  ([../platform/ipc.md](../platform/ipc.md)).
 
 ## Cross-links
 

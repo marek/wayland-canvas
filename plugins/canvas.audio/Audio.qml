@@ -1,29 +1,21 @@
-import Quickshell.Services.Pipewire
 import QtQuick
 import WaylandCanvas.Ui
+import "."
 
 // Audio: the default sink, crossed out when muted. Left opens the panel
-// (the manifest names it); the wheel still steps the volume by 5 %.
+// (the manifest names it); the wheel steps the volume by 5 % and shows the
+// level. AudioState holds the sink and its binding.
 BarButton {
 	id: root
 
-	readonly property var sink: Pipewire.defaultAudioSink
-	readonly property bool muted: sink != null && sink.audio != null && sink.audio.muted
-
-	// The sink's volume and mute are filled in only while it is bound.
-	PwObjectTracker {
-		objects: root.sink ? [root.sink] : []
-	}
+	readonly property var sink: AudioState.sink
+	readonly property bool muted: AudioState.muted
 
 	icon: true
 	text: muted ? "\ueee8" : sinkGlyph()
 
 	onWheeled: function(notches) {
-		if (sink == null || sink.audio == null) {
-			return
-		}
-		var volume = sink.audio.volume + notches * 0.05
-		sink.audio.volume = Math.max(0, Math.min(1, volume))
+		AudioState.stepVolume(root.api, notches)
 	}
 
 	// The sink's own glyph, by how it describes itself.

@@ -1,10 +1,12 @@
 module WaylandCanvas.Ui
 singleton UiTheme UiTheme.qml
 singleton StripLayout StripLayout.qml
+singleton OnScreenLevel OnScreenLevel.qml
 BarButton BarButton.qml
 ChoiceRow ChoiceRow.qml
 EdgeStrip EdgeStrip.qml
 KeyChip KeyChip.qml
+LevelOverlay LevelOverlay.qml
 NightLightControl NightLightControl.qml
 PanelButton PanelButton.qml
 PanelCard PanelCard.qml

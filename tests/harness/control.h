@@ -82,9 +82,10 @@ std::optional<long long> member_int(JsonObject *object, const char *name);
 // A string member; empty when absent or not a string.
 std::string member_string(JsonObject *object, const char *name);
 
-// Ends the run the way a user ends the compositor: the real `msg quit`. A
-// step returns this as the run's last; the compositor stopping is then the
-// run's end, and one still up after 5 s is a failure.
-Result quit_by_msg();
+// Ends the run the way a user ends the compositor: the real `msg quit`, or
+// `method` (`logout`, which asks the windows to close first). A step returns
+// this as the run's last; the compositor stopping is then the run's end, and
+// one still up after 5 s is a failure.
+Result quit_by_msg(std::string_view method = "quit");
 
 } // namespace harness

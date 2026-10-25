@@ -137,6 +137,25 @@ const std::vector<ActionDef> &registry() {
 		capture("record-stop", "Stop the recording", {"Alt+Print"});
 		capture("record-stop-copy", "Stop the recording, to the clipboard",
 			{"Ctrl+Alt+Print"});
+		// The media keys reach everywhere too: a key that types nothing is
+		// wanted with the overview up and a panel or the capture UI holding
+		// the keyboard (the lock still keeps them from the session).
+		auto media = [&](std::string_view name, std::string_view label,
+				std::initializer_list<const char *> keys) {
+			add(Scope::global, "Media", name, label, keys, Reach::everywhere);
+		};
+		media("volume-up", "Volume up", {"XF86AudioRaiseVolume"});
+		media("volume-down", "Volume down", {"XF86AudioLowerVolume"});
+		media("volume-mute", "Mute the speakers", {"XF86AudioMute"});
+		media("mic-mute", "Mute the microphone", {"XF86AudioMicMute"});
+		media("brightness-up", "Brightness up", {"XF86MonBrightnessUp"});
+		media("brightness-down", "Brightness down", {"XF86MonBrightnessDown"});
+		media("media-play-pause", "Play or pause the music",
+			{"XF86AudioPlay", "XF86AudioPause"});
+		media("media-next", "Next track", {"XF86AudioNext"});
+		media("media-previous", "Previous track", {"XF86AudioPrev"});
+		add(Scope::global, "Session", "settings", "Open the settings window", {"Super+I"},
+			Reach::overview);
 		add(Scope::global, "Session", "lock", "Lock the screen", {"Super+L"});
 		add(Scope::global, "Session", "notifications-dismiss",
 			"Dismiss the newest notification", {"Super+N"});

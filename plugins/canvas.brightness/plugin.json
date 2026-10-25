@@ -3,7 +3,7 @@
 	"name": "Brightness",
 	"version": "1.0.0",
 	"apiVersion": 1,
-	"description": "The brightness indicator: the display glyph, with the backlight slider panel",
+	"description": "The brightness indicator: the display glyph, with the backlight slider panel and the brightness keys",
 	"contributes": {
 		"barWidgets": [
 			{
@@ -18,6 +18,16 @@
 			{
 				"id": "brightness",
 				"entry": "BrightnessPanel.qml"
+			}
+		],
+		"actions": [
+			{
+				"id": "brightness-up",
+				"entry": "BrightnessUp.qml"
+			},
+			{
+				"id": "brightness-down",
+				"entry": "BrightnessDown.qml"
 			}
 		]
 	}

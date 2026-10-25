@@ -1331,8 +1331,11 @@ Result settings_table_answered() {
 	return after(300);
 }
 
-Result quit() {
-	return quit_by_msg();
+// `logout` asks the windows to close and the compositor exits once the foot
+// window is gone; `quit`, the immediate one, ends every other scenario.
+Result logout() {
+	check(first_mapped_view() != nullptr, "a window is open when the log out is asked");
+	return quit_by_msg("logout");
 }
 
 } // namespace
@@ -1428,7 +1431,7 @@ int main() {
 		{"settings wrap refused", settings_wrap_refused},
 		{"settings table asked", settings_table_asked},
 		{"settings table answered", settings_table_answered},
-		{"quit", quit},
+		{"logout", logout},
 	});
 	if (status == 2) {
 		return 2;

@@ -171,12 +171,13 @@ and `menu` is dropped when the plugins load.
 |---|---|
 | `canvas.bar` | The top bar surface, one per output, hosting every bar widget |
 | `canvas.launcher` | The logo widget, which opens the launcher |
-| `canvas.clock`, `canvas.weather`, `canvas.tray`, `canvas.network`, `canvas.bluetooth`, `canvas.audio`, `canvas.brightness`, `canvas.power`, `canvas.agents` | A bar widget each, with its panel |
+| `canvas.clock`, `canvas.weather`, `canvas.tray`, `canvas.network`, `canvas.bluetooth`, `canvas.audio`, `canvas.brightness`, `canvas.power`, `canvas.agents` | A bar widget each, with its panel; `canvas.audio` also the actions `volume-up`, `volume-down`, `volume-mute`, `mic-mute`, `media-play-pause`, `media-next` and `media-previous`, `canvas.brightness` `brightness-up` and `brightness-down` ([bar.md](bar.md)) |
 | `canvas.theme` | The light/dark switch, the right-most bar widget |
+| `canvas.level` | The level card: a small surface per output with a glyph and a bar, shown for a moment on the screen under the cursor when a volume, mute or brightness change asks ([bar.md](bar.md)) |
 | `canvas.toolbar` | The overview toolbar surface, hosting every toolbar button |
 | `canvas.apps` | The app bar surface, one per output: every open app, and the jump to its window ([app-bar.md](app-bar.md)) |
 | `canvas.notes` | Sticky notes: a toolbar button with a colour menu, and the notes |
-| `canvas.settings` | The settings window: the gear toolbar button and its panel ([settings.md](settings.md)) |
+| `canvas.settings` | The settings window: the gear toolbar button, its panel and the `toggle` action Super+I runs ([settings.md](settings.md)) |
 | `canvas.notifications` | The notification server: the popups, the bell widget with its history panel, and the dismiss and silence actions ([notifications.md](notifications.md)) |
 | `canvas.polkit` | The password dialog an app asking for admin rights gets ([password-dialog.md](password-dialog.md)) |
 | `canvas.lock` | The lock screen: the locker over every output and the `lock` action every trigger runs ([lock.md](lock.md)) |

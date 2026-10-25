@@ -36,6 +36,8 @@ constexpr Phase phases[] = {
 	{"screenshots", bar::screenshots_steps},
 	{"shared", bar::shared_steps},
 	{"handover", bar::handover_steps},
+	{"media", bar::media_steps},
+	{"settings_key", bar::settings_key_steps},
 };
 
 } // namespace

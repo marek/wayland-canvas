@@ -113,8 +113,12 @@ Item {
 			time: Date.now()
 		}
 		live[entry.id] = notification
+		// The sender may close it at any time: it leaves the screen and is
+		// let go of with the rest.
+		notification.closed.connect(function(reason) { root.forget(entry.id) })
 		remember(entry)
 		if (silent) {
+			release(entry.id, false)
 			return
 		}
 		var next = [entry].concat(popups)
@@ -134,7 +138,7 @@ Item {
 	}
 
 	// A popup leaves the screen; the history keeps it.
-	function dismiss(id) {
+	function hide(id) {
 		var next = []
 		for (var i = 0; i < popups.length; i++) {
 			if (popups[i].id !== id) {
@@ -144,6 +148,33 @@ Item {
 		popups = next
 	}
 
+	// Lets go of the live notification: the sender is told it was dismissed
+	// (by the user) or expired, and the server stops tracking it.
+	function release(id, expired) {
+		var notification = live[id]
+		if (notification == null) {
+			return
+		}
+		delete live[id]
+		if (expired) {
+			notification.expire()
+		} else {
+			notification.dismiss()
+		}
+	}
+
+	// The user dismisses a popup.
+	function dismiss(id) {
+		hide(id)
+		release(id, false)
+	}
+
+	// A popup's time is up.
+	function expire(id) {
+		hide(id)
+		release(id, true)
+	}
+
 	function dismissNewest() {
 		if (popups.length > 0) {
 			dismiss(popups[0].id)
@@ -151,26 +182,33 @@ Item {
 	}
 
 	function dismissAll() {
+		var gone = popups
 		popups = []
+		for (var i = 0; i < gone.length; i++) {
+			release(gone[i].id, false)
+		}
 	}
 
 	function invoke(id, actionId) {
 		var notification = live[id]
-		dismiss(id)
+		hide(id)
 		if (notification == null) {
 			return
 		}
 		for (var i = 0; i < notification.actions.length; i++) {
 			if (notification.actions[i].identifier === actionId) {
 				notification.actions[i].invoke()
-				return
+				break
 			}
 		}
+		release(id, false)
 	}
 
+	// The sender closed the notification (or the server did): nothing of it
+	// stays on screen or tracked.
 	function forget(id) {
 		delete live[id]
-		dismiss(id)
+		hide(id)
 	}
 
 	function clearHistory() {

@@ -8,6 +8,7 @@
 #include "input/input.h"
 #include "core/changes.h"
 #include "core/conf_store.h"
+#include "core/quit.h"
 #include "platform/canvas_surfaces.h"
 #include "platform/ipc_events.h"
 #include "platform/ipc_server.h"
@@ -104,6 +105,7 @@ public:
 	Bindings bindings;
 	Gestures gestures;
 	Hint hint;
+	Quit quit;
 	Launcher launcher;
 	Launches launches;
 	Painter painter;

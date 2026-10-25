@@ -12,6 +12,14 @@ PanelCard {
 
 	readonly property int percent: BrightnessState.percent
 
+	// An open panel shows the backlight as it is, whoever changed it last.
+	onOpenChanged: {
+		BrightnessState.watch(open)
+		if (open) {
+			BrightnessState.refresh()
+		}
+	}
+
 	PanelText {
 		width: parent.width
 		height: UiTheme.sectionHeight

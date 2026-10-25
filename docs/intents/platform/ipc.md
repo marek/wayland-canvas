@@ -68,7 +68,8 @@ request; responses come in request order.
 | `subscribe` | — | `true`; from then on every event goes to this connection |
 | `launcher.toggle` | `output` (optional; default the output under the cursor) | `true` |
 | `overview.toggle` | `output` (optional, as above) | `true`; an error without an output |
-| `quit` | — | `true`, then the session ends |
+| `quit` | — | `true`, then the session ends at once, whatever is open |
+| `logout` | — | `true`; every window is asked to close and the session ends once none is left. Windows still open after a wait are counted in a hint, and `logout` again ends the session at once — the asking path of the quit chord ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)), which the power panel's Log out takes |
 | `theme.set` | `mode`: `light` or `dark` | `true`; on the real session (a seat session) the applications' preference follows — [../shell/theme.md](../shell/theme.md) |
 | `surface.place` | `surface` (the layer surface's name); `x`, `y`, `width`, `height` (canvas px) | `true`: that surface is drawn on the plane at the rectangle, pans and zooms with it, and takes input there (below). A name no surface carries yet is remembered for when one does; an error names a rectangle with no area |
 | `surface.unplace` | `surface` | `true`; the surface goes back to being a screen-space layer surface |

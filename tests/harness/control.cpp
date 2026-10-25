@@ -201,15 +201,15 @@ std::string member_string(JsonObject *object, const char *name) {
 		? std::string{json_node_get_string(node)} : std::string{};
 }
 
-Result quit_by_msg() {
-	act_when(true, [] {
+Result quit_by_msg(std::string_view method) {
+	act_when(true, [method] {
 		sequencer().end_is_coming();
-		run_msg("quit", "", "quit");
+		run_msg(method, "", "quit");
 	});
 	if (auto wait = wait_for(false, {.budget_ms = quit_budget_ms})) {
 		return *wait;
 	}
-	check(false, "the compositor ended the run when told to quit");
+	check(false, std::format("the compositor ended the run when told to {}", method));
 	return finish();
 }
 

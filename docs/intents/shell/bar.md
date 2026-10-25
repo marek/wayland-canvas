@@ -74,8 +74,8 @@ Widgets and what a click does:
 | Tray | system-tray items | activate the item | right: the item's menu |
 | Bluetooth | adapter state, connected mark with a device | open the Bluetooth panel | right: toggle the radio |
 | Network | connection type and Wi-Fi strength | open the network panel | — |
-| Audio | default-sink glyph, crossed when muted | open the audio panel | wheel: volume ±5 % |
-| Brightness | display glyph | open the brightness panel | wheel: brightness ±5 % (`brightnessctl`) |
+| Audio | default-sink glyph, crossed when muted | open the audio panel | wheel: volume ±5 %, with its level shown on screen |
+| Brightness | display glyph | open the brightness panel | wheel: brightness ±5 % (`brightnessctl`), with its level shown on screen |
 | Power | battery level and charging state | open the power panel | right: toggle the percentage |
 | Agents | the robot glyph while any AI provider has usage to show | open the agents panel | middle/right: re-run the collector |
 
@@ -115,6 +115,35 @@ switcher (there is no compositor-side layout-switch surface to drive),
 state indicators or update status (another shell's own state and tooling,
 no standard source to read), other tools' prepaid balances, cross-device
 usage sync and a settings UI for the panel.
+
+### Media keys and the level card
+
+The volume, mute, microphone, brightness and play/pause, next and previous
+keys are registry actions of the compositor
+([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)) that run
+plugin actions, so they need no bar widget or open panel: `canvas.audio`
+steps the default sink's volume by 5 % (held between silence and full),
+mutes the sink and the default source, and passes play/pause, next and
+previous to the active music player — the one playing, else the first that
+can be controlled — through Quickshell's MPRIS service; `canvas.brightness`
+steps the backlight by 5 % through `brightnessctl`, never below the minimum
+the plugin keeps. The sink, the source and the players are held by the
+plugin's state for the shell's lifetime, since a node's volume is filled in
+only while it is bound and a player is listed only once the service has
+watched the bus for it.
+
+Every volume, mute, microphone and brightness change — a key's or a wheel
+step on the bar — shows its level on the screen the cursor is on: a card
+low and centred on that output with a glyph and a bar (a line of words for
+the microphone), gone about a second and a half after the last change, taking
+no pointer or keyboard. A muted sink greys its bar. The card is a shared
+component of the UI kit (`LevelOverlay`, asked through `OnScreenLevel`), drawn
+by the `canvas.level` plugin's surface on each output, so another plugin that
+has a level to show asks the same way.
+
+The backlight is read again when the brightness panel opens, when a
+brightness action runs and, slowly, while a brightness widget or the panel
+is on screen, so a change made by a firmware key or another tool shows.
 
 ### The agents panel's family rule
 

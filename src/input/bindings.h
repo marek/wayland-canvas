@@ -57,6 +57,10 @@ public:
 	// the launcher is open they close it.
 	bool launcher_chord(xkb_keysym_t sym, uint32_t mods) const;
 
+	// The chord whose action ran last: what an action that names the key
+	// pressed (the quit hint) asks for.
+	const settings::Chord &pressed() const { return pressed_; }
+
 	// Rebuilds every table from the resolved settings.
 	void apply(const settings::Resolved &resolved);
 
@@ -96,6 +100,7 @@ private:
 		uint32_t mods, Output *output);
 
 	Server &server_;
+	settings::Chord pressed_;
 	std::vector<Bind> global_;     // Table::global: [shortcuts] actions, registry order
 	std::vector<Bind> everywhere_; // Table::everywhere: tried before all else
 	std::vector<Bind> overview_;   // Table::overview: [overview] actions

@@ -69,7 +69,7 @@ PanelWindow {
 					interval: Math.max(1, Notifications.lifetime(card.modelData))
 					running: Notifications.lifetime(card.modelData) > 0
 					repeat: false
-					onTriggered: Notifications.dismiss(card.modelData.id)
+					onTriggered: Notifications.expire(card.modelData.id)
 				}
 
 				MouseArea {

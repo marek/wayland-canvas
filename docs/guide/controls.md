@@ -87,10 +87,14 @@ recorded there reads `Super+T` too.
 | Super+Equal / Super+Minus | `zoom-in` / `zoom-out` | Zoom the desktop shown 10 % in or out, 25 % to 200 % (Super+Plus and the keypad's + and − too); a free area is pinned as a desktop first |
 | Super+Shift+3 / 4 / 5 | `shot-screen` / `capture-pick` / `capture-toolbar` | Whole-screen shot / the capture picker / the capture toolbar (Ctrl on a shot: clipboard) |
 | Print / Shift+Print / Alt+Print | `capture-pick` / `shot-screen` / `record-stop` | The capture picker / whole-screen shot / stop a recording, else the toolbar on its recordings |
+| Super+I | `settings` | Open the settings window (again: close it), in the normal view and in the overview |
 | Super+L | `lock` | Lock the screen (the password is your login one, through PAM) |
 | Super+N / Super+Shift+N | `notifications-dismiss` / `notifications-dismiss-all` | Take the newest notification popup, or every one, off the screen |
 | Super+Ctrl+N | `night-light` | The night light on or off |
-| Super+Shift+E, Ctrl+Alt+Backspace | `quit` | Quit |
+| Volume, mute and microphone keys | `volume-up` / `volume-down` / `volume-mute` / `mic-mute` | Speakers 5 % up or down, muted; the microphone muted. The new level shows on the screen your pointer is on |
+| Brightness keys | `brightness-up` / `brightness-down` | The screen 5 % brighter or dimmer (never fully dark), with its level on screen |
+| Play/pause, next, previous keys | `media-play-pause` / `media-next` / `media-previous` | Control the music player that is playing (any MPRIS player) |
+| Super+Shift+E, Ctrl+Alt+Backspace | `quit` | Quit, asking first: a hint names the chord; press it again within a few seconds and every window is asked to close, then the session ends. Windows that stay open are counted in a hint, and one more press quits at once |
 | Overview: arrows, Return, Escape, Delete, T, M, N, 0, +/- | `[overview]`: `hop-left` … `leave` | Jump, enter, back, abandon, tile, combine, new desktop, target back to 100 %, zoom; Super+Tab / Super+W leave |
 
 ## See also

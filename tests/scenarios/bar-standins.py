@@ -9,12 +9,14 @@ the bar, so the bar reads a fixed world instead of the machine's services:
   system bus: NetworkManager, BlueZ and UPower (bar-standins/*.py wrapper
               templates around dbusmock's) and power-profiles-daemon
               (dbusmock's own upower_power_profiles_daemon template)
-  session bus: one StatusNotifierItem whose com.canonical.dbusmenu menu has
-               a few items, registered with the bar's own
+  session bus: a music player on MPRIS (bar-standins/mpris.py, a template of
+               ours) that logs the transport calls it gets, and one
+               StatusNotifierItem whose com.canonical.dbusmenu menu has a
+               few items, registered with the bar's own
                StatusNotifierWatcher once the bar starts it
 
-Prints READY on stdout once the four system-bus names are owned; the tray
-item retries registration until the bar's watcher appears. Exits when
+Prints READY on stdout once the four system-bus names and the player's are
+owned; the tray item retries registration until the bar's watcher appears. Exits when
 either bus goes away or a mock dies. Refuses to start unless both bus
 addresses are set, so a stand-in never lands on the machine's buses.
 """
@@ -43,6 +45,12 @@ SYSTEM_NAMES = [
     "org.bluez",
     "org.freedesktop.UPower",
     "org.freedesktop.UPower.PowerProfiles",
+]
+SESSION_MOCKS = [
+    os.path.join(HERE, "bar-standins", "mpris.py"),
+]
+SESSION_NAMES = [
+    "org.mpris.MediaPlayer2.standin",
 ]
 LOG_DIR = os.environ.get("CANVAS_BAR_DIR") or os.path.join(
     os.environ.get("CANVAS_TMP", "tmp"), "scenarios", "bar")
@@ -198,7 +206,7 @@ class Standins:
         # stdout is the readiness pipe to the scenario and must never block
         # on unread bulk output (stderr too, so tracebacks survive)
         log = open(os.path.join(LOG_DIR, "dbusmock.log"), "wb")
-        for template in SYSTEM_MOCKS:
+        for template in SYSTEM_MOCKS + SESSION_MOCKS:
             mock = subprocess.Popen(
                 [sys.executable, "-m", "dbusmock", "--template", template],
                 stdin=subprocess.DEVNULL,
@@ -209,8 +217,8 @@ class Standins:
             self.mocks.append(mock)
             GLib.child_watch_add(mock.pid, self.on_mock_exit)
         if not self.wait_for_names():
-            die(f"the stand-in services did not appear on the private system bus "
-                f"(saw: {', '.join(sorted(self.own_names()))})")
+            die(f"the stand-in services did not appear on the private buses "
+                f"(saw: {', '.join(sorted(self.own_names(self.system_bus) + self.own_names(self.session_bus)))})")
 
         # keep the reference: the name is released when the BusName object dies
         self.tray_name = dbus.service.BusName(TRAY_NAME, self.session_bus)
@@ -219,20 +227,17 @@ class Standins:
         print("READY", flush=True)
         self.loop.run()
 
-    def own_names(self):
+    def own_names(self, bus):
         interface = dbus.Interface(
-            self.system_bus.get_object("org.freedesktop.DBus", "/org/freedesktop/DBus"),
+            bus.get_object("org.freedesktop.DBus", "/org/freedesktop/DBus"),
             "org.freedesktop.DBus",
         )
         return [n for n in interface.ListNames() if n != "org.freedesktop.DBus"]
 
     def wait_for_names(self):
-        interface = dbus.Interface(
-            self.system_bus.get_object("org.freedesktop.DBus", "/org/freedesktop/DBus"),
-            "org.freedesktop.DBus",
-        )
         for _ in range(100):  # 100 x 0.2 s
-            if set(SYSTEM_NAMES) <= set(interface.ListNames()):
+            if (set(SYSTEM_NAMES) <= set(self.own_names(self.system_bus))
+                    and set(SESSION_NAMES) <= set(self.own_names(self.session_bus))):
                 return True
             time.sleep(0.2)
         return False
