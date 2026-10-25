@@ -436,6 +436,7 @@ void Server::output_gone(Output &output) {
 	}
 	output.release_layers();
 	outputs.visibility_changed();
+	focus.output_gone(output);
 }
 
 void Server::outputs_changed() {

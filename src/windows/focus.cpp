@@ -29,13 +29,10 @@ std::optional<ViewHit> Focus::view_at(double cx, double cy, double zoom) const {
 	return std::nullopt;
 }
 
-View *Focus::top_visible_view(Output *output) const {
-	for (View *view : server_.views) {
-		if (!view->mapped || view->minimized || !takes_focus(view->kind())) {
-			continue;
-		}
-		if (output == nullptr
-				|| view->frame_rect().intersects(output->viewport())) {
+View *Focus::last_used_on(uint32_t screens) const {
+	for (View *view : used_) {
+		if (view->mapped && !view->minimized && takes_focus(view->kind())
+				&& (server_.outputs.viewed_by(*view) & screens) != 0) {
 			return view;
 		}
 	}
@@ -55,6 +52,16 @@ View *Focus::last_minimized_view() const {
 	return best;
 }
 
+void Focus::view_mapped(View &view) {
+	server_.views.insert(server_.views.begin(), &view);
+	used_.push_back(&view);
+}
+
+void Focus::raise(View &view) {
+	std::erase(server_.views, &view);
+	server_.views.insert(server_.views.begin(), &view);
+}
+
 void Focus::focus_view(View *view) {
 	View *prev = view_;
 	if (prev != view) {
@@ -64,9 +71,9 @@ void Focus::focus_view(View *view) {
 			prev->focus_changed(false);
 		}
 		if (view != nullptr) {
-			// Raise to the top of the stacking order.
-			std::erase(server_.views, view);
-			server_.views.insert(server_.views.begin(), view);
+			raise(*view);
+			std::erase(used_, view);
+			used_.insert(used_.begin(), view);
 			view->focus_changed(true);
 		}
 	}
@@ -88,29 +95,51 @@ void Focus::focus_in(wlr_box box) {
 			return;
 		}
 	}
-	for (View *view : server_.canvas.views_in(box)) {
-		if (takes_focus(view->kind())) {
+	for (View *view : used_) {
+		if (!view->mapped || view->minimized || !takes_focus(view->kind())) {
+			continue;
+		}
+		Point centre = box_centre(view->frame_box());
+		if (wlr_box_contains_point(&box, centre.x, centre.y)) {
 			focus_view(view);
 			return;
 		}
 	}
 }
 
-void Focus::focus_topmost() {
-	focus_view(top_visible_view(server_.outputs.under_cursor()));
+void Focus::hand_over(uint32_t screens) {
+	if (screens == 0) {
+		Output *under = server_.outputs.under_cursor();
+		screens = under != nullptr ? under->bit : 0;
+	}
+	focus_view(last_used_on(screens));
 }
 
 void Focus::view_minimized(View &view) {
 	view.minimize_seq = ++minimize_counter_;
 	if (view_ == &view) {
-		focus_topmost();
+		hand_over(server_.outputs.viewed_by(view));
 	}
+}
+
+void Focus::output_gone(const Output &output) {
+	if (view_ == nullptr) {
+		return;
+	}
+	uint32_t shown_on = server_.outputs.viewed_by(*view_);
+	if ((shown_on & output.bit) == 0 || (shown_on & ~output.bit) != 0) {
+		return;
+	}
+	Output *left = server_.outputs.under_cursor(&output);
+	focus_view(left != nullptr ? last_used_on(left->bit) : nullptr);
 }
 
 void Focus::forget(View &view) {
 	if (view_ == &view) {
 		view_ = nullptr;
 	}
+	std::erase(server_.views, &view);
+	std::erase(used_, &view);
 }
 
 void Focus::forget(LayerSurface &layer) {

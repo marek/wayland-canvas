@@ -511,6 +511,7 @@ scenarios = ['gestures', 'input',
 	'keyboard',
 	'launcher', 'ipc', 'capture', 'lock',
 	'nightlight', 'touch', 'viewgone', 'xwayland',
+	'switcher',
 	# adds the capture core, the capture protocols and the portal; skips its
 	# portal phase itself when the tooling is missing
 	'sharing', 'foreign', 'bar', 'session']

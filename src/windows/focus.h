@@ -1,6 +1,8 @@
 #pragma once
 
+#include <cstdint>
 #include <optional>
+#include <vector>
 #include "core/util.h"
 #include "windows/view.h"
 
@@ -30,17 +32,30 @@ public:
 
 	// Activates and raises `view`; nullptr clears the focus.
 	void focus_view(View *view);
+	// The stacking order (Server::views, topmost first) has this one owner: a
+	// window enters it on top when it maps, `raise` lifts one to the top
+	// without focusing it, and `forget` takes one out. The order windows were
+	// last focused in is kept apart from it, since a raise is not a use.
+	void view_mapped(View &view);
+	void raise(View &view);
 	// Keyboard focus follows a move onto `box`: the focused window keeps it
-	// when it stands there, else the topmost window there, the last used,
-	// takes it (docs/intents/windows/window-management.md).
+	// when it stands there, else the window used last whose frame centre is
+	// there takes it (docs/intents/windows/window-management.md).
 	void focus_in(wlr_box box);
-	// The focused window went away or hid: the topmost window in sight of
-	// the pointer's output takes the focus.
-	void focus_topmost();
+	// The focused window went away or hid, having been in sight on `screens`
+	// (Output::bit): the window used most recently among those in sight there
+	// takes the focus, else none does. With no `screens` the output under the
+	// cursor stands in.
+	void hand_over(uint32_t screens);
 	// `view` was just minimized: it is numbered as the latest, and the focus
 	// moves on when it held it.
 	void view_minimized(View &view);
-	// `view` or `layer` is going: the focus or the keyboard holder is cleared if it is that one.
+	// `output` is being unplugged: a focused window only it showed gives the
+	// focus to the window used most recently on the screen under the cursor,
+	// or to none.
+	void output_gone(const Output &output);
+	// `view` or `layer` is going: the focus or the keyboard holder is cleared if it is
+	// that one, and a window leaves the stacking order and the used order.
 	void forget(View &view);
 	void forget(LayerSurface &layer);
 
@@ -56,10 +71,15 @@ public:
 	void refocus_layers();
 
 private:
-	View *top_visible_view(Output *output) const;
+	// The window used most recently among those that take the focus and are
+	// in sight on one of `screens`; none for no screens.
+	View *last_used_on(uint32_t screens) const;
 
 	Server &server_;
 	View *view_ = nullptr;
 	LayerSurface *layer_ = nullptr;
 	uint64_t minimize_counter_ = 0;
+	// Every mapped window, most recently focused first; one never focused
+	// follows those that were.
+	std::vector<View *> used_;
 };

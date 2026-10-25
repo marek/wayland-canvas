@@ -8,6 +8,7 @@
 
 class Output;
 class Server;
+class View;
 
 // The monitors: the one owner of the Output objects, in the order they came
 // up, and the questions asked across them. Outputs come and go with the
@@ -41,11 +42,17 @@ public:
 	// The output whose layout rectangle holds the point.
 	Output *at(double lx, double ly) const;
 	// The output the pointer is on, else the first one: nullptr only with none.
-	Output *under_cursor() const;
+	// `except` is an output going away: never the answer, so the answer is the
+	// output the pointer lands on once it is gone.
+	Output *under_cursor(const Output *except = nullptr) const;
 	// The output whose viewport holds the canvas point, nullptr when none
 	// does; `normal_view` leaves out the outputs showing the overview.
 	enum class Showing { viewport, normal_view };
 	Output *showing(double cx, double cy, Showing which = Showing::viewport) const;
+
+	// The outputs (their Output::bit) whose viewport the window's frame
+	// touches, whether or not it is mapped or minimized.
+	uint32_t viewed_by(const View &view) const;
 
 	// Which outputs show which window may have changed; the next
 	// update_visibility() works them out again. View::visibility_changed and

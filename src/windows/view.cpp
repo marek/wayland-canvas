@@ -223,8 +223,7 @@ void View::set_mode(WindowMode want) {
 		server.canvas.fullscreen_desktops.enter(*this, fullscreen_area(*this));
 		// Fullscreen windows sit above everything else.
 		if (mapped) {
-			std::erase(server.views, this);
-			server.views.insert(server.views.begin(), this);
+			server.focus.raise(*this);
 		}
 	}
 	// fullscreen_area again: a window that moved to a desktop of its own gets that desktop's frame
@@ -337,7 +336,7 @@ View::~View() = default;
 void View::handle_map() {
 	mapped = true;
 	laid_out_kind_ = kind();
-	server.views.insert(server.views.begin(), this);
+	server.focus.view_mapped(*this);
 	deco.refresh_mode();
 	if (placed_by_client(kind())) {
 		// A menu or a tooltip belongs where its client put it, beside the
@@ -365,12 +364,12 @@ void View::handle_map() {
 
 void View::handle_unmap() {
 	bool held_focus = server.focus.focused_view() == this;
+	uint32_t shown_on = held_focus ? server.outputs.viewed_by(*this) : 0;
 	server.view_gone(*this);
 	mapped = false;
-	std::erase(server.views, this);
 	foreign_.close();
 	if (held_focus) {
-		server.focus.focus_topmost();
+		server.focus.hand_over(shown_on);
 	}
 	// Reset state the client renegotiates when it remaps. The board needs no
 	// re-layout: an unmapped window holds no slice, so its own frees up.
@@ -436,7 +435,6 @@ void View::handle_commit() {
 
 void View::handle_destroy() {
 	server.view_gone(*this);
-	std::erase(server.views, this);
 	foreign_.close();
 	server.changed(Change::windows);
 	destroy_owned(server.toplevels, this);

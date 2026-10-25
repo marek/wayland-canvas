@@ -37,9 +37,12 @@ raises) is owned by
 |---|---|
 | Click-to-focus | clicking a window focuses it and raises it |
 | New window | takes the focus, except a window launched from the overview that opens where no output shows it (the overview closed, or moved on, before it appeared): the keyboard stays with the window in front of you, and a hint says where it opened ("Opened in Desktop 3", "Opened in a free area") |
-| Minimize | focus passes to the topmost visible window |
-| Going to a desktop | Super+N, a hop or leaving the overview onto it: the keyboard goes to the window last used there, the topmost of its windows, unless the focused window is already on it; a desktop with no window leaves the keyboard where it was |
+| Last used | the order windows were last focused in. A raise that is not a focus does not change it, and a window that maps without taking the focus joins it at the back. What passes the focus on reads this order, never the stacking order |
+| Close, minimize | the focus passes to the window used most recently among those in sight on the screen the window was on (either of two when it spanned them; the one under the pointer when it was on none), whichever screen the pointer is on. A screen with nothing in sight leaves no window focused |
+| Unplugged screen | a focused window only that screen showed gives the focus to the window used most recently on the screen under the pointer once the screen is gone, or to none |
+| Going to a desktop | Super+N, a hop or leaving the overview onto it: the keyboard goes to the window last used there, unless the focused window is already on it; a desktop with no window leaves the keyboard where it was |
 | Fullscreen | a fullscreen window is raised above the others |
+| Stacking order | topmost first, with one owner: a window enters it on top when it maps, a focus or a fullscreen raises it, and an unmap takes it out; nothing else reorders it |
 
 Maximize area, by precedence:
 
@@ -131,7 +134,7 @@ and a foreign-toplevel close request, all with the same effect.
 ## Error states, corner cases
 
 - Minimizing while nothing else is visible leaves the desktop empty;
-  focus goes to whatever is topmost and visible.
+  no window is focused.
 - A window placed from the overview lands on the target whether the
   target is a desktop or a free spot — a free spot is as good a place
   to open an app as a desktop.

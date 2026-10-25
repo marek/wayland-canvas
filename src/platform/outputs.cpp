@@ -77,12 +77,17 @@ Output *Outputs::at(double lx, double ly) const {
 	return wlr != nullptr ? static_cast<Output *>(wlr->data) : nullptr;
 }
 
-Output *Outputs::under_cursor() const {
+Output *Outputs::under_cursor(const Output *except) const {
 	Output *output = at(server_.cursor->x, server_.cursor->y);
-	if (output == nullptr && !list_.empty()) {
-		output = list_.front().get();
+	if (output != nullptr && output != except) {
+		return output;
 	}
-	return output;
+	for (const std::unique_ptr<Output> &each : list_) {
+		if (each.get() != except) {
+			return each.get();
+		}
+	}
+	return nullptr;
 }
 
 Output *Outputs::showing(double cx, double cy, Showing which) const {
@@ -97,22 +102,24 @@ Output *Outputs::showing(double cx, double cy, Showing which) const {
 	return nullptr;
 }
 
+uint32_t Outputs::viewed_by(const View &view) const {
+	Rect frame = view.frame_rect();
+	uint32_t mask = 0;
+	for (const std::unique_ptr<Output> &output : list_) {
+		if (frame.intersects(output->viewport())) {
+			mask |= output->bit;
+		}
+	}
+	return mask;
+}
+
 void Outputs::update_visibility() {
 	if (!visibility_dirty_) {
 		return;
 	}
 	visibility_dirty_ = false;
 	for (View *view : server_.views) {
-		uint32_t mask = 0;
-		if (view->mapped && !view->minimized) {
-			Rect frame = view->frame_rect();
-			for (const std::unique_ptr<Output> &output : list_) {
-				if (frame.intersects(output->viewport())) {
-					mask |= output->bit;
-				}
-			}
-		}
-		view->update_outputs(mask);
+		view->update_outputs(view->mapped && !view->minimized ? viewed_by(*view) : 0);
 	}
 }
 
