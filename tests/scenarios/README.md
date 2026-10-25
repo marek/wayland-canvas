@@ -221,6 +221,30 @@ budgets of `wait_for` and `act_when` - and `run.h` the life of a run.
   it runs again once the inhibitor is gone. Nothing in it touches the
   machine's logind session.
 
+- **`outputs.cpp`** — the screens. With `screen-off-idle` brought forward
+  the way the lock scenario brings its timeout forward, every output goes
+  off after idle and comes back at a key with its mode, a grim of a dark
+  output ends with no file, a locked session idles sooner, and an idle
+  inhibitor holds them on. The output-power client
+  (`tests/clients/output-power-client.c`, the way wlopm works) turns
+  outputs off and on beside the idle policy: input ends only the idle
+  reason. A second headless output gets a desktop at its layout box, and the
+  lid's panel leaves the layout and returns. The output-management client
+  (`tests/clients/output-config-client.c`, the way wlr-randr works) is told
+  the outputs and applies scale, position, disabling, enabling and a custom
+  mode, answers a test and a configuration that would leave no screen. A
+  screenshot is encoded off the loop: a shot taken mid-animation leaves one
+  valid PNG and the loop running.
+
+- **`lid.cpp`** — the lid over logind's interface. A stand-in logind
+  (`tests/clients/logind-standin.c`, sd-bus) owns `org.freedesktop.login1`
+  on the private system bus and the compositor is told to watch it
+  (`Options::watch_logind`). The lid closed at start is read from the
+  Manager's property; with the panel the only screen nothing is parked; a
+  screen plugged in parks the panel, and `PropertiesChanged` brings it back
+  where it was and parks it again. The stand-in answers the sleep-delay
+  `Inhibit` late, which shows the compositor does not wait for it.
+
 - **`xwayland.cpp`** — X11 applications, driven by an xcb client of the
   scenarios' own (`tests/clients/x11-client.c`, built with the tests
   because this machine has no xterm or xeyes): the session names an X
@@ -715,6 +739,8 @@ budgets of `wait_for` and `act_when` - and `run.h` the life of a run.
   are skipped, not failed.
   Its panel-action proofs additionally need `busctl` on `$PATH` to read
   what the stand-ins recorded.
+- `lid` also needs `dbus-daemon` and libsystemd (it builds its stand-in logind
+  with sd-bus); without them it is skipped.
 - A GPU render node at run time (the headless backend still renders with
   GLES2); CI containers without `/dev/dri` cannot run them.
 - Nothing else: they write only under `$CANVAS_TMP` (default: the repo's

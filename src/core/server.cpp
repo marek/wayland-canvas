@@ -173,7 +173,8 @@ Server::Server()
 	launcher(*this), switcher(*this),
 	painter(*this), decorations(*this), canvas(*this), ipc(), ipc_events(*this, ipc),
 	image_capture(*this),
-	capture_ui(*this), lock(*this), night_light(*this), output_power(*this), logind(*this),
+	capture_ui(*this), lock(*this), night_light(*this), output_power(*this), output_config(*this),
+	logind(*this),
 	focus(*this),
 	canvas_surfaces(*this), conf(*this), xwm(*this), xdg_shell(*this), layer_shell(*this) {
 	register_ipc_methods(ipc, *this);
@@ -198,6 +199,7 @@ Server::~Server() {
 	ipc.finish();
 	xwm.finish();
 	night_light.finish();
+	output_config.finish();
 	output_power.finish();
 	lock.finish();
 	for (UiLayer *layer : input.layers()) {
@@ -323,6 +325,7 @@ bool Server::init(const Options &options) {
 	lock.init();
 	night_light.init();
 	output_power.init();
+	output_config.init();
 	return true;
 }
 
@@ -352,7 +355,7 @@ bool Server::start() {
 	ipc.init(display, loop);
 	conf.init();
 	// A login watches its logind session: lock-session, sleep and the lid.
-	logind.init(session != nullptr);
+	logind.init(session != nullptr || options.watch_logind);
 	environment_.emplace(socket, session != nullptr);
 	wlr_log(WLR_INFO, "Running wayland-canvas on WAYLAND_DISPLAY=%s", socket);
 	if (options.start_bar) {

@@ -16,10 +16,40 @@ enum class Reason : std::uint8_t {
 	client, // wlr-output-power-management: a client turned it off
 	idle,   // the idle policy turned every screen off
 	lid,    // the lid is closed over the built-in panel
+	config, // wlr-output-management: a client's configuration disabled it
 };
 
 constexpr std::uint8_t bit(Reason reason) {
 	return static_cast<std::uint8_t>(1U << static_cast<unsigned>(reason));
+}
+
+// Whether an output held off for these reasons is out of the layout: the
+// closed lid's panel and an output a configuration disabled leave it, so the
+// pointer cannot reach them; an output only dark for the idle policy or a
+// client stays where it is.
+constexpr bool leaves_layout(std::uint8_t reasons) {
+	return (reasons & (bit(Reason::lid) | bit(Reason::config))) != 0;
+}
+
+// What a configuration's head does to the power of the output it names. An
+// enabled head is a wake-up (it ends the configuration's and the idle
+// policy's off). A disabled head turns off an output that is on; one already
+// off, for any reason, stays as it is, so a client that sends back the state
+// it was told changes nothing.
+enum class HeadPower : std::uint8_t { keep, config_off, wake };
+
+constexpr HeadPower head_power(bool head_enabled, bool output_off) {
+	if (head_enabled) {
+		return HeadPower::wake;
+	}
+	return output_off ? HeadPower::keep : HeadPower::config_off;
+}
+
+// Whether the configuration leaves at least one screen: `on_after` has one
+// entry per output, true for each that is not out of the layout once the
+// configuration is applied. Without one the canvas would have no screen.
+constexpr bool leaves_a_screen(std::span<const bool> on_after) {
+	return std::ranges::any_of(on_after, [](bool on) { return on; });
 }
 
 // Whether the connector is a laptop's own panel: eDP, LVDS and DSI, which

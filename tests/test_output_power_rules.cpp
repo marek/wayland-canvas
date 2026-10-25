@@ -79,6 +79,31 @@ void reasons_are_separate_bits() {
 	check((bit(Reason::client) & bit(Reason::idle) & bit(Reason::lid)) == 0, "none shared");
 }
 
+void the_layout_is_left_by_lid_and_configuration() {
+	check(leaves_layout(bit(Reason::lid)), "the closed lid takes the panel out of the layout");
+	check(leaves_layout(bit(Reason::config)), "a disabled output is out of the layout");
+	check(leaves_layout(bit(Reason::lid) | bit(Reason::idle)), "idle beside the lid still is");
+	check(!leaves_layout(bit(Reason::idle) | bit(Reason::client)),
+		"a dark but plugged-in output stays in the layout");
+	check(!leaves_layout(0), "an output that is on is in the layout");
+}
+
+void a_head_changes_power_only_when_it_must() {
+	check(head_power(true, true) == HeadPower::wake, "an enabled head wakes an output that is off");
+	check(head_power(true, false) == HeadPower::wake, "an enabled head is a wake-up of an output on");
+	check(head_power(false, false) == HeadPower::config_off, "a disabled head turns an output off");
+	check(head_power(false, true) == HeadPower::keep,
+		"a disabled head for an output already off changes nothing");
+}
+
+void a_configuration_must_leave_a_screen() {
+	constexpr bool none[] = {false, false};
+	constexpr bool one[] = {false, true};
+	check(!leaves_a_screen(none), "no screen left is refused");
+	check(leaves_a_screen(one), "one screen left is enough");
+	check(!leaves_a_screen({}), "no output at all leaves none");
+}
+
 } // namespace
 
 int main() {
@@ -90,6 +115,8 @@ int main() {
 	the_idle_delay_follows_the_setting_and_the_lock();
 	the_countdown_keeps_what_is_left();
 	reasons_are_separate_bits();
-
+	the_layout_is_left_by_lid_and_configuration();
+	a_head_changes_power_only_when_it_must();
+	a_configuration_must_leave_a_screen();
 	return unit::summary();
 }

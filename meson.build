@@ -115,6 +115,7 @@ foreach xml : [
 	'protocols/wlr-foreign-toplevel-management-unstable-v1.xml',
 	'protocols/wlr-gamma-control-unstable-v1.xml',
 	'protocols/wlr-layer-shell-unstable-v1.xml',
+	'protocols/wlr-output-management-unstable-v1.xml',
 	'protocols/wlr-output-power-management-unstable-v1.xml',
 ]
 	client_protocols += custom_target(
@@ -299,6 +300,7 @@ core_lib = static_library(
 		'src/platform/layer_shell.cpp',
 		'src/platform/night_light.cpp',
 		'src/platform/output.cpp',
+		'src/platform/output_config.cpp',
 		'src/platform/output_power.cpp',
 		'src/platform/outputs.cpp',
 		'src/platform/portal_chooser.cpp',
@@ -537,6 +539,7 @@ scenarios = ['gestures', 'input',
 	'moves',
 	'boards',
 	'outputs',
+	'lid',
 	'quit',
 	'quitstuck',
 	'protocols',
@@ -545,6 +548,9 @@ scenarios = ['gestures', 'input',
 	'sharing', 'foreign', 'bar', 'session']
 shell_tools = ['qs', 'dbus-daemon', 'pipewire', 'pw-dump', 'pw-cli', 'pw-metadata']
 shell_scenarios = {'bar': [], 'session': ['notify-send']}
+# Scenarios that run a private system bus of their own (the lid's stand-in
+# logind) need a dbus-daemon, not the shell.
+bus_scenarios = ['lid']
 tools_found = {}
 standins_checked = false
 standins_py = ''
@@ -554,6 +560,9 @@ foreach scenario : scenarios
 	needs = ['foot', 'grim']
 	if shell_scenarios.has_key(scenario)
 		needs += shell_tools + shell_scenarios[scenario]
+	endif
+	if bus_scenarios.contains(scenario)
+		needs += ['dbus-daemon']
 	endif
 	missing = []
 	foreach tool : needs
@@ -567,6 +576,9 @@ foreach scenario : scenarios
 	lacks = []
 	if missing.length() > 0
 		lacks += 'not on PATH: ' + ', '.join(missing)
+	endif
+	if scenario == 'lid' and not libsystemd.found()
+		lacks += 'libsystemd is not installed'
 	endif
 	if lacks.length() == 0 and shell_scenarios.has_key(scenario)
 		if not standins_checked
@@ -632,6 +644,26 @@ if runnable.length() > 0
 		dependencies: [wayland_client],
 	)
 	scenario_env.set('CANVAS_OUTPUT_POWER_CLIENT', output_power_client.full_path())
+	# A logind of the scenarios' own, on a private system bus: the lid and the
+	# sleep delay are proven without the machine's logind. Needs sd-bus.
+	if libsystemd.found()
+		logind_standin = executable(
+			'logind-standin',
+			'tests/clients/logind-standin.c',
+			c_args: ['-Wno-unused-parameter'],
+			dependencies: [wayland_client, libsystemd],
+		)
+		scenario_env.set('CANVAS_LOGIND_STANDIN', logind_standin.full_path())
+	endif
+	# An output-management client of the scenarios' own, in place of wlr-randr.
+	output_config_client = executable(
+		'output-config-client',
+		'tests/clients/output-config-client.c',
+		client_protocols,
+		c_args: ['-Wno-unused-parameter'],
+		dependencies: [wayland_client],
+	)
+	scenario_env.set('CANVAS_OUTPUT_CONFIG_CLIENT', output_config_client.full_path())
 	# A layer-shell client of the scenarios' own: a plugin's surface on the
 	# canvas, mapped and pressed without the shell.
 	layer_client = executable(

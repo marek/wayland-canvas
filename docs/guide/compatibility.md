@@ -11,7 +11,7 @@ restore minimized windows), xdg-activation, pointer-gestures, relative-pointer,
 cursor-shape, screencopy/export-dmabuf (grim, and screen sharing through
 xdg-desktop-portal-wlr), ext-session-lock (the screen lock; swaylock and
 hyprlock work too), wlr-gamma-control (wlsunset, gammastep), wlr-output-power-management (wlopm, swayidle's
-dpms commands), data-control,
+dpms commands), wlr-output-management (wlr-randr, kanshi, wdisplays), data-control,
 primary selection,
 viewporter, fractional-scale, presentation-time, single-pixel-buffer, idle-notify,
 idle-inhibit, virtual-keyboard, keyboard-shortcuts-inhibit (a virtual machine

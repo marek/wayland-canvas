@@ -3,11 +3,12 @@
 // shortens its own, by calling idle_elapsed()), an idle inhibitor holds them
 // on, a wlr-output-power-management client turns them off and on beside the
 // idle policy, a plugged-in screen starts on a desktop of its own, the closed
-// lid's panel leaves the layout and returns, and a screenshot is encoded off
-// the loop. The lid decision for connector names is in the unit test; a
-// headless output is no built-in panel, so the scenario drives the panel's
-// park through the output itself. Writes only under $CANVAS_TMP; the machine's
-// logind is never spoken to.
+// lid's panel leaves the layout and returns, a wlr-output-management client
+// configures them, and a screenshot is encoded off the loop. The lid decision
+// for connector names is in the unit test, and lid.cpp drives it over logind's
+// interface; a headless output is no built-in panel, so this scenario drives
+// the panel's park through the output itself. Writes only under $CANVAS_TMP;
+// the machine's logind is never spoken to.
 #include <algorithm>
 #include <csignal>
 #include <cstdlib>
@@ -15,6 +16,7 @@
 #include <format>
 #include <linux/input-event-codes.h>
 #include <string>
+#include "canvas/camera.h"
 #include "canvas/desktop.h"
 #include "core/config.h"
 #include "core/process.h"
@@ -37,9 +39,13 @@ namespace {
 
 Child locker; // the scenarios' locker: a locked session, and an idle inhibitor
 Child power_client; // wlopm's part: turns outputs off and on over the protocol
+Child config_client; // wlr-randr's part: applies configurations over wlr-output-management
 Output *second = nullptr; // the output plugged in during the run
 std::string pictures_dir; // every shot lands here
 std::size_t heard_before = 0; // what the power client had said before a step
+std::size_t config_heard = 0; // the same for the configuration client
+Camera camera_before[2]; // each output's camera before a configuration
+wlr_box desktop_before{}; // the second screen's desktop frame before it
 int mode_w = 0, mode_h = 0; // the first output's mode before it went off
 
 bool every_output(bool (*test)(const Output &)) {
@@ -279,6 +285,132 @@ Result panel_leaves_the_layout() {
 	return after(300);
 }
 
+Result config_client_starts() {
+	write_file(scratch() + "/config-script.txt",
+		"apply HEADLESS-2 scale=2 x=1300 y=40\n"
+		"apply HEADLESS-2 enabled=0\n"
+		"apply HEADLESS-2 enabled=1\n"
+		"test * enabled=0\n"
+		"test HEADLESS-2 scale=1\n"
+		"apply HEADLESS-2 size=800x600\n");
+	check(config_client.start_client("CANVAS_OUTPUT_CONFIG_CLIENT",
+			{scratch() + "/config-script.txt"}), "the output configuration client started");
+	return after(500);
+}
+
+Result config_client_is_told() {
+	if (auto wait = wait_for(config_client.count("READY") > 0
+			&& config_client.count("HEAD HEADLESS-2") > 0)) {
+		return *wait;
+	}
+	check(config_client.said_line("HEAD HEADLESS-1 enabled=1 x=0 y=0 scale=1.00 size=1280x720"),
+		"a new client is told the first screen");
+	check(config_client.said_line("HEAD HEADLESS-2 enabled=1 x=1280 y=0 scale=1.00 size=1024x768"),
+		"a new client is told the second screen");
+	config_heard = config_client.said().size();
+	server->output_power.idle_elapsed();
+	return after(500);
+}
+
+Result config_reports_idle_off() {
+	check(config_client.said_line("HEAD HEADLESS-1 enabled=0 x=0 y=0 scale=1.00 size=1280x720",
+			config_heard), "the idle policy turning a screen off is reported");
+	config_heard = config_client.said().size();
+	tap(KEY_LEFTSHIFT);
+	return after(500);
+}
+
+Result config_reports_wake() {
+	check(config_client.said_line("HEAD HEADLESS-1 enabled=1 x=0 y=0 scale=1.00 size=1280x720",
+			config_heard), "the wake-up is reported");
+	camera_before[0] = output().camera.destination();
+	camera_before[1] = second->camera.destination();
+	desktop_before = server->canvas.desktops.by_number(2)->frame();
+	config_heard = config_client.said().size();
+	config_client.signal(SIGUSR1); // scale 2, moved
+	return after(500);
+}
+
+Result scale_and_position_applied() {
+	check(config_client.said_line("RESULT apply HEADLESS-2 succeeded", config_heard),
+		"the scale and position were applied");
+	check(second->wlr->scale == 2.0f && second->width == 512 && second->height == 384,
+		"the output takes the scale: its logical size follows");
+	check(second->lx == 1300 && second->ly == 40, "the output moved in the layout");
+	Camera now = second->camera.destination();
+	check(now.cx == camera_before[1].cx && now.cy == camera_before[1].cy
+			&& now.zoom == camera_before[1].zoom,
+		"a new position and scale move no camera");
+	Camera first = output().camera.destination();
+	check(first.cx == camera_before[0].cx && first.cy == camera_before[0].cy,
+		"the other screen's camera did not move");
+	const wlr_box &frame = server->canvas.desktops.by_number(2)->frame();
+	check(frame.x == desktop_before.x && frame.y == desktop_before.y
+			&& frame.width == desktop_before.width && frame.height == desktop_before.height,
+		"a scale change keeps the desktops' frames");
+	check(config_client.said_line("HEAD HEADLESS-2 enabled=1 x=1300 y=40 scale=2.00 size=1024x768",
+			config_heard), "the new configuration is reported");
+	config_heard = config_client.said().size();
+	config_client.signal(SIGUSR1); // disable
+	return after(500);
+}
+
+Result configuration_disables() {
+	check(config_client.said_line("RESULT apply HEADLESS-2 succeeded", config_heard),
+		"disabling was applied");
+	check(second->held_off_by(Reason::config) && !second->wlr->enabled && !in_layout(*second),
+		"a disabled output is off for the configuration's reason and out of the layout");
+	check(!output().off() && in_layout(output()), "the other screen stayed on");
+	check(config_client.said_line("HEAD HEADLESS-2 enabled=0 x=1300 y=40 scale=2.00 size=1024x768",
+			config_heard), "the disabled output is reported");
+	config_heard = config_client.said().size();
+	config_client.signal(SIGUSR1); // enable
+	return after(500);
+}
+
+Result configuration_enables() {
+	check(config_client.said_line("RESULT apply HEADLESS-2 succeeded", config_heard),
+		"enabling was applied");
+	check(!second->off() && second->wlr->enabled, std::format(
+		"the enabled output is on again (off {}, enabled {})", second->off(), second->wlr->enabled));
+	check(in_layout(*second), "the enabled output is in the layout");
+	check(second->lx == 1300 && second->ly == 40, std::format(
+		"the enabled output is back where it was ({}, {})", second->lx, second->ly));
+	check(second->wlr->scale == 2.0f, std::format(
+		"the enabled output keeps its scale ({})", second->wlr->scale));
+	config_heard = config_client.said().size();
+	config_client.signal(SIGUSR1); // a test that leaves no screen
+	return after(500);
+}
+
+Result a_failing_test_is_answered() {
+	check(config_client.said_line("RESULT test * failed", config_heard),
+		"a configuration that leaves no screen is answered as failed");
+	check(all_on(), "a failed test changed nothing");
+	config_heard = config_client.said().size();
+	config_client.signal(SIGUSR1); // a test that works
+	return after(500);
+}
+
+Result a_test_applies_nothing() {
+	check(config_client.said_line("RESULT test HEADLESS-2 succeeded", config_heard),
+		"a configuration that works is answered as succeeded");
+	check(second->wlr->scale == 2.0f, "a test applies nothing");
+	config_heard = config_client.said().size();
+	config_client.signal(SIGUSR1); // a custom mode
+	return after(500);
+}
+
+Result custom_mode_applied() {
+	check(config_client.said_line("RESULT apply HEADLESS-2 succeeded", config_heard),
+		"the custom mode was applied");
+	check(second->wlr->width == 800 && second->wlr->height == 600
+			&& second->width == 400 && second->height == 300,
+		"the output takes the custom mode at its scale");
+	config_client.stop();
+	return after(200);
+}
+
 Result shot_mid_animation() {
 	chord(KEY_2, mods::super); // the camera eases to desktop 2
 	chord(KEY_SYSRQ, mods::shift); // shot-screen
@@ -307,7 +439,7 @@ Result shot_written() {
 
 int main() {
 	if (!begin("outputs", {"WAYLAND_CANVAS_BIN", "CANVAS_LOCK_CLIENT",
-			"CANVAS_OUTPUT_POWER_CLIENT"})) {
+			"CANVAS_OUTPUT_POWER_CLIENT", "CANVAS_OUTPUT_CONFIG_CLIENT"})) {
 		return 2;
 	}
 	// Nothing touches the real Pictures, and a headless run is no login: a
@@ -343,6 +475,16 @@ int main() {
 		{"second has a desktop", second_has_a_desktop},
 		{"lid without a panel", lid_without_a_panel},
 		{"panel leaves the layout", panel_leaves_the_layout},
+		{"config client starts", config_client_starts},
+		{"config client is told", config_client_is_told},
+		{"config reports idle off", config_reports_idle_off},
+		{"config reports wake", config_reports_wake},
+		{"scale and position applied", scale_and_position_applied},
+		{"configuration disables", configuration_disables},
+		{"configuration enables", configuration_enables},
+		{"a failing test is answered", a_failing_test_is_answered},
+		{"a test applies nothing", a_test_applies_nothing},
+		{"custom mode applied", custom_mode_applied},
 		{"shot mid animation", shot_mid_animation},
 		{"shot written", shot_written},
 	});

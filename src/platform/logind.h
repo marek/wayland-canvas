@@ -8,7 +8,8 @@ struct sd_bus_message;
 // The seat manager's half of the lock and of the screens: `loginctl
 // lock-session`, the sleep the machine is about to take, and the lid. Only
 // a login session watches it — a nested or headless run never touches the
-// logind session it was started from.
+// logind session it was started from, unless told to watch a stand-in on a
+// private bus (Options::watch_logind).
 class Logind {
 public:
 	explicit Logind(Server &server);

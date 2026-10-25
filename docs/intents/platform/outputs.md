@@ -21,6 +21,7 @@ move because of it — they live on the canvas, not on any output.
 | Desktop 1 | the first output creates Desktop 1 at its initial view ([../canvas/desktops.md](../canvas/desktops.md)) |
 | A screen of its own | an output whose view holds no desktop when it comes up, at startup or plugged in later, gets one there: the smallest unused number, at the output's layout box ([../canvas/desktops.md](../canvas/desktops.md)) |
 | Power | an output is on unless some reason holds it off; the reasons are separate bits with one owner each, so none overrides another (below) |
+| Configuration | a client that configures outputs (`wlr-randr`, `kanshi`, `wdisplays`) sets each output's mode, scale, transform, position and on/off at run time; it goes through the same owner as power (below) |
 | Usable area | a screen-sized box inset by that output's layer surfaces' exclusive zones; maximized windows, tiled windows and new windows keep inside it ([../windows/window-management.md](../windows/window-management.md)) |
 
 ## Power
@@ -40,9 +41,11 @@ same path.
 | idle | every output, when `screen-off-idle` of idleness has passed (10 minutes by default, `off` for never); while the session is locked, a minute (a constant in `config.h`) after the last input | any input, a screen plugged in, or a client's wake-up |
 | client | `wlr-output-power-management-v1` set_mode off (wlopm, swayidle's dpms commands) | a client's set_mode on |
 | lid | the closed lid, for the built-in panel (below) | the lid opening |
+| config | a configuration that disables the output (below) | a configuration that enables it |
 
 - Input ends only the idle reason: a client's off holds until a client turns
-  the output on, and the closed lid's off until the lid opens. A client's
+  the output on, the closed lid's off until the lid opens, and a
+  configuration's off until a configuration enables the output. A client's
   on is a wake-up and also ends the idle reason.
 - An idle inhibitor (a video player) holds the idle reason off: the
   countdown stands down while one is alive and runs again when it is gone.
@@ -64,6 +67,25 @@ logind's `LidClosed` (the Manager's property on the system bus,
 
 The sleep delay the lock takes at every wake is asked of logind without
 waiting for the answer, so a slow logind never stops the event loop.
+
+### Configuring outputs
+
+`wlr-output-management-v1` tells every client that watches the outputs'
+state and applies what it asks for. The state is the compositor's: what is
+told is read from the outputs after every change (a plug, a mode, the
+power, the layout), once however many changes came together, and what is
+asked for goes through `Output`, the one owner of an output's power and
+mode, never around it.
+
+| Subject | Rule |
+|---|---|
+| Told | per output: name, mode, scale, transform, position, adaptive sync, and enabled. An output is enabled while no reason holds it off, so a screen dark for the idle policy, a client or the lid is told as disabled |
+| A head applied | its mode (listed or custom), scale, transform and adaptive sync in one commit, then its position; an output it does not name keeps its state |
+| Disabled | the output goes off for the config reason and leaves the layout, like the closed lid's panel: the pointer cannot reach it, and it keeps its place to return to |
+| Enabled | ends the config and the idle reasons and puts the output back in the layout at the position asked; the client's and the lid's reasons stay, and an output they keep dark keeps its mode, scale and transform (only its position is taken) |
+| A disabled head for an output already off | changes nothing, so a client that sends back the state it was told disturbs no power reason |
+| Refused | a configuration that would leave no output in the layout, or one the backend cannot take, is answered as failed and changes nothing; a test is answered the same way and applies nothing |
+| The canvas | a new position, scale or mode moves no camera and no desktop: desktops keep their boxes on the canvas, and an output shows what its camera looks at |
 
 ## Error states, corner cases
 

@@ -46,23 +46,59 @@ bool Output::set_off(output_power::Reason reason, bool off) {
 	if (wanted == off_) {
 		return true;
 	}
-	bool lid = reason == output_power::Reason::lid;
+	bool was_parked = parked();
+	bool will_park = output_power::leaves_layout(wanted);
 	bool on_now = wanted == 0;
-	if (lid && !off) {
+	if (was_parked && !will_park) {
 		server.outputs.join_layout(*this); // a place to light up in
 	}
 	if ((off_ == 0) != on_now && !commit_enabled(on_now)) {
-		if (lid && !off) {
+		if (was_parked && !will_park) {
 			server.outputs.leave_layout(*this);
 		}
 		return false;
 	}
 	off_ = wanted;
-	if (lid && off) {
+	if (!was_parked && will_park) {
 		server.outputs.leave_layout(*this);
 	}
 	if (on_now) {
 		damage(); // the first frame after the dark draws everything
+	}
+	server.output_config.changed();
+	return true;
+}
+
+bool Output::apply_head(const wlr_output_head_v1_state &head) {
+	using output_power::Reason;
+	switch (output_power::head_power(head.enabled, off())) {
+	case output_power::HeadPower::keep:
+		return true;
+	case output_power::HeadPower::config_off:
+		// A disabled head carries no position: the output keeps the one it
+		// had, and comes back there.
+		return set_off(Reason::config, true);
+	case output_power::HeadPower::wake:
+		break;
+	}
+	set_off(Reason::config, false);
+	set_off(Reason::idle, false);
+	if (wlr->enabled) {
+		wlr_output_state state;
+		wlr_output_state_init(&state);
+		wlr_output_head_v1_state_apply(&head, &state);
+		bool committed = wlr_output_commit_state(wlr, &state);
+		wlr_output_state_finish(&state);
+		if (!committed) {
+			wlr_log(WLR_ERROR, "failed to configure %s", wlr->name);
+			return false;
+		}
+	}
+	if (parked()) {
+		lx = head.x; // the lid is closed: it returns there
+		ly = head.y;
+	} else {
+		wlr_output_layout_add(server.output_layout, wlr, head.x, head.y);
 	}
 	return true;
 }
@@ -314,6 +350,7 @@ void Output::handle_request_state(wlr_output_event_request_state *event) {
 	// Nested backends: the host resized our window.
 	wlr_output_commit_state(wlr, event->state);
 	damage();
+	server.output_config.changed();
 	server.changed(Change::outputs); // a committed scale or mode changes the state
 }
 
@@ -323,4 +360,5 @@ void Output::handle_destroy() {
 	server.outputs.erase(*this);
 	server.outputs_changed();
 	server.output_power.outputs_changed();
+	server.output_config.changed();
 }

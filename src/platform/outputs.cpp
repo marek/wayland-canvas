@@ -146,11 +146,12 @@ void Outputs::leave_layout(Output &output) {
 		return;
 	}
 	// Placed automatically, the others would close up over the gap and
-	// would not be where the panel finds them again.
+	// would not be where the panel finds them again; the panel itself too,
+	// or the layout would put it after the others the moment they are pinned.
 	for (const std::unique_ptr<Output> &other : list_) {
 		wlr_output_layout_output *placed =
 			wlr_output_layout_get(server_.output_layout, other->wlr);
-		if (other.get() != &output && placed != nullptr && placed->auto_configured) {
+		if (placed != nullptr && placed->auto_configured) {
 			wlr_output_layout_add(server_.output_layout, other->wlr, other->lx, other->ly);
 		}
 	}
@@ -224,6 +225,7 @@ void Outputs::handle_new_output(wlr_output *wlr) {
 	// closed lid parks.
 	server_.output_power.notice_activity();
 	server_.output_power.outputs_changed();
+	server_.output_config.changed();
 }
 
 void Outputs::handle_layout_change() {
@@ -232,4 +234,5 @@ void Outputs::handle_layout_change() {
 	}
 	visibility_changed();
 	server_.changed(Change::outputs); // a moved or resized output changes the state
+	server_.output_config.changed();
 }

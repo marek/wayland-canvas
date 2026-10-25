@@ -48,8 +48,16 @@ public:
 		return (off_ & output_power::bit(reason)) != 0;
 	}
 	bool off() const { return off_ != 0; }
-	// The closed lid took the panel out of the layout: it shows no canvas.
-	bool parked() const { return held_off_by(output_power::Reason::lid); }
+	// The closed lid or a configuration took the output out of the layout: it
+	// shows no canvas.
+	bool parked() const { return output_power::leaves_layout(off_); }
+	// One head of a wlr-output-management configuration: power through the
+	// configuration's reason, then mode, scale, transform and adaptive sync in
+	// one commit, then the position. False, logged, when the backend refuses.
+	// An output kept dark by the lid or a client keeps its mode, scale and
+	// transform (a client asks again once it is lit); its position is
+	// remembered.
+	bool apply_head(const wlr_output_head_v1_state &head);
 	// The scale the clients of a surface shown on several outputs render
 	// for: `scale` with one more output folded in (0 before the first), the
 	// sharpest winning, with no floor (docs/intents/render/hidpi.md).
