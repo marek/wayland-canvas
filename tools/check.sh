@@ -16,7 +16,8 @@
 # UndefinedBehaviorSanitizer and runs its unit and scenarios suites there:
 # any report, a leak included, aborts the run. The packaging suite runs
 # nothing compiled, so it is left out.
-# tests/lsan.supp names the leaks of third-party code that are ignored.
+# tests/lsan.supp names the leaks of third-party code that are ignored,
+# tests/ubsan.supp its undefined behaviour.
 set -euo pipefail
 . "$(dirname -- "${BASH_SOURCE[0]}")/lib.sh"
 
@@ -46,7 +47,7 @@ if [[ "$sanitize" -eq 1 ]]; then
 	# the instrumented compositor runs several times slower
 	test_args+=(--timeout-multiplier 4)
 	export ASAN_OPTIONS=detect_leaks=1:abort_on_error=1
-	export UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1
+	export UBSAN_OPTIONS=print_stacktrace=1:halt_on_error=1:suppressions=$repo/tests/ubsan.supp
 	export LSAN_OPTIONS=suppressions=$repo/tests/lsan.supp
 fi
 

@@ -1,0 +1,9 @@
+# UndefinedBehaviorSanitizer suppressions for tools/check.sh --sanitize.
+# Each names undefined behaviour inside third-party code; nothing of the
+# compositor's own is listed. A pattern matches the function that makes the
+# faulty call.
+
+# wlroots 0.20's drag grab declares its button handler with a uint32_t state
+# where the grab interface takes enum wl_pointer_button_state, so every button
+# of a drag-and-drop is dispatched through a mismatched function type.
+function:wlr_seat_pointer_notify_button
