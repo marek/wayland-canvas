@@ -89,7 +89,8 @@ void PointerDevice::handle_destroy() {
 
 Input::Input(Server &server)
 	: grab(server), x_gate(server), super_tap(server),
-		shortcut_capture(server, super_tap), router(server, *this), dnd(server),
+		shortcut_capture(server, super_tap), shortcut_inhibit(server),
+		router(server, *this), dnd(server),
 		touch(server, *this), tablets(server, *this), server_(server) {
 }
 
@@ -265,10 +266,24 @@ void Input::process_key(Keyboard &keyboard, wlr_keyboard_key_event *event) {
 				return server.bindings.handle_vt(sym, mods, output);
 			});
 	};
-	if (server.input.gate().locked()) {
-		// Only the locker and VT switching; no canvas shortcut, no tap.
+	// A client that asked for every chord (keyboard-shortcuts-inhibit) has
+	// them unless a compositor UI that owns the keyboard is open.
+	bool inhibited = shortcut_inhibit.active() && layer_for_keys() == nullptr;
+	if (server.input.gate().locked() || inhibited) {
+		// Only the locker or the inhibiting client and VT switching; no
+		// canvas shortcut, no tap.
 		super_tap.disarm();
+		bool consumable = event->keycode < 256;
 		if (switches_vt()) {
+			if (consumable) {
+				key_consumed_[event->keycode] = true;
+			}
+			return;
+		}
+		if (event->state == WL_KEYBOARD_KEY_STATE_RELEASED && consumable
+				&& key_consumed_[event->keycode]) {
+			// Release of a press the client never saw.
+			key_consumed_[event->keycode] = false;
 			return;
 		}
 		wlr_seat_set_keyboard(seat, wlr);
@@ -673,6 +688,7 @@ void Input::init() {
 	dnd.init();
 	touch.init();
 	tablets.init();
+	shortcut_inhibit.init();
 }
 
 void Input::finish() {
@@ -701,4 +717,5 @@ void Input::finish() {
 	touch.finish();
 	tablets.finish();
 	dnd.finish();
+	shortcut_inhibit.finish();
 }

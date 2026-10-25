@@ -63,7 +63,10 @@ VT switching (Ctrl+Alt+F1…F12) is fixed: in no file, and no chord can take it,
 so the way out of a stuck session stays. Shortcuts are written on the first
 layout of `keyboard-layout` ([Configuration](configuration.md)): with `us,ru`
 on its Russian layout Super+T still runs the `Super+T` chord, and a chord
-recorded there reads `Super+T` too.
+recorded there reads `Super+T` too. A window that asks to keep every
+shortcut (a virtual machine, a remote desktop, a game) gets all the keys
+while it has the keyboard — Super+T and Alt+Tab included, VT switching
+excepted — and the shortcuts are back as soon as another window is focused.
 
 | Default keys | Name in `canvas.conf` | Action |
 |---|---|---|

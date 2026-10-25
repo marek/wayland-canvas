@@ -11,6 +11,7 @@
 #include "input/keymap.h"
 #include "input/pointer_router.h"
 #include "input/shortcut_capture.h"
+#include "input/shortcut_inhibit.h"
 #include "input/super_tap.h"
 #include "input/tablet.h"
 #include "input/touch.h"
@@ -140,6 +141,7 @@ public:
 	XInputGate x_gate;
 	SuperTap super_tap;
 	ShortcutCapture shortcut_capture;
+	ShortcutInhibit shortcut_inhibit;
 	PointerRouter router;
 	DragAndDrop dnd;
 

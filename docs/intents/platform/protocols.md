@@ -36,6 +36,7 @@ without a policy is not added.
 | wlr-gamma-control-v1 | a client's gamma table per output (wlsunset, gammastep); while it holds one, the built-in night light steps aside there ([../render/night-light.md](../render/night-light.md)) |
 | ext-session-lock-v1 | locking the session: one locker at a time, the lock outliving its client ([../shell/lock.md](../shell/lock.md)) |
 | virtual-keyboard | virtual keyboards; the scenarios type with wtype |
+| keyboard-shortcuts-inhibit-v1 | a window that asks keeps every key while it has the keyboard; the one chord the compositor still takes is VT switching ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)) |
 
 ## Screen sharing
 

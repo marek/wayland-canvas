@@ -37,7 +37,8 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
 - **The table below is the defaults.** `canvas.conf` changes any action's
   keys ([config-file.md](config-file.md)), and the settings window records
   new ones by pressing them ([../shell/settings.md](../shell/settings.md)).
-  The way out stays fixed: VT switching is in no file and no chord takes it.
+  The way out stays fixed: VT switching is in no file and no chord takes it,
+  not even a client's shortcuts inhibitor.
 - **Windows' own virtual-desktop keys are kept** (Super+Ctrl+arrows,
   Super+Ctrl+D, Super+Ctrl+F4), so the habits transfer.
 - **Click-to-focus with raise** is the Windows pointer model the title
@@ -143,6 +144,7 @@ change, in `canvas.conf` or by pressing the new keys in the settings window.
 | The password dialog | Holds the keyboard exclusively while it is open, so no part of a password reaches a window ([../shell/password-dialog.md](../shell/password-dialog.md)) |
 | A locked session | The locker's surface holds the keyboard; nothing else sees a key, and only VT switching is still a compositor chord ([../shell/lock.md](../shell/lock.md)) |
 | A chord being recorded for the settings | The compositor takes every key, modifiers included, until the chord is pressed or the recording is cancelled: nothing runs and no surface sees them ([../shell/settings.md](../shell/settings.md)) |
+| A window whose keyboard-shortcuts inhibitor is active | Every key, modifiers included, while it has the keyboard: no canvas shortcut, no Super tap and no capture chord runs, and VT switching is the one chord the compositor still takes. The inhibitor is honoured whenever a client asks and is suspended the moment the keyboard moves to another surface, so a virtual machine, a remote desktop or a game gets Super+T and Alt+Tab, and the way back to the compositor is the click or the chord on another window. A compositor UI that holds the keyboard (the launcher, the capture UI) keeps it |
 
 ### Who takes an event first
 
@@ -154,6 +156,7 @@ capture UI above the launcher.
 |---|---|
 | A locked session | Everything ([../shell/lock.md](../shell/lock.md)); no UI below it is reached |
 | A chord being recorded | Every key |
+| A window with an active shortcuts inhibitor | Every key but VT switching, while it has the keyboard; a compositor UI above it that holds the keyboard takes the keys first |
 | The capture UI | Every key while its picker, toolbar or countdown is up; the pointer, a touch, the pen and a scroll wherever its picker, toolbar or thumbnail is; every swipe and pinch while it holds the keyboard ([../apps/capture.md](../apps/capture.md)) |
 | The launcher | Every key while it is open; the pointer, a touch and the pen on the output it is open on (a press outside its panel closes it); a scroll over its panel ([../apps/launcher.md](../apps/launcher.md)) |
 | The overview, then the bindings | What is left |

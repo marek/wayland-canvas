@@ -111,6 +111,7 @@ foreach xml : [
 	wl_protocol_dir / 'staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml',
 	wl_protocol_dir / 'staging/ext-image-capture-source/ext-image-capture-source-v1.xml',
 	wl_protocol_dir / 'staging/ext-image-copy-capture/ext-image-copy-capture-v1.xml',
+	wl_protocol_dir / 'unstable/keyboard-shortcuts-inhibit/keyboard-shortcuts-inhibit-unstable-v1.xml',
 	'protocols/wlr-foreign-toplevel-management-unstable-v1.xml',
 	'protocols/wlr-gamma-control-unstable-v1.xml',
 	'protocols/wlr-layer-shell-unstable-v1.xml',
@@ -264,6 +265,7 @@ core_lib = static_library(
 		'src/input/input.cpp',
 		'src/input/pointer_router.cpp',
 		'src/input/shortcut_capture.cpp',
+		'src/input/shortcut_inhibit.cpp',
 		'src/input/super_tap.cpp',
 		'src/input/tablet.cpp',
 		'src/input/touch.cpp',
@@ -522,6 +524,7 @@ scenarios = ['gestures', 'input',
 	'outputs',
 	'quit',
 	'quitstuck',
+	'protocols',
 	# adds the capture core, the capture protocols and the portal; skips its
 	# portal phase itself when the tooling is missing
 	'sharing', 'foreign', 'bar', 'session']
@@ -688,6 +691,17 @@ if runnable.length() > 0
 		dependencies: [xcb],
 	)
 	scenario_env.set('CANVAS_X11_CLIENT', x11_client.full_path())
+	# A keyboard client of the scenarios' own: it reports the keys that reach
+	# it and asks for keyboard-shortcuts-inhibit, so "the window got every
+	# key" is read from what it received.
+	seat_client = executable(
+		'seat-client',
+		'tests/clients/seat-client.c',
+		client_protocols,
+		c_args: ['-Wno-unused-parameter'],
+		dependencies: [wayland_client],
+	)
+	scenario_env.set('CANVAS_SEAT_CLIENT', seat_client.full_path())
 	if standins_py != ''
 		scenario_env.set('CANVAS_BAR_STANDIN_PY', standins_py)
 		scenario_env.set(

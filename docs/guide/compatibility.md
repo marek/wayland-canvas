@@ -14,7 +14,8 @@ hyprlock work too), wlr-gamma-control (wlsunset, gammastep), wlr-output-power-ma
 dpms commands), data-control,
 primary selection,
 viewporter, fractional-scale, presentation-time, single-pixel-buffer, idle-notify,
-idle-inhibit, virtual-keyboard.
+idle-inhibit, virtual-keyboard, keyboard-shortcuts-inhibit (a virtual machine
+or a remote desktop keeps every shortcut while it has the keyboard).
 
 ## Limitations
 
