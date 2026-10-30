@@ -118,7 +118,7 @@ shows as one screen.
 | `settingsPages` | A new contribution kind in the plugin model: a page of the settings window, shown as a tab and given its own plugin's `api`; the window knows nothing of the plugin, as with declared settings |
 | `canvas.remote` | The Remote page, the accounts file in the plugin's storage, the `connect` action, the Test button |
 | `wayland-canvas-remote` | A program of its own in `src/remote/`, C++26 like the compositor, on a glib main loop that carries the RFB connection, libsecret and the Wayland socket together; its RFB client is its own code, on OpenSSL's libcrypto and zlib |
-| A session's state | Written by the session to `$XDG_RUNTIME_DIR/wayland-canvas-remote/<account>.json` (state, reason, pid) and removed at its end; the page reads it as it opens and follows it while open, so a shell reload loses nothing. A session that fails also says why in a notification |
+| A session's state | Written by the session to `$XDG_RUNTIME_DIR/wayland-canvas-remote/<account>.json` (state, reason, pid), whole and renamed; at its end it says ended and why, so the row says why the last session ended after a shell reload too. The page reads it as it opens and follows it while open, so a shell reload loses nothing. A session that fails also says why in a notification |
 
 A program of its own, because its windows are xdg-shell toplevels and every
 window rule holds for them with no remote-only code in the compositor; because

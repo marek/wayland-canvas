@@ -136,7 +136,7 @@ anywhere a plugin action runs, a chord in `[actions]` among them
 | Subject | Rule |
 |---|---|
 | Typing | A key goes to the machine as the symbol it types here |
-| A Mac's modifiers | As a Mac keyboard lies them unless the account's Keys option names others: Ctrl is Control, Alt is Command, Right Alt is Option, and Super stays the compositor's |
+| A Mac's modifiers | The account's Keys option: Alt is Command, the default, lies them as a Mac keyboard does (Ctrl is Control, Alt is Command, Right Alt is Option); Ctrl is Command lies them for a PC habit (Ctrl is Command, Alt is Option, Right Alt is Control). Super stays the compositor's either way |
 | Copy and paste | Super+C and Super+V copy and paste in a Mac's window as in any other: the session turns the keys they send, Ctrl+Insert and Shift+Insert, into Command+C and Command+V ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)) |
 
 ### Clipboard
