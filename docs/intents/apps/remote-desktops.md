@@ -57,6 +57,11 @@ session ends. A Windows machine is reached over RDP through FreeRDP.
   ([../workspace/session-services.md](../workspace/session-services.md)): the
   page stores it, the session reads it, and it is never written to a file, a
   command line or the environment.
+- **Through SSH by default.** Apple's login protects the password, not the
+  session: after it, keys and picture travel in the clear. A session
+  therefore reaches Screen Sharing through Remote Login, which carries it
+  encrypted; an account on a trusted network may connect directly, and the
+  page says what that gives up.
 - **The page is the plugin's.** `canvas.remote` contributes the Remote page
   to the settings window, which knows nothing of accounts
   ([../shell/settings.md](../shell/settings.md)).
@@ -73,6 +78,7 @@ session ends. A Windows machine is reached over RDP through FreeRDP.
 | User | The account to log in as; on a Mac, a macOS account, through Apple's own login |
 | Password | Kept in the keyring under the account |
 | Windows | One by one, or one screen |
+| Connection | Through Remote Login, the default, or directly to Screen Sharing |
 | Keys | The local keys that type the Mac's Command, Option and Control ([Keys](#keys)) |
 | Clipboard | Shared or not |
 
@@ -106,8 +112,10 @@ anywhere a plugin action runs, a chord in `[actions]` among them
 
 | Subject | Rule |
 |---|---|
-| Which | Each of the machine's ordinary windows is a window on the canvas; its menus and tooltips open as popups of it |
+| Which | Each of the machine's ordinary windows is a window on the canvas, and its menus and tooltips open as popups of it; a Mac's menu bar is a window of its own, so every app's menus stay reachable, and its Dock is left out |
 | Title | The remote window's title, else its app's name |
+| Icon | The remote app's own icon, in the app bar and the switcher, read from the Mac over Remote Login |
+| Opening | As any new window ([../windows/window-management.md](../windows/window-management.md)) |
 | Size | The remote window's, at the remote screen's density: a Retina Mac's windows are drawn one to one at 100 % on a 2x screen |
 | Following | A window that opens, closes, resizes or is retitled on the machine does the same on the canvas |
 | Moving | A move on the canvas moves nothing on the machine |
@@ -128,7 +136,7 @@ anywhere a plugin action runs, a chord in `[actions]` among them
 | Subject | Rule |
 |---|---|
 | Typing | A key goes to the machine as the symbol it types here |
-| A Mac's modifiers | The account's Keys option names the local keys that are Command, Option and Control |
+| A Mac's modifiers | As a Mac keyboard lies them unless the account's Keys option names others: Ctrl is Control, Alt is Command, Right Alt is Option, and Super stays the compositor's |
 | Copy and paste | Super+C and Super+V copy and paste in a Mac's window as in any other: the session turns the keys they send, Ctrl+Insert and Shift+Insert, into Command+C and Command+V ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)) |
 
 ### Clipboard
@@ -142,7 +150,7 @@ the clipboard here.
 | Part | Built into macOS | Gives |
 |---|---|---|
 | Screen Sharing | The VNC server | The picture and the input; Apple's login with a macOS account's name and password |
-| Remote Login | The SSH server, logged into with the user's own SSH keys and config | The window list, bringing windows to the front, the clipboard |
+| Remote Login | The SSH server, logged into with the user's own SSH keys and config | The encrypted connection to Screen Sharing, unless the account connects directly; the window list, bringing windows to the front, the clipboard, the apps' icons |
 | Screen Recording, granted to Remote Login | A privacy grant | The windows' titles |
 | Accessibility, granted to Remote Login | A privacy grant | Raising, resizing and closing windows |
 
@@ -160,8 +168,9 @@ the clipboard here.
   refused: a wrong password, or an account Screen Sharing (or Remote
   Management, where that is on) does not let in.
 - **An unreachable machine**: the row names the address and what failed.
-- **No window list** (Remote Login refused, or the list unreadable): a session
-  set to one by one shows the screen as one window, and the row says why.
+- **No window list** (Remote Login refused, off for a direct account, or the
+  list unreadable): a session set to one by one shows the screen as one
+  window, and the row says why.
 - **No keyring** (no Secret Service, or one that refuses): the page keeps no
   password and says so.
 - **The Mac locked or at its login window**: there are no windows to list; the

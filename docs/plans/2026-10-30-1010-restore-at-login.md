@@ -38,6 +38,10 @@ Settled:
 
 - What a login brings back is tied to the state at logout, with a choice on
   the Session page between that, a saved session and nothing.
+- Decided: reopening what was open at logout is the default; the state is
+  kept current while the session runs, so a crash or a power cut loses
+  little; an app with no desktop entry is not relaunched; reopening nothing
+  gives a fresh canvas; no list of apps never reopened in this build.
 - This plan is built before
   [2026-10-30-0933-remote-desktops.md](2026-10-30-0933-remote-desktops.md);
   a remote session takes part through a box of that plan.
@@ -100,6 +104,7 @@ sight.
 
 | Moment | Saved |
 |---|---|
+| While the session runs | After each change, at most once every few seconds (a constant in `src/core/config.h`), so a crash or a power cut brings back the state just before it |
 | Log out, the quit chord's asking path, `quit` | Before any window is asked to close |
 | A shutdown or restart from anywhere: the power panel, `systemctl`, the power button | On logind's `PrepareForShutdown`, under a delay lock the compositor holds until the file is written |
 | Save now on the Session page | The saved session alone, the one the saved choice opens |
@@ -133,12 +138,12 @@ Each is written whole to a temporary file and renamed through `fs::` in
 
 ## Decisions for the user
 
-- [ ] The default for `restore`: reopen what was open at logout, or reopen nothing, as every login does today — proposed reopen at logout (the user to decide)
-- [ ] A switch on the Log out confirmation, as macOS asks to reopen windows when logging back in, beside the setting, or the setting alone — proposed the setting alone (the user to decide)
-- [ ] After a crash or a power cut: the state kept current while the session ran (written after each change, at most once every few seconds), or the state of the last clean ending — proposed kept current (the user to decide)
-- [ ] Apps with no desktop entry: not relaunched, their places kept for when they start, or relaunched by the command line they ran with, which is also how a remote session or an app started from a script would come back — proposed not relaunched (the user to decide)
-- [ ] Desktops and views when nothing is reopened: a fresh canvas as today, or desktops and views kept whatever the choice — proposed a fresh canvas (the user to decide)
-- [ ] A list of apps a login never reopens, as KDE has — proposed not in this build (the user to decide)
+- [x] The default for `restore` (decided: reopen what was open at logout)
+- [ ] A switch in the power panel's inline Log out question (its Cancel and Log out row, no popup), as macOS asks to reopen windows when logging back in, beside the setting, or the setting alone; the quit chord's second press has nowhere to carry one — proposed the setting alone (the user to decide)
+- [x] After a crash or a power cut (decided: the state kept current while the session runs, written after each change at most once every few seconds)
+- [x] Apps with no desktop entry (decided: not relaunched; a window of one that opens while the restore lasts still takes its place)
+- [x] Desktops and views when nothing is reopened (decided: a fresh canvas, desktop 1 alone, as today)
+- [x] A list of apps a login never reopens (decided: not in this build)
 
 ## Intents
 
@@ -150,14 +155,14 @@ Each is written whole to a temporary file and renamed through `fs::` in
 - [ ] The state model beside the session environment in `src/platform/`: desktops, views, apps and windows as one JSON document, written whole and renamed; read back with every field checked, a file that fails set aside beside itself and the login starting fresh
 - [ ] Saving at every ending the compositor runs (log out, the quit chord's asking path, `quit`) before any window is asked to close, and frozen from then on
 - [ ] logind's `PrepareForShutdown` under a delay inhibitor lock, so a restart or power off from the power panel or anywhere else saves before the session stops; the lock released as soon as the file is written
-- [ ] Kept current while the session runs, if so decided: a write after a change, no more often than a constant allows, never once the session is ending
+- [ ] Kept current while the session runs: a write after a change, no more often than a constant allows, never once the session is ending
 - [ ] Only a login: a nested or headless run neither reads nor writes the files; an option lets a scenario's run own scratch ones
 - [ ] Save now: `session.save` over the control socket writes the saved session, and the settings report the time of the last save
 
 ## Coming back
 
 - [ ] Desktops and views restored before the first window maps; a screen that is not there is skipped and its desktops stay on the canvas; the start-up rule for desktop 1 applies when nothing comes back
-- [ ] Relaunching: each app through the launcher's launch path, its entry's Exec without file arguments and `Terminal=true` honoured; an app an autostart entry starts is skipped; a missing entry or a failed start drops that app's places
+- [ ] Relaunching: each app through the launcher's launch path, its entry's Exec without file arguments and `Terminal=true` honoured; an app an autostart entry starts is skipped; an app with no entry is not relaunched, and a failed start drops that app's places
 - [ ] The desktop entry an app id names, by one rule: the compositor's, handed to the app bar in the window list so the two never disagree
 - [ ] Matching windows to places: the protocol, the launch trace, the app id, a matching title first, each place taken once; the restore ending when every app has its windows back or its time has passed
 - [ ] Placing a restored window: its canvas box, maximized and fullscreen by their own rules (fullscreen on a desktop of its own), minimized onto the shelf, its slice on a tiled desktop's board, the stacking order, and the focus on the window that had it

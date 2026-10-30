@@ -25,9 +25,11 @@ was open when the last session ended, a session saved on purpose, or nothing.
   ([../apps/desktop-entries.md](../apps/desktop-entries.md)). Every other
   app's windows are matched to their places by the app they belong to, so no
   app needs anything private to wayland-canvas to come back.
-- **The state is the one the session ended with.** It is saved before any
-  window is asked to close and frozen from then on: windows closing as the
-  session ends, and clients dying under a shutdown, never leave it.
+- **The state is the one the session ended with.** It is kept current while
+  the session runs, saved again before any window is asked to close, and
+  frozen from then on: windows closing as the session ends, and clients dying
+  under a shutdown, never leave it, and a crash or a power cut loses only its
+  last few seconds.
 - **A window's place is its canvas position.** Its desktop and its board are
   derived from it when it comes back, as at any other time
   ([../canvas/desktops.md](../canvas/desktops.md)). The desktops come back
@@ -52,9 +54,9 @@ was open when the last session ended, a session saved on purpose, or nothing.
 
 | `[session] restore` | A login |
 |---|---|
-| `logout` | Brings back the state the last session ended with |
+| `logout`, the default | Brings back the state the last session ended with |
 | `saved` | Brings back the session saved last with Save now |
-| `off` | Reopens no app |
+| `off` | Reopens no app: the canvas starts fresh, desktop 1 alone, as at a first start |
 
 The Session page shows the three as one choice, with Save now beside the
 saved one and the time of the last save
@@ -67,7 +69,7 @@ saved one and the time of the last save
 |---|---|---|
 | Desktops | Each frame: its number, scale, tiling switch and board | Before any window maps |
 | Views | Each screen's camera, by the output's name | When that screen comes up |
-| Apps | Each app with a window open, as the desktop entry its app id names | Reopened through the launcher's path: the entry's Exec without file arguments, `Terminal=true` honoured; an app an autostart entry starts is not started again |
+| Apps | Each app with a window open, as the desktop entry its app id names | Reopened through the launcher's path: the entry's Exec without file arguments, `Terminal=true` honoured; an app an autostart entry starts is not started again, and an app with no desktop entry is not started |
 | Windows | Canvas box, maximized, fullscreen, minimized, its slice, the stacking order, which one had the focus | As each window maps, by the matching below |
 
 ### Matching a window to its place
@@ -76,7 +78,7 @@ saved one and the time of the last save
 |---|---|
 | 1 | The protocol: an app that asks for a window back by its name in its session gets that window's place |
 | 2 | The launch trace: a window whose process, or an ancestor, the restore launched takes its app's next place, a matching title first ([../windows/window-management.md](../windows/window-management.md) traces a launch from the overview the same way) |
-| 3 | The app id: a window of a reopened app that cannot be traced (started over D-Bus, handed to an instance already running) takes a remaining place of its app |
+| 3 | The app id: a window that cannot be traced to a launch (started over D-Bus, handed to an instance already running, or an app with no desktop entry started by hand) takes a remaining place of its app |
 | 4 | Anything else is a new window |
 
 Each place is taken once. The restore lasts until every reopened app has its
@@ -95,6 +97,7 @@ the places still unclaimed are then dropped.
 
 | Moment | Saved |
 |---|---|
+| While the session runs | After each change, at most once every few seconds (a constant in `src/core/config.h`) |
 | Log out, the quit chord's asking path, `quit` | Before any window is asked to close ([../platform/ipc.md](../platform/ipc.md)) |
 | A shutdown or restart from anywhere: the power panel, `systemctl`, the power button | On logind's `PrepareForShutdown`, under a delay lock the compositor holds until the file is written |
 | Save now | The saved session alone |
