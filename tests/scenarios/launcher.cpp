@@ -301,9 +301,10 @@ Result custom_entry_opened_foot() {
 Result keys_are_the_lists_ends() {
 	Apps apps;
 	apps.load();
-	ends_are_markers = !apps.items().empty()
-		&& apps.items().front().name == "!Home Marker"
-		&& apps.items().back().name == "~End Marker";
+	const std::vector<std::size_t> listed = apps.search("");
+	ends_are_markers = !listed.empty()
+		&& apps.entries()[listed.front()].name == "!Home Marker"
+		&& apps.entries()[listed.back()].name == "~End Marker";
 	check(ends_are_markers, "the Home and End entries are the whole list's first and last");
 	return after(100);
 }

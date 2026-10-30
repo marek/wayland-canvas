@@ -20,6 +20,9 @@ struct window {
 	uint32_t colour;
 	int mapped; // a buffer has been committed
 	int closed; // the compositor asked it to close, and it is gone
+	// Set before the first commit when not NULL; NULL leaves the window with
+	// no app id.
+	const char *app_id;
 	// Called once, when the window first has a buffer.
 	void (*on_map)(struct window *window);
 	void *data;
@@ -109,6 +112,9 @@ static void window_open(struct window *window, struct wl_compositor *compositor,
 	window->toplevel = xdg_surface_get_toplevel(window->xdg);
 	xdg_toplevel_add_listener(window->toplevel, &window_toplevel_listener, window);
 	xdg_toplevel_set_title(window->toplevel, title);
+	if (window->app_id != NULL) {
+		xdg_toplevel_set_app_id(window->toplevel, window->app_id);
+	}
 	if (decorations != NULL) {
 		window->decoration = zxdg_decoration_manager_v1_get_toplevel_decoration(
 			decorations, window->toplevel);

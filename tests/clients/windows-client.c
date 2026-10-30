@@ -2,7 +2,8 @@
 // windows on a desktop than foot is worth starting for. Opens --count=<n>
 // small solid xdg toplevels (default 1) titled <prefix>-1 ... <prefix>-<n>
 // (--prefix=<text>, default "win"), --size=<w>x<h> (160x100), each of
-// --colour=<hex>. Prints "MAPPED <k>" as the k-th window maps. SIGTERM ends it.
+// --colour=<hex>, and with --app-id=<text> named by that app id (none by
+// default). Prints "MAPPED <k>" as the k-th window maps. SIGTERM ends it.
 #define _GNU_SOURCE
 #include <poll.h>
 #include <signal.h>
@@ -58,6 +59,7 @@ static void handle_sigterm(int signal) {
 int main(int argc, char **argv) {
 	int count = 1, width = 160, height = 100;
 	const char *prefix = "win";
+	const char *app_id = NULL;
 	uint32_t colour = 0xff3366cc;
 	for (int i = 1; i < argc; i++) {
 		if (strncmp(argv[i], "--count=", 8) == 0) {
@@ -68,6 +70,8 @@ int main(int argc, char **argv) {
 			sscanf(argv[i] + 7, "%dx%d", &width, &height);
 		} else if (strncmp(argv[i], "--colour=", 9) == 0) {
 			colour = (uint32_t)strtoul(argv[i] + 9, NULL, 16) | 0xff000000;
+		} else if (strncmp(argv[i], "--app-id=", 9) == 0) {
+			app_id = argv[i] + 9;
 		}
 	}
 	struct wl_display *display = wl_display_connect(NULL);
@@ -90,6 +94,7 @@ int main(int argc, char **argv) {
 		char title[64];
 		snprintf(title, sizeof title, "%s-%d", prefix, i + 1);
 		windows[i].on_map = window_mapped;
+		windows[i].app_id = app_id;
 		window_open(&windows[i], compositor, wm_base, shm, decorations, title, width,
 			height, colour);
 	}

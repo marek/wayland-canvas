@@ -68,8 +68,8 @@ request; responses come in request order.
 | `subscribe` | — | `true`; from then on every event goes to this connection |
 | `launcher.toggle` | `output` (optional; default the output under the cursor) | `true` |
 | `overview.toggle` | `output` (optional, as above) | `true`; an error without an output |
-| `quit` | — | `true`, then the session ends at once, whatever is open |
-| `logout` | — | `true`; every window is asked to close and the session ends once none is left. Windows still open after a wait are counted in a hint, and `logout` again ends the session at once — the asking path of the quit chord ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)), which the power panel's Log out takes |
+| `quit` | — | `true`, then the session ends at once, whatever is open; the state is saved first |
+| `logout` | `reopen` (optional boolean) | `true`; the state is saved, every window is asked to close and the session ends once none is left. Windows still open after a wait are counted in a hint, and `logout` again ends the session at once — the asking path of the quit chord ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)), which the power panel's Log out takes. `reopen`, when given, is the next login's switch, kept with the saved state and used once ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)) |
 | `theme.set` | `mode`: `light` or `dark` | `true`; on the real session (a seat session) the applications' preference follows — [../shell/theme.md](../shell/theme.md) |
 | `surface.place` | `surface` (the layer surface's name); `x`, `y`, `width`, `height` (canvas px) | `true`: that surface is drawn on the plane at the rectangle, pans and zooms with it, and takes input there (below). A name no surface carries yet is remembered for when one does; an error names a rectangle with no area |
 | `surface.unplace` | `surface` | `true`; the surface goes back to being a screen-space layer surface |
@@ -80,6 +80,7 @@ request; responses come in request order.
 | `capture.pick` | `what`: `region`, `window`, `output` or `any`; `output` (optional, as above) | The pick, when the user finishes it: a region `{"output", "x", "y", "w", "h"}` (output-local logical), a window `{"window" (session id), "identifier" (ext-foreign-toplevel)}`, an output `{"output"}` — [../apps/capture.md](../apps/capture.md) |
 | `capture.stop` | — | `true`; an error (`not recording`) with nothing running |
 | `settings.get` | — | The settings (below) |
+| `session.save` | — | `{"savedAt"}`: the live canvas is saved as the saved session, Save now, and its time is answered (ISO 8601 with the zone's offset). An error when the run keeps no session files (a nested or headless one) or the session is ending |
 | `settings.set` | Exactly one of: `scope` (`global` or `overview`), `action` and `keys` (chords; `[]` for none, `null` for the defaults); `commands` (a list of `{"keys", "command"}` replacing the file's commands); `actions` (a list of `{"keys", "action"}`, the action named `<plugin id>/<action id>`, replacing the file's plugin actions); or one setting of `gestures` or `session`, by its param in `settings.get`'s `fields` (a choice's name, a boolean for a switch, a whole number for an integer, 0 for `off` where the setting has it) | The settings, with `moved`: the chords taken from other actions, commands or plugin actions, each `{"scope", "action", "keys"}` with `command` or `pluginAction` when the loser was one of those. Errors name the reason: an unknown scope, action or choice, a chord that does not parse or is not allowed there, a value outside what its setting takes, the file unwritable. Params that name none or several of the above are answered with a usage that lists every param |
 | `shortcut.capture` | `scope`: `global` (the default) or `overview` | `{"keys": "Super+Shift+K"}` once the user presses a chord — `Super` for a tap, `Super Super` for a double tap — `{"keys": null}` when cancelled |
 | `shortcut.cancel` | — | `true`; a capture under way answers `{"keys": null}` |
@@ -117,7 +118,7 @@ settings of [../input/config-file.md](../input/config-file.md):
 | `commands` | `{"keys", "command"}` each |
 | `actions` | `{"keys", "action"}` each: the chord and the `<plugin id>/<action id>` it runs |
 | `gestures` | `swipes` (the preset), `pinchScale`, `mouseScroll`, `touchpadScroll` and `pan` (`natural` or `traditional`), `overviewSwipe` (`up` or `down`), `hopSwipe` (`toward` or `away`) ([../input/gestures.md](../input/gestures.md)) |
-| `session` | `lockIdleMinutes` (0 for never), `nightLight`, `nightLightTemperature` |
+| `session` | `lockIdleMinutes` (0 for never), `nightLight`, `nightLightTemperature`, `restore` (`logout`, `saved` or `off`), and `savedAt`: the time of the last Save now as `session.save` answers it, `null` when there is none (not a setting: `settings.set` does not take it) |
 | `fields` | One entry per `gestures` and `session` param: `section` and `key` (as the file writes them), `kind` (`choice`, `toggle` or `integer`), `default`, and what it takes: a choice's `choices`, an integer's `unit`, `min` and `max` (`min` is 0 where the setting takes `off`). A client draws its controls and checks its input from these, never from a copy of a bound |
 
 
@@ -128,7 +129,7 @@ settings of [../input/config-file.md](../input/config-file.md):
 | `outputs` | `name`, `x`, `y`, `width`, `height` (layout px), `scale`, `view` (the canvas rectangle the output looks at: `x`, `y`, `width`, `height` in canvas px), `usable` (the canvas rectangle of that view the bars and the overview's toolbar and app bar leave free, in canvas px), `overview` (true while the output shows the overview) |
 | `cursor` | `x`, `y` (canvas px), `output` (the output the cursor is on); a read for the moment of the answer — no event carries it, so a client that needs it asks `state` |
 | `desktops` | `id`, `number`, `x`, `y`, `width`, `height` (canvas px) |
-| `windows` | `id` (the session id), `appId`, `title`, `desktop` (its desktop's id, or null on free canvas), `minimized`, `focused`, in the order the windows opened. Where a window is on the canvas is the compositor's to act on, not a client's to read ([../shell/app-bar.md](../shell/app-bar.md)) |
+| `windows` | `id` (the session id), `appId`, `entry` (the id of the desktop entry the app id names — the file name without `.desktop` — by the rule in [../apps/desktop-entries.md](../apps/desktop-entries.md), or null when none), `title`, `desktop` (its desktop's id, or null on free canvas), `minimized`, `focused`, in the order the windows opened. Where a window is on the canvas is the compositor's to act on, not a client's to read ([../shell/app-bar.md](../shell/app-bar.md)) |
 | `recording` | `null`, or `{"path": …}` while a recording runs |
 
 ### Events

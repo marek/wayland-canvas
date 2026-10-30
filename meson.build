@@ -263,10 +263,26 @@ file_watch_lib = static_library(
 	include_directories: src_inc,
 )
 
+# Restore at login's saved session and the files that hold it: JSON and
+# decisions with no live canvas, unit-tested on its own. The keeper and the
+# snapshot, which read the canvas, are the core's.
+restore_lib = static_library(
+	'canvas-restore',
+	'src/restore/saved_session.cpp',
+	'src/restore/session_store.cpp',
+	'src/restore/window_places.cpp',
+	protocol_headers,
+	include_directories: src_inc,
+	link_with: fs_lib,
+	dependencies: core_deps,
+)
+
 core_lib = static_library(
 	'canvas-core',
 	files(
 		'src/apps/apps.cpp',
+		'src/apps/autostart.cpp',
+		'src/apps/entry_lookup.cpp',
 		'src/apps/icons.cpp',
 		'src/apps/launcher.cpp',
 		'src/apps/launcher_layout.cpp',
@@ -319,6 +335,7 @@ core_lib = static_library(
 		'src/platform/image_capture.cpp',
 		'src/platform/lock.cpp',
 		'src/platform/logind.cpp',
+		'src/platform/delay_lock.cpp',
 		'src/platform/layer.cpp',
 		'src/platform/layer_shell.cpp',
 		'src/platform/night_light.cpp',
@@ -335,6 +352,11 @@ core_lib = static_library(
 		'src/render/pass.cpp',
 		'src/render/render.cpp',
 		'src/render/text_cache.cpp',
+		'src/restore/canvas_restore.cpp',
+		'src/restore/relaunch.cpp',
+		'src/restore/session_keeper.cpp',
+		'src/restore/session_snapshot.cpp',
+		'src/restore/window_restore.cpp',
 		'src/windows/decoration.cpp',
 		'src/windows/focus.cpp',
 		'src/windows/foreign_toplevel.cpp',
@@ -352,7 +374,7 @@ core_lib = static_library(
 	include_directories: src_inc,
 	link_with: [geometry_lib, desktop_entry_lib, theme_prefs_lib, session_bus_lib,
 		sandbox_lib, settings_lib, keymap_lib, capture_toolbar_layout_lib, switcher_layout_lib,
-		night_light_ramp_lib, fs_lib, file_watch_lib,
+		night_light_ramp_lib, fs_lib, file_watch_lib, restore_lib,
 		text_lib],
 	dependencies: core_deps,
 )
@@ -448,6 +470,21 @@ unit_tests = {
 		'dependencies': core_deps,
 	},
 	'desktop-entry': {'link_with': desktop_entry_lib},
+	'entry-lookup': {
+		'sources': protocol_headers,
+		'link_with': core_lib,
+		'dependencies': core_deps,
+	},
+	'autostart': {
+		'sources': protocol_headers,
+		'link_with': core_lib,
+		'dependencies': core_deps,
+	},
+	'relaunch': {
+		'sources': protocol_headers,
+		'link_with': core_lib,
+		'dependencies': core_deps,
+	},
 	'switcher-layout': {
 		'link_with': switcher_layout_lib,
 		'dependencies': core_deps,
@@ -483,6 +520,16 @@ unit_tests = {
 	'sandbox': {'link_with': sandbox_lib},
 	'session-services': {'link_with': session_bus_lib},
 	'session-bus': {'link_with': session_bus_lib},
+	'session-store': {
+		'sources': protocol_headers,
+		'link_with': restore_lib,
+		'dependencies': core_deps,
+	},
+	'window-places': {
+		'sources': protocol_headers,
+		'link_with': restore_lib,
+		'dependencies': core_deps,
+	},
 }
 foreach name, unit : unit_tests
 	test(
@@ -566,17 +613,21 @@ scenarios = ['gestures', 'input',
 	'boards', 'controls', 'dragdrop', 'twoscreens',
 	'outputs',
 	'lid',
+	'shutdown',
 	'quit',
 	'quitstuck',
 	'protocols',
+	'savedstate',
+	'restorecanvas',
+	'restorewindows',
 	# adds the capture core, the capture protocols and the portal; skips its
 	# portal phase itself when the tooling is missing
 	'sharing', 'foreign', 'bar', 'session']
 shell_tools = ['qs', 'dbus-daemon', 'pipewire', 'pw-dump', 'pw-cli', 'pw-metadata']
 shell_scenarios = {'bar': [], 'session': ['notify-send']}
-# Scenarios that run a private system bus of their own (the lid's stand-in
-# logind) need a dbus-daemon, not the shell.
-bus_scenarios = ['lid']
+# Scenarios that run a private system bus of their own (the stand-in logind of
+# the lid and of the shutdown) need a dbus-daemon, not the shell.
+bus_scenarios = ['lid', 'shutdown']
 tools_found = {}
 standins_checked = false
 standins_py = ''
@@ -603,7 +654,7 @@ foreach scenario : scenarios
 	if missing.length() > 0
 		lacks += 'not on PATH: ' + ', '.join(missing)
 	endif
-	if scenario == 'lid' and not libsystemd.found()
+	if bus_scenarios.contains(scenario) and not libsystemd.found()
 		lacks += 'libsystemd is not installed'
 	endif
 	if lacks.length() == 0 and shell_scenarios.has_key(scenario)
@@ -671,7 +722,8 @@ if runnable.length() > 0
 	)
 	scenario_env.set('CANVAS_OUTPUT_POWER_CLIENT', output_power_client.full_path())
 	# A logind of the scenarios' own, on a private system bus: the lid and the
-	# sleep delay are proven without the machine's logind. Needs sd-bus.
+	# sleep and shutdown delays are proven without the machine's logind. Needs
+	# sd-bus.
 	if libsystemd.found()
 		logind_standin = executable(
 			'logind-standin',
@@ -907,6 +959,29 @@ if runnable.length() > 0
 			# so it gets the bar phases' time on a loaded machine
 			test(scenario, exe, suite: 'scenarios',
 				timeout: scenario == 'session' ? 300 : 180, env: scenario_env)
+			# savedstate also runs the way a nested or headless compositor
+			# does, which owns no session files
+			if scenario == 'savedstate'
+				test('savedstate-plain', exe, args: ['plain'], suite: 'scenarios',
+					timeout: 180, env: scenario_env)
+			endif
+			# restorecanvas runs with both screens, with one of them, and with
+			# no session file
+			if scenario == 'restorecanvas'
+				foreach variant : ['one', 'none']
+					test('restorecanvas-' + variant, exe, args: [variant], suite: 'scenarios',
+						timeout: 180, env: scenario_env)
+				endforeach
+			endif
+			# restorewindows runs with the session the last one ended with
+			# (a session.json), with the saved one (restore = saved and a
+			# saved-session.json), and with restore = off
+			if scenario == 'restorewindows'
+				foreach variant : ['saved', 'off']
+					test('restorewindows-' + variant, exe, args: [variant], suite: 'scenarios',
+						timeout: 180, env: scenario_env)
+				endforeach
+			endif
 			continue
 		endif
 		# Each bar phase is a test of its own after the bring-up every run

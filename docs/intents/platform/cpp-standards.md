@@ -89,6 +89,7 @@ stays at the root.
 | `src/input/` | Devices and the seat; the pointer's routing, the Super tap, shortcut capture, drag and drop and the X wait queue, one class each; gestures, touch, the pen, pointer grabs, key bindings |
 | `src/render/` | The painter, the drawing primitives of a render pass, the hint and text drawing |
 | `src/platform/` | The outputs (`Outputs`: the list and the questions asked across it) and the layer-shell global (`LayerShell`), layer surfaces, the plugin surfaces on the plane (`CanvasSurfaces`: their places, their stacking order), the control socket, the session environment (the bus hand-over and the services a login starts and stops) |
+| `src/restore/` | Restore at login: the saved session and its JSON, the store that owns the session files, the snapshot of the live canvas and the keeper that keeps the state current and freezes it at an ending |
 | `src/apps/` | The launcher, installed applications, icons, desktop entries |
 | `src/shell/` | Helper programs the shell's plugins run as child processes (the agents panel's usage collector) |
 

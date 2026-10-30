@@ -172,6 +172,27 @@ uint32_t Outputs::free_bit() const {
 	return ~used & (used + 1);
 }
 
+void Outputs::start_view(Output &output) {
+	// A screen the last session had comes back to its view, whatever it
+	// holds: a view of free canvas is as it was.
+	if (std::optional<Camera> saved = server_.canvas_restore.take_view(output.wlr->name)) {
+		output.camera.jump(*saved);
+		return;
+	}
+	// The canvas starts out aligned with the output layout.
+	output.camera.jump(Camera{
+		.cx = output.lx + output.width / 2.0,
+		.cy = output.ly + output.height / 2.0,
+		.zoom = 1,
+	});
+	// An output comes up on a desktop of its own: where its view holds
+	// none, the next number is made there.
+	if (server_.canvas.desktops.best_overlap(output.viewport()) == nullptr) {
+		server_.canvas.desktops.create(
+			wlr_box{output.lx, output.ly, output.width, output.height});
+	}
+}
+
 void Outputs::handle_new_output(wlr_output *wlr) {
 	if (wlr->non_desktop) {
 		return;
@@ -206,18 +227,7 @@ void Outputs::handle_new_output(wlr_output *wlr) {
 	wlr_output_layout_add_auto(server_.output_layout, wlr);
 	update_output_geometry(output);
 	server_.outputs_changed();
-	// The canvas starts out aligned with the output layout.
-	output.camera.jump(Camera{
-		.cx = output.lx + output.width / 2.0,
-		.cy = output.ly + output.height / 2.0,
-		.zoom = 1,
-	});
-	// An output comes up on a desktop of its own: where its view holds
-	// none, the next number is made there.
-	if (server_.canvas.desktops.best_overlap(output.viewport()) == nullptr) {
-		server_.canvas.desktops.create(
-			wlr_box{output.lx, output.ly, output.width, output.height});
-	}
+	start_view(output);
 	wlr_log(WLR_INFO, "output %s: %dx%d logical at scale %.2f", wlr->name,
 		output.width, output.height, wlr->scale);
 	output.visibility_changed();

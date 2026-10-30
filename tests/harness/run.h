@@ -28,9 +28,9 @@ namespace harness {
 extern std::optional<Server> server;
 
 // Makes the scenario's scratch directory, points the compositor at the
-// headless backend and its config at <scratch>/xdg-config. False, explained
-// on stderr, when a variable of `required_env` (the paths meson passes to
-// the scenarios) is not set.
+// headless backend, its config at <scratch>/xdg-config and its saved state at
+// <scratch>/xdg-state. False, explained on stderr, when a variable of
+// `required_env` (the paths meson passes to the scenarios) is not set.
 bool begin(std::string_view scenario, std::initializer_list<const char *> required_env);
 
 // Points the compositor at the headless backend: what begin() does besides

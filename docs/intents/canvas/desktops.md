@@ -44,8 +44,9 @@ dialog aside: it floats over the window it blocks
 - **Ids are the smallest unused number**, matching Windows' virtual
   desktop numbering that `Super+1..9` addresses
   ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)).
-  The one exception is a desktop `Super+N` makes, which takes the number
-  N it was asked for, so the chord's promise holds.
+  The exceptions are a desktop `Super+N` makes, which takes the number N it
+  was asked for, so the chord's promise holds, and the desktops a login brings
+  back, which keep the numbers they had, so a saved window finds its desktop.
 - **Scale and tiling belong to the desktop**, not to the screen or a
   window, so going to a desktop brings its scale and its layout with it.
   A free view has neither: asking a free view for a scale or for tiling
@@ -65,9 +66,9 @@ dialog aside: it floats over the window it blocks
 | Appearance | A dashed outline |
 | Membership | A window belongs to the desktop its frame centre lies in, or to the tiled desktop whose board holds it |
 | Overlapping frames | The topmost frame containing the centre owns the window |
-| First desktop | Desktop 1 exists from the start, at the first output's initial view |
-| A screen of its own | an output whose view holds no desktop when it comes up, at startup or plugged in later, gets the smallest unused number there, at its layout box ([../platform/outputs.md](../platform/outputs.md)) |
-| Ids | Smallest unused number; a desktop `Super+N` makes is numbered N |
+| First desktop | Desktop 1 exists from the start, at the first output's initial view, unless a login brings desktops back: the desktops the last session ended with take its place, each numbered, framed, scaled and tiled as it was, before any window maps ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)) |
+| A screen of its own | an output whose view holds no desktop when it comes up, at startup or plugged in later, gets the smallest unused number there, at its layout box; a screen a login brings a view back for comes up on that view instead ([../platform/outputs.md](../platform/outputs.md)) |
+| Ids | Smallest unused number; a desktop `Super+N` makes is numbered N, and one a login brings back keeps its number |
 
 ### Create
 

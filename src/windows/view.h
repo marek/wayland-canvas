@@ -4,9 +4,11 @@
 #include <functional>
 #include <optional>
 #include "canvas/desktop.h"
+#include "restore/window_places.h"
 #include "windows/decoration.h"
 #include "windows/foreign_toplevel.h"
 #include "windows/launches.h"
+#include "windows/window_mode.h"
 #include "windows/view_kind.h"
 #include "core/geometry.h"
 #include "core/util.h"
@@ -18,14 +20,6 @@ class X11View;
 // A size a window limits itself to; 0 in a dimension is no limit.
 struct SizeLimit {
 	int width = 0, height = 0;
-};
-
-// What a window is showing as; one at a time. `normal` is the window's own
-// box, any other fills an area the compositor picks (windows/placement.cpp).
-enum class WindowMode {
-	normal,
-	maximized, // the output's usable area, the title bar kept
-	fullscreen, // the whole output, no decorations
 };
 
 // A window's place on a tiled desktop's board: the desktop, and its slice of
@@ -182,6 +176,11 @@ public:
 	// from: the window opens there. Traced at each initial commit while the
 	// launch is recent (config::launch_trace_ms), dropped once it has mapped.
 	std::optional<LaunchSpot> launched_for;
+	// The place a restore at login gave the window at its first commit: it
+	// opens as saved, takes its place in the saved stack and keeps the focus
+	// off until the restore ends (restore/window_restore.h). Dropped when the
+	// restore has ended and the window has mapped, and on unmap.
+	std::optional<restore::Place> restored;
 	// Stable id for the IPC world (capture picks and sharing), assigned in
 	// the constructor.
 	uint64_t session_id = 0;
@@ -216,6 +215,10 @@ private:
 	// the old mode off, the new one on.
 	void switch_mode(WindowMode want);
 	void announce_mode(WindowMode of, bool on);
+	// The first commit of a window that took a saved place: its box and its
+	// size in the first configure, maximized or fullscreen through their own
+	// paths.
+	void open_restored();
 
 	// Created on map, closed on unmap.
 	ForeignToplevel foreign_;

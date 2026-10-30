@@ -33,6 +33,11 @@ enum class Reach { scope, overview, everywhere };
 // into the gesture code. The order is the order of that setting's names.
 enum class SwipePreset { three_finger_hops, four_finger_hops, off };
 
+// What a login brings back, as the `restore` setting chose: the state the last
+// session ended with, the session saved with Save now, or nothing. The order
+// is the order of that setting's names.
+enum class RestoreChoice { logout, saved, off };
+
 // One action of the registry (docs/intents/input/config-file.md), in registry
 // order. `group` and `label` are only how the settings window names it:
 // where its chords apply is `reach`.
@@ -124,6 +129,7 @@ struct Resolved {
 	bool mouse_flat{};    // the acceleration profile: flat, else adaptive
 	bool touchpad_flat{};
 	bool left_handed{};
+	RestoreChoice restore{};
 	int lock_idle_minutes{}; // 0: no idle lock
 	int screen_off_idle_minutes{}; // 0: the screens never turn off on idle
 	bool night_light{};
@@ -156,7 +162,7 @@ struct Field {
 	bool off = false;         // an integer: `off` is 0, and the only way the file writes it
 	int fallback = 0;         // the value while the file does not say; a text's is empty
 	std::variant<bool Resolved::*, int Resolved::*, SwipePreset Resolved::*,
-		std::string Resolved::*> member;
+		RestoreChoice Resolved::*, std::string Resolved::*> member;
 
 	// A choice's names; a toggle's, off then on.
 	std::span<const std::string_view> values() const {
@@ -262,6 +268,11 @@ inline constexpr auto fields = std::to_array<Field>({
 	{.section = "input", .key = "left-handed", .param = "leftHanded",
 		.help = "swaps the left and right buttons of the mouse and the touchpad",
 		.kind = Kind::toggle, .member = &Resolved::left_handed},
+	{.section = "session", .key = "restore", .param = "restore",
+		.help = "what a login brings back: what was open when the last session ended, "
+			"the session saved with Save now, or nothing",
+		.kind = Kind::choice, .names = {"logout", "saved", "off"},
+		.member = &Resolved::restore},
 	{.section = "session", .key = "lock-idle", .param = "lockIdleMinutes",
 		.help = "minutes of idleness before the screen locks",
 		.kind = Kind::integer, .unit = "minutes", .min = 1,

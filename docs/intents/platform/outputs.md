@@ -18,8 +18,9 @@ move because of it — they live on the canvas, not on any output.
 | Layout | outputs are arranged in a global layout; the pointer position is measured in layout coordinates, and each output knows its own layout position |
 | Neighbours | the screen "that way" from another is the layout's adjacent output in that direction, of several the one nearest to where the window stands; none that way, nothing. The move-to-screen keys use it ([../canvas/desktops.md](../canvas/desktops.md)) |
 | Membership | nothing about a window is per-output: a window lives at a canvas position and is shown by whichever outputs' viewports cover it |
-| Desktop 1 | the first output creates Desktop 1 at its initial view ([../canvas/desktops.md](../canvas/desktops.md)) |
+| Desktop 1 | the first output creates Desktop 1 at its initial view, unless a login brings the last session's desktops back ([../canvas/desktops.md](../canvas/desktops.md)) |
 | A screen of its own | an output whose view holds no desktop when it comes up, at startup or plugged in later, gets one there: the smallest unused number, at the output's layout box ([../canvas/desktops.md](../canvas/desktops.md)) |
+| View at a login | a login that brings the last session back gives each screen the view it had, found by the output's name, as the screen comes up, at startup or plugged in later, and once per name; a screen with no saved view starts as a new one; the view of a screen that does not come up is skipped, and its desktops stay on the canvas ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)) |
 | Power | an output is on unless some reason holds it off; the reasons are separate bits with one owner each, so none overrides another (below) |
 | Configuration | a client that configures outputs (`wlr-randr`, `kanshi`, `wdisplays`) sets each output's mode, scale, transform, position and on/off at run time; it goes through the same owner as power (below) |
 | Usable area | a screen-sized box inset by that output's layer surfaces' exclusive zones; maximized windows, tiled windows and new windows keep inside it ([../windows/window-management.md](../windows/window-management.md)) |

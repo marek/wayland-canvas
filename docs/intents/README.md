@@ -64,7 +64,7 @@ their values.
 | [windows/switcher.md](windows/switcher.md) | Alt+Tab: the window list and its order, minimized windows last, opening, keys, pointer, the quick tap, going; the focus keys |
 | [apps/launcher.md](apps/launcher.md) | Opening, layout, search ranking, keys, pointer, launching, Terminal=true |
 | [apps/capture.md](apps/capture.md) | Shots and recordings: the key chords, the region/window/output picker, the toolbar, the thumbnail, the recorder |
-| [apps/desktop-entries.md](apps/desktop-entries.md) | The standard XDG entry as the way to add items, precedence, overrides, TryExec, Exec quoting, icon theme lookup order |
+| [apps/desktop-entries.md](apps/desktop-entries.md) | The standard XDG entry as the way to add items, precedence, overrides, TryExec, Exec quoting, icon theme lookup order, which entry an app id names |
 | [apps/remote-desktops.md](apps/remote-desktops.md) | Remote desktop accounts and the settings window's Remote page, a remote session's windows one by one or its screen as one window, how a Mac (Screen Sharing, Remote Login) and a Windows machine (RDP) are reached, keys, clipboard, passwords |
 | [shell/bar.md](shell/bar.md) | The top bar: look, sections, widgets, click actions, panels, autostart |
 | [shell/plugins.md](shell/plugins.md) | What a plugin is, where plugins are found, the config, the common trigger, the API, the UI kit, the built-in plugins |

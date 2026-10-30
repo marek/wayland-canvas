@@ -213,6 +213,19 @@ inline constexpr const char *terminal_cmd = "exec ${TERMINAL:-foot}";
 // how long wlroots keeps an xdg-activation token.
 inline constexpr double launch_trace_ms = 30000.0;
 
+// The apps a restore at login starts all at once, and each opens its windows
+// within this time of its launch: a cold start of a heavy app on a busy login
+// outlasts launch_trace_ms.
+inline constexpr double restore_launch_trace_ms = 60000.0;
+
+// The desktop name every client sees, XDG_CURRENT_DESKTOP; "wlroots" lets the
+// portal pick its wlroots backend where our portals config is not installed.
+// An autostart entry's OnlyShowIn and NotShowIn are read against it when the
+// variable is unset.
+inline constexpr const char *desktop_names = "wayland-canvas:wlroots";
+// A desktop entry larger than this is read as an empty one.
+inline constexpr std::size_t desktop_entry_max_bytes = 256 * 1024;
+
 // X11 windows through Xwayland (docs/intents/windows/x11.md). Zoomed out,
 // X's pointer is moved back to the middle of X's screen before it comes
 // this close to an edge, in X pixels.
@@ -307,4 +320,21 @@ inline constexpr int screen_off_locked_ms = 60 * 1000;
 // to close once they are asked to before the ones left open are counted.
 inline constexpr int quit_confirm_ms = 3000;
 inline constexpr int quit_close_wait_ms = 5000;
+// Restore at login (docs/intents/workspace/restore-at-login.md): the files
+// live in $XDG_STATE_HOME/<session_state_dir>, and the state the session
+// ends with is kept current by a write at most once in
+// session_keep_interval_ms after a change. A file that cannot be read is set
+// aside under its own name with the suffix.
+inline constexpr const char *session_state_dir = "wayland-canvas";
+inline constexpr const char *session_file = "session.json";
+inline constexpr const char *saved_session_file = "saved-session.json";
+inline constexpr const char *set_aside_suffix = ".bad";
+// A session file larger than this is not read: it is set aside.
+inline constexpr std::size_t session_file_max_bytes = 16 * 1024 * 1024;
+inline constexpr int session_keep_interval_ms = 5000;
+// How long after the start of a login a restore keeps the places of windows
+// that have not come back; the ones still unclaimed are then dropped. As long
+// as its launches are traced (restore_launch_trace_ms), so the last app
+// launched still finds its windows' places.
+inline constexpr int restore_wait_ms = 60 * 1000;
 } // namespace config

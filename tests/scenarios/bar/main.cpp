@@ -38,6 +38,7 @@ constexpr Phase phases[] = {
 	{"handover", bar::handover_steps},
 	{"media", bar::media_steps},
 	{"settings_key", bar::settings_key_steps},
+	// Last: it ends the run, through the log out it confirms.
 	{"power", bar::power_steps},
 };
 
@@ -101,6 +102,9 @@ int main(int argc, char **argv) {
 		return 2;
 	}
 	Options options;
+	// Save now and the Log out question's switch end in the session files, which
+	// only a login or a run that owns them keeps.
+	options.own_session_files = true;
 	int status = harness::run(options, std::move(steps), bar::tear_down);
 	bar::stop_isolation();
 	return status;

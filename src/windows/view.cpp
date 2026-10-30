@@ -352,10 +352,16 @@ void View::handle_map() {
 		return;
 	}
 	place(*this);
-	// A window opened on a tiled desktop joins its board.
-	server.canvas.settle(*this);
+	// A window opened on a tiled desktop joins its board; a restored one
+	// takes the slice it held.
+	if (!server.window_restore.seat(*this)) {
+		server.canvas.settle(*this);
+	}
 	foreign_.open();
-	if (launched_for.has_value() && !shown_anywhere(*this)) {
+	if (restored.has_value()) {
+		// The restore gives the focus when every window is back.
+		server.window_restore.mapped(*this);
+	} else if (launched_for.has_value() && !shown_anywhere(*this)) {
 		// Launched for a spot no output shows (the overview closed
 		// or moved on before it appeared): it opens there without taking the
 		// keyboard from the window in front of the user, and a hint says where.
@@ -382,6 +388,7 @@ void View::handle_unmap() {
 	mode = WindowMode::normal;
 	tiled = false;
 	board_seat.reset();
+	restored.reset();
 	settle_pending = false;
 	saved = wlr_box{0, 0, 0, 0};
 	drop_resize();
@@ -396,6 +403,13 @@ void View::handle_unmap() {
 void View::handle_first_commit() {
 	deco.handle_initial_commit();
 	launched_for = server.launches.spot_for(client_pid());
+	// The window of a restore at login that takes a saved place opens as
+	// saved.
+	restored = server.window_restore.claim(*this);
+	if (restored.has_value()) {
+		open_restored();
+		return;
+	}
 	// Until it maps, the frame waits where the window will open: a request
 	// to start maximized or fullscreen, sent before this commit or after
 	// it (foot asks after), fills the area around that spot.
@@ -407,6 +421,22 @@ void View::handle_first_commit() {
 	} else {
 		configure_size(0, 0);
 	}
+}
+
+void View::open_restored() {
+	const wlr_box &box = restored->window.box;
+	if (restored->window.mode == WindowMode::normal) {
+		place(*this);
+		configure_size(box.width, box.height);
+		return;
+	}
+	// The area a maximized or fullscreen window fills is the one of the screen
+	// or desktop its box stood in, found by the box's centre; the box is what
+	// leaving the mode restores.
+	x = box.x + box.width / 2;
+	y = box.y + box.height / 2;
+	set_mode(restored->window.mode);
+	saved = box;
 }
 
 void View::handle_kind_change() {

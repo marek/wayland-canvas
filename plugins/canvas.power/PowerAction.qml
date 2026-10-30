@@ -6,8 +6,8 @@ import WaylandCanvas.Ui
 // turns the row into the question with Cancel and a confirming button for a
 // few seconds (it turns back by itself, and when the panel closes). It runs
 // either a command (`command`, systemctl's) or a compositor method
-// (`method`), and when that fails the row says why - the exit code and what
-// the command wrote - under its label.
+// (`method`, called with `params`), and when that fails the row says why -
+// the exit code and what the command wrote - under its label.
 PanelRow {
 	id: root
 
@@ -18,6 +18,7 @@ PanelRow {
 	property bool confirm: true
 	property var command: []
 	property string method: ""
+	property var params: undefined  // what the method is called with
 	property bool shown: true       // the panel is open
 
 	property bool asking: false
@@ -54,7 +55,7 @@ PanelRow {
 		asking = false
 		failure = ""
 		if (method !== "") {
-			api.compositor.call(method, undefined, function(result, error) {
+			api.compositor.call(method, params, function(result, error) {
 				if (error !== null && error !== undefined) {
 					root.failure = String(error)
 				}

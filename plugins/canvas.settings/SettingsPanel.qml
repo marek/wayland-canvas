@@ -83,6 +83,7 @@ PanelCard {
 
 		SessionTab {
 			model: settingsModel
+			maxHeight: root.listMaxHeight
 		}
 	}
 

@@ -166,19 +166,19 @@ Each is written whole to a temporary file and renamed through `fs::` in
 
 ## The saved state
 
-- [ ] The state model in a folder of its own, `src/restore/`, one class per responsibility (the saved session and its JSON, the store and its files, the snapshot of the live canvas): desktops, views, apps and windows as one JSON document, written whole and renamed; read back with every field checked, a file that fails set aside beside itself and the login starting fresh
-- [ ] Saving at every ending the compositor runs (log out, the quit chord's asking path, `quit`) before any window is asked to close, and frozen from then on
-- [ ] logind's `PrepareForShutdown` under a delay inhibitor lock, so a restart or power off from the power panel or anywhere else saves before the session stops; the lock released as soon as the file is written
-- [ ] Kept current while the session runs: a write after a change, no more often than a constant allows, never once the session is ending
-- [ ] Only a login: a nested or headless run neither reads nor writes the files; an option lets a scenario's run own scratch ones
-- [ ] Save now: `session.save` over the control socket writes the saved session, and the settings report the time of the last save
+- [x] The state model in a folder of its own, `src/restore/`, one class per responsibility (the saved session and its JSON, the store and its files, the snapshot of the live canvas): desktops, views, apps and windows as one JSON document, written whole and renamed; read back with every field checked, a file that fails set aside beside itself and the login starting fresh
+- [x] Saving at every ending the compositor runs (log out, the quit chord's asking path, `quit`) before any window is asked to close, and frozen from then on
+- [x] logind's `PrepareForShutdown` under a delay inhibitor lock, so a restart or power off from the power panel or anywhere else saves before the session stops; the lock released as soon as the file is written
+- [x] Kept current while the session runs: a write after a change, no more often than a constant allows, never once the session is ending
+- [x] Only a login: a nested or headless run neither reads nor writes the files; an option lets a scenario's run own scratch ones
+- [x] Save now: `session.save` over the control socket writes the saved session, and the settings report the time of the last save
 
 ## Coming back
 
-- [ ] Desktops and views restored before the first window maps; a screen that is not there is skipped and its desktops stay on the canvas; the start-up rule for desktop 1 applies when nothing comes back
-- [ ] Relaunching: each app through the launcher's launch path, its entry's Exec without file arguments and `Terminal=true` honoured; an app an autostart entry starts is skipped; an app with no entry is not relaunched, and a failed start drops that app's places
-- [ ] The desktop entry an app id names, by one rule: the compositor's, handed to the app bar in the window list so the two never disagree
-- [ ] Matching windows to places: the protocol, the launch trace, the app id, a matching title first, each place taken once; the restore ending when every app has its windows back or its time has passed
+- [x] Desktops and views restored before the first window maps; a screen that is not there is skipped and its desktops stay on the canvas; the start-up rule for desktop 1 applies when nothing comes back
+- [x] Relaunching: each app through the launcher's launch path, its entry's Exec without file arguments and `Terminal=true` honoured; an app an autostart entry starts is skipped; an app with no entry is not relaunched, and a failed start drops that app's places
+- [x] The desktop entry an app id names, by one rule: the compositor's, handed to the app bar in the window list so the two never disagree
+- [x] Matching windows to places: the launch trace, the app id, a matching title first, each place taken once; the restore ending when every app has its windows back or its time has passed (the protocol's matching is the protocol's box below)
 - [ ] Placing a restored window: its canvas box, maximized and fullscreen by their own rules (fullscreen on a desktop of its own), minimized onto the shelf, its slice on a tiled desktop's board, the stacking order, and the focus on the window that had it
 - [ ] X11 apps matched and placed by the same rules, their app id from the X window's class
 
@@ -190,21 +190,21 @@ Each is written whole to a temporary file and renamed through `fs::` in
 
 ## The setting
 
-- [ ] `restore` in `[session]` through the one settings table: the parser, the first-run file, `settings.get`'s fields and `settings.set`
-- [ ] The Session page: the three choices, and Save now with the time of the last save
-- [ ] The next login's switch: `logout` carries the power panel's answer, kept with the saved state; the next login follows it once, then the choice again
-- [ ] The power panel's Log out question with its "Reopen these windows next time" switch, on when the choice reopens at logout; `shell/bar.md`'s power row says so
-- [ ] The guide: the session page and the configuration page
+- [x] `restore` in `[session]` through the one settings table: the parser, the first-run file, `settings.get`'s fields and `settings.set`
+- [x] The Session page: the three choices, and Save now with the time of the last save
+- [x] The next login's switch: `logout` carries the power panel's answer, kept with the saved state; the next login follows it once, then the choice again
+- [x] The power panel's Log out question with its "Reopen these windows next time" switch, on when the choice reopens at logout; `shell/bar.md`'s power row says so
+- [x] The guide: the session page and the configuration page
 
 ## Verification
 
 - [ ] Unit: the state file's round trip and a corrupt one set aside; matching by the protocol, the trace, the app id and titles; the freeze
 - [ ] Scenario: a run with foot windows on two desktops (one tiled, one maximized, one minimized) logs out; a second run on the same scratch state relaunches foot and puts every window back, proven by the window list and the screenshot
 - [ ] Scenario: a test client asking for its window back through the protocol lands at its saved box; a second client taking its session over makes the first one's `replaced`
-- [ ] Scenario: windows closing while the session ends stay in the saved state
-- [ ] Scenario: the logind stand-in's `PrepareForShutdown` saves the state before its delay lock is released
-- [ ] Scenario: Save now and the saved choice bring the saved session back; `off` reopens nothing
-- [ ] Scenario: two outputs get their views back by name; with one unplugged, its view is skipped and its desktops stay
-- [ ] Scenario: a nested and a headless run without the option leave the files untouched
+- [x] Scenario: windows closing while the session ends stay in the saved state
+- [x] Scenario: the logind stand-in's `PrepareForShutdown` saves the state before its delay lock is released
+- [x] Scenario: Save now and the saved choice bring the saved session back; `off` reopens nothing
+- [x] Scenario: two outputs get their views back by name; with one unplugged, its view is skipped and its desktops stay
+- [x] Scenario: a nested and a headless run without the option leave the files untouched (run headless; a nested run has no seat session either and takes the same path)
 - [ ] On a real login: log out with apps open on several desktops, log back in, everything where it was, at 2x (the user)
 - [ ] Warning-free build, every suite green, `tools/check.sh` clean

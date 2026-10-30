@@ -145,6 +145,16 @@ void Canvas::toggle_tiling(DesktopId id) {
 		return;
 	}
 	bool on = !desktop->tiling();
+	set_tiling(id, on);
+	server_.hint.set(std::format("Tiling {} for Desktop {}", on ? "on" : "off",
+		desktop->number()));
+}
+
+void Canvas::set_tiling(DesktopId id, bool on) {
+	Desktop *desktop = desktops.find(id);
+	if (desktop == nullptr || desktop->tiling() == on) {
+		return;
+	}
 	desktops.set_tiling(id, on);
 	if (on) {
 		// Every window standing in the desktop joins the board, in reading
@@ -161,8 +171,6 @@ void Canvas::toggle_tiling(DesktopId id) {
 		for (View *view : standing) {
 			join(*desktop, *view);
 		}
-		server_.hint.set(std::format("Tiling on for Desktop {}",
-			desktop->number()));
 		return;
 	}
 	// Windows stay where the board left them, marked not tiled; the board
@@ -173,8 +181,6 @@ void Canvas::toggle_tiling(DesktopId id) {
 			leave_board(*view);
 		}
 	}
-	server_.hint.set(std::format("Tiling off for Desktop {}",
-		desktop->number()));
 }
 
 void Canvas::place_on_slice(View &view, const Desktop &desktop, Slice slice) {
@@ -205,6 +211,21 @@ void Canvas::join(Desktop &desktop, View &view) {
 	}
 	place_on_slice(view, desktop, placed->slice);
 }
+
+void Canvas::seat(View &view, Desktop &desktop, Slice slice) {
+	if (!tiles(view.kind())) {
+		return;
+	}
+	std::vector<Slice> held = held_slices(desktop);
+	bool free = std::ranges::none_of(held,
+		[&slice](const Slice &other) { return other.intersects(slice); });
+	if (free) {
+		place_on_slice(view, desktop, slice);
+	} else {
+		join(desktop, view);
+	}
+}
+
 void Canvas::step(View &view, int axis, int dir) {
 	if (!view.board_seat.has_value()) {
 		return;

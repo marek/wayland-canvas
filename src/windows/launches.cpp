@@ -45,7 +45,7 @@ void Launches::add(pid_t pid, const Output &output) {
 	}
 	launches_.push_back({
 		.pid = pid,
-		.spot = {
+		.made = LaunchSpot{
 			.target = output.overview.target(),
 			.zoom = output.overview.target_camera().zoom,
 			.output = output.wlr->name,
@@ -54,17 +54,39 @@ void Launches::add(pid_t pid, const Output &output) {
 	});
 }
 
-std::optional<LaunchSpot> Launches::spot_for(pid_t pid) {
+void Launches::add_restore(pid_t pid, RestoreToken token) {
+	if (pid <= 0) {
+		return;
+	}
+	launches_.push_back({
+		.pid = pid,
+		.made = token,
+		.expires_ms = now_ms() + config::restore_launch_trace_ms,
+	});
+}
+
+template <typename Made>
+std::optional<Made> Launches::trace(pid_t pid) {
 	double now = now_ms();
 	std::erase_if(launches_, [now](const Launch &launch) { return launch.expires_ms <= now; });
 	// The launched shell may exec the app or start it as a child, and the app
 	// may connect from a process of its own: walk up from the client.
 	for (int depth = 0; !launches_.empty() && pid > 1 && depth < max_ancestry; depth++) {
-		auto found = std::ranges::find(launches_, pid, &Launch::pid);
+		auto found = std::ranges::find_if(launches_, [pid](const Launch &launch) {
+			return launch.pid == pid && std::holds_alternative<Made>(launch.made);
+		});
 		if (found != launches_.end()) {
-			return found->spot;
+			return std::get<Made>(found->made);
 		}
 		pid = parent_of(pid);
 	}
 	return std::nullopt;
+}
+
+std::optional<LaunchSpot> Launches::spot_for(pid_t pid) {
+	return trace<LaunchSpot>(pid);
+}
+
+std::optional<RestoreToken> Launches::restore_for(pid_t pid) {
+	return trace<RestoreToken>(pid);
 }

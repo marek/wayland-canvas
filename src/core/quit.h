@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -25,9 +26,10 @@ public:
 	// windows were left open, the next quits at once.
 	void press(std::string_view chord);
 	// A log out someone else already confirmed (the power panel): closes the
-	// windows at once. Called again once windows were left open, it quits at
-	// once.
-	void logout();
+	// windows at once, after saving the session's state with the next login's
+	// switch `reopen` when the question gave one. Called again once windows
+	// were left open, it quits at once.
+	void logout(std::optional<bool> reopen = std::nullopt);
 	// A window went (Server::view_gone): the session ends when it was the
 	// last while the windows are being closed.
 	void view_gone(const View &gone);
@@ -41,7 +43,7 @@ private:
 		stuck,   // some stayed open and the hint counted them: a press quits
 	};
 
-	void close_windows(std::string_view chord);
+	void close_windows(std::string_view chord, std::optional<bool> reopen);
 	void windows_stayed();
 	void quit_now();
 	void rest();

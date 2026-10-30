@@ -45,7 +45,7 @@ anything, and the user can turn it off.
 | Below it | In the overview, the compositor's shelf and help line stay clear of a bottom app bar, as of a bottom toolbar ([../canvas/overview.md](../canvas/overview.md)) |
 | When | Slides in as that screen enters the overview and out as it leaves, each screen on its own, exactly as the toolbar does |
 | Off | `appbar.enabled` false: no surface on any screen |
-| Entries | One per open app, in the order the apps' first windows opened; the app's icon and its name from the desktop entry its app id names ([../apps/desktop-entries.md](../apps/desktop-entries.md)), else the app id's first letter in its place. A dot under the mark, a second one for an app holding more than one window; the focused app's mark takes the accent, a wholly minimized app's is dimmed |
+| Entries | One per open app, in the order the apps' first windows opened; the app's icon and its name from the desktop entry the window list names for it, else the app id as its name and the app id's first letter in the icon's place. A dot under the mark, a second one for an app holding more than one window; the focused app's mark takes the accent, a wholly minimized app's is dimmed |
 | Hovering | The app's name beside the entry, toward the screen's centre, as a toolbar button's label |
 | Click | One window: the view goes straight there. Several: the entry unfolds them (below) |
 | Going to a window | The compositor focuses it and moves the view — to its desktop at that desktop's scale, else to a view centred on the window — leaving the overview as a shelf click does |
@@ -57,7 +57,12 @@ anything, and the user can turn it off.
 
 The bar holds no state of its own: it draws the control socket's window
 list and follows its event, and a click is one `window.focus` call
-([../platform/ipc.md](../platform/ipc.md)). The view a jump lands on is
+([../platform/ipc.md](../platform/ipc.md)). The list names, for each
+window, the desktop entry its app id belongs to, by the compositor's one
+rule ([../apps/desktop-entries.md](../apps/desktop-entries.md)); the bar
+takes the name and icon from that entry and looks nothing up by the app id
+itself, so it and the restore at login never disagree about an app. The view
+a jump lands on is
 [../windows/window-management.md](../windows/window-management.md)'s
 restore path.
 
@@ -65,8 +70,9 @@ restore path.
 
 - **Nothing open**: the bar does not show, as a toolbar with no buttons
   does not.
-- **An app with no desktop entry**: its app id is its name and it takes
-  the generic glyph; it is never left out.
+- **An app with no desktop entry** (the window list names none): its app
+  id is its name and its first letter takes the icon's place; it is never
+  left out.
 - **A window closed between the draw and the click**: the call answers
   that the window is gone, the entry leaves with the next event, and the
   view does not move.

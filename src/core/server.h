@@ -9,6 +9,9 @@
 #include "core/changes.h"
 #include "core/conf_store.h"
 #include "core/quit.h"
+#include "restore/canvas_restore.h"
+#include "restore/session_keeper.h"
+#include "restore/window_restore.h"
 #include "platform/canvas_surfaces.h"
 #include "platform/ipc_events.h"
 #include "platform/ipc_server.h"
@@ -16,6 +19,7 @@
 #include "platform/layer_shell.h"
 #include "platform/lock.h"
 #include "platform/logind.h"
+#include "apps/entry_lookup.h"
 #include "apps/launcher.h"
 #include "windows/switcher.h"
 #include "apps/capture_ui.h"
@@ -91,6 +95,9 @@ public:
 	wlr_xcursor_manager *xcursor_mgr = nullptr;
 	Options options;
 
+	// Before every member whose construction may call changed().
+	SessionKeeper session_keeper;
+
 	// Declared before everything that holds a texture of it, so it outlives them.
 	TextCache text_cache;
 
@@ -110,12 +117,16 @@ public:
 	Hint hint;
 	Quit quit;
 	Launcher launcher;
+	// The desktop entries a window's app id names, for the window list.
+	EntryLookup desktop_entries;
 	Switcher switcher;
 	Launches launches;
 	Painter painter;
 	Theme theme;
 	Decorations decorations;
 	Canvas canvas;
+	CanvasRestore canvas_restore;
+	WindowRestore window_restore;
 	IpcServer ipc;
 	IpcEvents ipc_events;
 	ImageCapture image_capture;

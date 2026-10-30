@@ -10,10 +10,9 @@
 A gear button in the overview toolbar opens the settings: every keyboard
 shortcut, set by pressing it; the swipe preset, the pinch switch and the
 scroll direction; the keyboard layouts and key repeat, the touchpad's and the
-mouse's speed and clicking; the
-toolbar's edge; which bar widgets show. A change applies at once and is
-written to the file that holds it, and a hand edit of that file shows in the
-window while it is open.
+mouse's speed and clicking; the toolbar's edge; which bar widgets show; what a
+login brings back. A change applies at once and is written to the file that
+holds it, and a hand edit of that file shows in the window while it is open.
 
 ## Design considerations
 
@@ -45,7 +44,7 @@ window while it is open.
 | Page | Holds | Writes |
 |---|---|---|
 | Shortcuts | The file's errors first, if any. Then every action by group in the bindings table's order, the overview's last: its label and its keys, or None. A click records new keys; reset puts the defaults back; clear leaves it without keys. Then the commands: each one's keys, recorded the same way, and its command line; add and remove. Then the plugin actions: each one's keys and the `<plugin id>/<action id>` it runs, added, edited and removed the same way; a row whose action no plugin declares says so | `canvas.conf`: `[shortcuts]`, `[overview]`, `[commands]`, `[actions]` |
-| Session | The minutes of idleness before the screen locks, or never ([lock.md](lock.md)), and before the screens turn off, or never ([../platform/outputs.md](../platform/outputs.md)); the night light's switch and temperature ([../render/night-light.md](../render/night-light.md)) | `canvas.conf`: `[session]` |
+| Session | What a login brings back, one choice of three: what was open when the last session ended, the session saved with Save now, or nothing; Save now sits beside the saved choice with the time of the last save, or a line saying none was saved ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)). The minutes of idleness before the screen locks, or never ([lock.md](lock.md)), and before the screens turn off, or never ([../platform/outputs.md](../platform/outputs.md)); the night light's switch and temperature ([../render/night-light.md](../render/night-light.md)). The list scrolls | `canvas.conf`: `[session]`; Save now writes the saved session through the compositor, not the file |
 | Gestures | The three swipe presets, a line each saying what it does; the switch "Pinch to scale a desktop (Super + 2 fingers)"; then the directions, a two-way choice each with a line saying which way it moves: the mouse wheel and the touchpad, each natural or traditional; looking away, natural or traditional; the overview swipe, up or down; the hops, toward the fingers or away from them ([../input/gestures.md](../input/gestures.md)) | `canvas.conf`: `[gestures]` |
 | Toolbar | The toolbar's edge: right, left, top or bottom; then the app bar's switch and its own edge, left by default ([app-bar.md](app-bar.md)) | `shell.json`: `toolbar.position`, `appbar.enabled`, `appbar.position` |
 | Bar | Every bar widget by section, in bar order, with a switch; a widget that hides itself without a source says when it shows | `shell.json`: `bar.hidden` |
@@ -68,11 +67,14 @@ window while it is open.
 - **The file changed by hand while the window is open**: the window shows the
   new state at once, its errors included.
 - **The file unwritable**: the change fails on its row with the reason.
+- **Save now refused**: the login choice's rows say why.
 
 ## Cross-links
 
 - [../input/config-file.md](../input/config-file.md) — the file, its
   resolution and its edits.
+- [../workspace/restore-at-login.md](../workspace/restore-at-login.md) — the
+  login's choice and Save now.
 - [../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md) — the
   actions and their default keys.
 - [../input/gestures.md](../input/gestures.md) — the presets.

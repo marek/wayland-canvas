@@ -68,7 +68,7 @@ private:
 	Output *output_ = nullptr;
 
 	std::string query_;
-	std::vector<std::size_t> results_; // indices into apps_.items()
+	std::vector<std::size_t> results_; // indices into apps_.entries()
 
 	std::size_t selected_ = 0; // index into results_
 	std::size_t scroll_ = 0; // first visible row

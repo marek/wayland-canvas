@@ -173,6 +173,20 @@ Item {
 		set(params, {what: what})
 	}
 
+	// Save now: the compositor writes the session saved on purpose. The
+	// settings event that follows carries the time of the save; a refusal
+	// shows on the login choice's rows, where the button is.
+	function saveSession() {
+		api.compositor.call("session.save", undefined, function(result, error) {
+			var fault = errorText(error)
+			if (fault !== "") {
+				fail({what: "restore"}, fault)
+				return
+			}
+			faultRow = null
+		})
+	}
+
 	function setKeys(scope, action, keys) {
 		set({scope: scope, action: action, keys: keys}, {scope: scope, action: action},
 			function(result) {

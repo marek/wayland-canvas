@@ -154,6 +154,10 @@ Desktop &Desktops::create_next_to(wlr_box anchor, const Output &output) {
 	return insert(smallest_unused_number(), free_frame_beside(anchor, size, 0), 1.0);
 }
 
+Desktop &Desktops::create_numbered(int number, wlr_box frame, double scale) {
+	return insert(number, frame, scale);
+}
+
 int Desktops::smallest_unused_number() const {
 	int number = 1;
 	while (std::ranges::any_of(stack_, [number](const std::unique_ptr<Desktop> &desktop) {

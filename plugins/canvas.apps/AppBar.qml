@@ -26,7 +26,7 @@ EdgeStrip {
 
 	// One entry per app in the order its first window opened, with a stable
 	// key (the app id), its windows as the compositor lists them and the icon
-	// and name its desktop entry gives.
+	// and name of the desktop entry the compositor names for them.
 	readonly property var apps: groupWindows()
 
 	function groupWindows() {
@@ -42,7 +42,7 @@ EdgeStrip {
 					key: key,
 					appId: w.appId,
 					name: entryName(w),
-					icon: entryIcon(w.appId),
+					icon: entryIcon(w),
 					windows: [],
 					minimized: true,
 					focused: false,
@@ -61,26 +61,26 @@ EdgeStrip {
 		return out
 	}
 
-	// The app's desktop entry, by its app id: the name and icon come from
-	// it, as the launcher's do (docs/intents/apps/desktop-entries.md).
-	function desktopEntry(appId) {
-		if (appId === "") {
+	// The desktop entry the window list names for a window: the compositor
+	// applies the one rule that finds it from the app id, so the bar never
+	// guesses (docs/intents/apps/desktop-entries.md).
+	function desktopEntry(w) {
+		if (!w.entry) {
 			return null
 		}
-		var entry = DesktopEntries.byId(appId)
-		return entry != null ? entry : DesktopEntries.heuristicLookup(appId)
+		return DesktopEntries.byId(w.entry)
 	}
 
 	function entryName(w) {
-		var entry = desktopEntry(w.appId)
+		var entry = desktopEntry(w)
 		if (entry != null && entry.name !== "") {
 			return entry.name
 		}
 		return w.appId !== "" ? w.appId : w.title
 	}
 
-	function entryIcon(appId) {
-		var entry = desktopEntry(appId)
+	function entryIcon(w) {
+		var entry = desktopEntry(w)
 		if (entry == null || entry.icon === "") {
 			return ""
 		}

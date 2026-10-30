@@ -5,9 +5,10 @@
 #include "core/geometry.h"
 #include "windows/view.h"
 
-// Puts the window where it opens: in the area its mode fills, over the window it
-// belongs to, or centred in the screen it was launched for and stepped off the windows
-// already there. Writes the window's position only.
+// Puts the window where it opens: in its saved box when a restore at login gave
+// it a place, else in the area its mode fills, over the window it belongs to, or
+// centred in the screen it was launched for and stepped off the windows already
+// there. Writes the window's position only.
 void place(View &view);
 
 // The area a window in `mode` fills; none for a window in its own box. With

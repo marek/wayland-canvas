@@ -658,6 +658,7 @@ inline constexpr int settings_switch_w = 38; // PanelSwitch's width
 inline constexpr int settings_tabs = 7;
 
 // The tabs' places in that row.
+inline constexpr int settings_session_tab = 2;
 inline constexpr int settings_input_tab = 5;
 inline constexpr int settings_plugins_tab = 6;
 
@@ -698,6 +699,10 @@ int settings_chosen_tab(cairo_surface_t *s, int card_y);
 // A PanelSwitch whose row is centred on `y`: on, its track is the accent
 // at the end the knob left; off, the track's grey at that end.
 bool settings_switch_is(cairo_surface_t *s, double y, bool on);
+
+// A PanelSwitch whose centre is at (`centre`, `y`), in any card: the same
+// reading, for a switch the settings card does not hold.
+bool switch_is(cairo_surface_t *s, double centre, double y, bool on);
 
 // The label columns of a settings row: everything left of the switches and
 // dots, so a band scan sees the text and not the controls.

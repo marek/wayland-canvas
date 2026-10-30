@@ -29,7 +29,8 @@ was open when the last session ended, a session saved on purpose, or nothing.
   the session runs, saved again before any window is asked to close, and
   frozen from then on: windows closing as the session ends, and clients dying
   under a shutdown, never leave it, and a crash or a power cut loses only its
-  last few seconds.
+  last few seconds. A shutdown that is called off ends nothing: the freeze
+  lifts.
 - **A window's place is its canvas position.** Its desktop and its board are
   derived from it when it comes back, as at any other time
   ([../canvas/desktops.md](../canvas/desktops.md)). The desktops come back
@@ -76,17 +77,29 @@ script's, leaves the choice to decide
 
 | Part | Holds | Comes back |
 |---|---|---|
-| Desktops | Each frame: its number, scale, tiling switch and board | Before any window maps |
-| Views | Each screen's camera, by the output's name | When that screen comes up |
+| Desktops | Each frame: its number, scale, tiling switch and board; not the desktop a fullscreen window holds for itself, which that window makes again | Before any window maps |
+| Views | Each screen's camera, by the output's name | When that screen comes up, at startup or plugged in later, once per name; a screen with no saved view starts as at any other time ([../platform/outputs.md](../platform/outputs.md)) |
 | Apps | Each app with a window open, as the desktop entry its app id names | Reopened through the launcher's path: the entry's Exec without file arguments, `Terminal=true` honoured; an app an autostart entry starts is not started again, and an app with no desktop entry is not started |
-| Windows | Canvas box, maximized, fullscreen, minimized, its slice, the stacking order, which one had the focus | As each window maps, by the matching below |
+| Windows | Every window but a dialog, menu or tooltip: its app id (an X11 window's class) and title, the canvas box of its own geometry (a maximized or fullscreen window's is the box it restores to), its mode, minimized, its slice, the stacking order, which one had the focus | As each window maps, by the matching below |
+
+### Reopening the apps
+
+Each saved app is looked at in the order it was saved, by the entry its app id
+names ([../apps/desktop-entries.md](../apps/desktop-entries.md)):
+
+| An app | The restore |
+|---|---|
+| That an autostart entry starts at this login | Does not start it: the entry's app id, or the app id itself, names an autostart entry that is not left out. Its windows take their places by the app id as the login brings them |
+| With a desktop entry | Starts it through the launcher's launch path: the entry's Exec without file arguments, inside the terminal command when `Terminal=true`. The launch goes into the launch trace with the saved app it stands for |
+| With no desktop entry | Does not start it. A window of it that opens while the restore lasts still takes its place, by the app id |
+| Whose start fails | Its places are dropped; the other apps come back |
 
 ### Matching a window to its place
 
 | Order | Rule |
 |---|---|
 | 1 | The protocol: an app that asks for a window back by its name in its session gets that window's place |
-| 2 | The launch trace: a window whose process, or an ancestor, the restore launched takes its app's next place, a matching title first ([../windows/window-management.md](../windows/window-management.md) traces a launch from the overview the same way) |
+| 2 | The launch trace: a window whose process, or an ancestor, the restore launched, within a time of the launch (a constant in `src/core/config.h`), takes its app's next place, a matching title first ([../windows/window-management.md](../windows/window-management.md) traces a launch from the overview the same way) |
 | 3 | The app id: a window that cannot be traced to a launch (started over D-Bus, handed to an instance already running, or an app with no desktop entry started by hand) takes a remaining place of its app |
 | 4 | Anything else is a new window |
 
@@ -107,15 +120,18 @@ the places still unclaimed are then dropped.
 | Moment | Saved |
 |---|---|
 | While the session runs | After each change, at most once every few seconds (a constant in `src/core/config.h`) |
+| While a restore lasts | The changes are not written: the file stays as the login found it, so a window that has not come back is not lost from it, and the first write after the restore ends takes the restored canvas |
 | Log out, the quit chord's asking path, `quit` | Before any window is asked to close ([../platform/ipc.md](../platform/ipc.md)) |
-| A shutdown or restart from anywhere: the power panel, `systemctl`, the power button | On logind's `PrepareForShutdown`, under a delay lock the compositor holds until the file is written |
+| A shutdown or restart from anywhere: the power panel, `systemctl`, the power button | On logind's `PrepareForShutdown(true)`: the state is saved and frozen, and logind is let go on as soon as the file is written. The compositor holds a delay lock for the shutdown from the start of the login, so the save is made while every client is still alive |
+| A shutdown called off (`PrepareForShutdown(false)`) | Nothing at once: the compositor takes the delay lock again and the freeze lifts, so the state is kept current again, the changes made since the shutdown began included |
+| SIGTERM or SIGINT to the compositor | Nothing new: the state freezes as the last write left it, because a system stopping the session signals the clients with the compositor, and a snapshot taken then would record windows already gone |
 | Save now | The saved session alone |
 
 ### Files
 
 | File | Holds |
 |---|---|
-| `$XDG_STATE_HOME/wayland-canvas/session.json` | The state the last session ended with |
+| `$XDG_STATE_HOME/wayland-canvas/session.json` | The state the last session ended with, kept current while it runs, and the next login's switch when the logout gave one, used once and then dropped (`$XDG_STATE_HOME` is `~/.local/state` when unset) |
 | `$XDG_STATE_HOME/wayland-canvas/saved-session.json` | The session saved with Save now |
 | `$XDG_STATE_HOME/wayland-canvas/app-sessions.json` | The protocol's sessions: each app's session id, its windows' names and places, kept across logins up to a bound (a constant in `src/core/config.h`), the oldest dropped first |
 
@@ -138,6 +154,11 @@ last good file.
   remaining place of its app, as a reopened one would.
 - **Two clients asking for one protocol session**: the newer takes it, and
   the older one's session is replaced.
+- **A login without logind's help at a shutdown**: with no system bus, no
+  logind session or a build without logind, a shutdown saves nothing new and
+  the state is as the last write left it. A delay lock logind refuses leaves
+  the save unprotected: it is still made on `PrepareForShutdown`, but logind
+  does not wait for it.
 
 ## Cross-links
 

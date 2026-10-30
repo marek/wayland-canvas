@@ -96,11 +96,29 @@ void test_localized() {
 	check_str(app->name, "Files");
 }
 
-void test_rejected() {
+void test_no_display_and_wm_class() {
+	/* NoDisplay entries parse, flagged: a window can still name them */
 	constexpr std::string_view nodisplay =
-		"[Desktop Entry]\nType=Application\nName=X\nExec=x\nNoDisplay=true\n";
-	check(!App::parse(nodisplay, "x.desktop", ""));
+		"[Desktop Entry]\nType=Application\nName=X\nExec=x\nNoDisplay=true\n"
+		"StartupWMClass=X-Win\n";
+	std::optional<App> app = App::parse(nodisplay, "x.desktop", "");
+	check(bool(app));
+	check(app->no_display);
+	check_str(app->startup_wm_class, "X-Win");
 
+	constexpr std::string_view nodisplay_upper =
+		"[Desktop Entry]\nType=Application\nName=X\nExec=x\nNoDisplay=TRUE\n";
+	app = App::parse(nodisplay_upper, "x.desktop", "");
+	check(bool(app) && app->no_display);
+
+	constexpr std::string_view listed =
+		"[Desktop Entry]\nType=Application\nName=X\nExec=x\n";
+	app = App::parse(listed, "x.desktop", "");
+	check(bool(app) && !app->no_display);
+	check(app->startup_wm_class.empty());
+}
+
+void test_rejected() {
 	constexpr std::string_view hidden =
 		"[Desktop Entry]\nType=Application\nName=X\nExec=x\nHidden=true\n";
 	check(!App::parse(hidden, "x.desktop", ""));
@@ -122,9 +140,9 @@ void test_rejected() {
 	check(!App::parse(no_type, "x.desktop", ""));
 
 	/* boolean matching is case-insensitive, other values are not */
-	constexpr std::string_view nodisplay_upper =
-		"[Desktop Entry]\nType=Application\nName=X\nExec=x\nNoDisplay=TRUE\n";
-	check(!App::parse(nodisplay_upper, "x.desktop", ""));
+	constexpr std::string_view hidden_upper =
+		"[Desktop Entry]\nType=Application\nName=X\nExec=x\nHidden=TRUE\n";
+	check(!App::parse(hidden_upper, "x.desktop", ""));
 
 	constexpr std::string_view type_space =
 		"[Desktop Entry]\nType=application\nName=X\nExec=x\n";
@@ -267,6 +285,7 @@ void test_match() {
 int main() {
 	test_parse_basic();
 	test_localized();
+	test_no_display_and_wm_class();
 	test_rejected();
 	test_actions_ignored();
 	test_escapes();

@@ -31,17 +31,40 @@ IpcServer::Reply action_run(Server &server, JsonObject *params) {
 	return std::string{"true"};
 }
 
-// The asking way out, for the power panel: every window is asked to close and
-// the session ends once none is left (core/quit.h). `quit` is the immediate one.
-IpcServer::Reply logout(Server &server) {
-	server.quit.logout();
+// The asking way out, for the power panel: the state is saved, every window is
+// asked to close and the session ends once none is left (core/quit.h).
+// `reopen`, when given, is the next login's switch. `quit` is the immediate one.
+IpcServer::Reply logout(Server &server, JsonObject *params) {
+	std::optional<bool> reopen;
+	if (params != nullptr && json_object_has_member(params, "reopen")) {
+		std::expected<bool, std::string> on = req_bool(params, "reopen");
+		if (!on.has_value()) {
+			return std::unexpected(on.error());
+		}
+		reopen = *on;
+	}
+	server.quit.logout(reopen);
 	return std::string{"true"};
+}
+
+// Save now: the live canvas becomes the saved session.
+IpcServer::Reply session_save(Server &server) {
+	std::expected<int64_t, std::string> saved = server.session_keeper.save_now();
+	if (!saved.has_value()) {
+		return std::unexpected(saved.error());
+	}
+	return object_text([&](JsonBuilder *builder) {
+		json_builder_set_member_name(builder, "savedAt");
+		json_builder_add_string_value(builder, restore::iso_time(*saved).c_str());
+	});
 }
 
 } // namespace
 
 void register_action_methods(IpcServer &ipc, Server &server) {
-	ipc.register_method("logout", [&server](JsonObject *) { return logout(server); });
+	ipc.register_method("logout",
+		[&server](JsonObject *params) { return logout(server, params); });
+	ipc.register_method("session.save", [&server](JsonObject *) { return session_save(server); });
 	ipc.register_method("action.run",
 		[&server](JsonObject *params) { return action_run(server, params); });
 }

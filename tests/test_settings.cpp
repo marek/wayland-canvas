@@ -428,6 +428,16 @@ void bad_values_are_errors() {
 	}
 	check(settings::allowed(*settings::find_param("hopSwipe")) == "toward or away",
 		"a choice names its values");
+	check(settings::resolve(settings::parse("")).restore == settings::RestoreChoice::logout,
+		"a login brings back what the last session ended with unless told otherwise");
+	for (auto [name, choice] : {
+			std::pair{"logout", settings::RestoreChoice::logout},
+			std::pair{"saved", settings::RestoreChoice::saved},
+			std::pair{"off", settings::RestoreChoice::off}}) {
+		settings::Resolved resolved = settings::resolve(
+			settings::parse(std::format("[session]\nrestore = {}\n", name)));
+		check(resolved.restore == choice, std::format("restore = {} is read", name));
+	}
 	check(!error_on_line(settings::parse("[session]\nlock-idle = off\n"), 2),
 		"lock-idle = off is accepted");
 	check(!error_on_line(settings::parse(std::format("[session]\nlock-idle = {}\n",

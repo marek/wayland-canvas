@@ -27,10 +27,12 @@ public:
 	// The views in `area` whose kind tiles, as slices on a one-shot board,
 	// once: a free spot has no tiling switch. They keep no board membership.
 	void tile(wlr_box area, const Output &output);
-	// Flips a desktop's tiling switch: on lays its standing windows onto the
-	// board by the new-window rule; off leaves them where the board left
-	// them, marked not tiled.
+	// Flips a desktop's tiling switch (set_tiling), a hint naming the result.
 	void toggle_tiling(DesktopId id);
+	// Sets a desktop's tiling switch: on lays its standing windows onto the
+	// board by the new-window rule; off leaves them where the board left
+	// them, marked not tiled. A switch already so changes nothing.
+	void set_tiling(DesktopId id, bool on);
 	// Super+Left/Right/Up/Down: steps the focused view's slice and pushes the
 	// windows it covers. `axis` is 0 for x, 1 for y; `dir` -1 toward the
 	// first (left, up) half, +1 toward the second. A step that leaves a
@@ -40,6 +42,10 @@ public:
 	// toggled, a move ended): it returns to its slice when it is still free,
 	// joins the board where it stands, or leaves the board behind.
 	void settle(View &view);
+	// A restored window takes the slice it held on a tiled desktop's board
+	// when no window there holds one overlapping it, else the place a new
+	// window gets; a view whose kind does not tile stays off the board.
+	void seat(View &view, Desktop &desktop, Slice slice);
 	// Drops the view from its board: marked not tiled, slice and membership
 	// dropped with it.
 	void leave_board(View &view);

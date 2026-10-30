@@ -5,15 +5,13 @@
 #include <format>
 #include <string>
 
+#include "core/config.h"
 #include "core/process.h"
 #include "core/text.h"
 #include "platform/session_services.h"
 
 namespace {
 
-// The desktop name every client sees; "wlroots" lets the portal pick its
-// wlroots backend where our portals config is not installed.
-constexpr const char *desktop_name = "wayland-canvas:wlroots";
 // The portals a hand-over and a hand-back restart, so they serve the display
 // the systemd environment now names.
 constexpr const char *portal_units =
@@ -98,11 +96,12 @@ void hand_back_session_bus(const session_bus::HandOver &hand_over) {
 
 SessionEnvironment::SessionEnvironment(std::string_view socket, bool login) {
 	// Every client is in a wayland-canvas session.
-	setenv("XDG_CURRENT_DESKTOP", desktop_name, true);
+	setenv("XDG_CURRENT_DESKTOP", config::desktop_names, true);
 	session_bus::Owner owner = bus_owner(login);
 	if (std::optional<session_bus::Handed> before = hand_over_session_bus(owner)) {
 		hand_over_ = session_bus::HandOver{
-			.ours = {.wayland_display = std::string(socket), .current_desktop = desktop_name},
+			.ours = {.wayland_display = std::string(socket),
+				.current_desktop = config::desktop_names},
 			.before = *before,
 		};
 	}

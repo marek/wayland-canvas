@@ -64,10 +64,15 @@ them which way each one moves.
 | `pan` | which way Super + scroll looks around: `natural` or `traditional` | `natural` |
 | `overview-swipe` | the swipe that opens the overview: `up` or `down` | `up` |
 | `hop-swipe` | which way a swipe hops: `toward` the fingers or `away` | `toward` |
+| `restore` | what a login brings back: `logout` (the state the last session ended with), `saved` (the session saved with Save now) or `off` (nothing; a fresh canvas) | `logout` |
 | `lock-idle` | minutes of idleness before the screen locks, or `off` | `5` |
 | `screen-off-idle` | minutes of idleness before the screens turn off, or `off` | `10` |
 | `night-light` | warm the screen: `on` or `off` | `off` |
 | `night-light-temperature` | the night light's colour temperature, 1000 to 6500 K | `4000` |
+| `restore` | what a login brings back: `logout` (what was open when the last session ended), `saved` (the session saved with Save now) or `off` (nothing) | `logout` |
+
+What `restore` brings back, Save now and the switch at log out are in
+[Restore at login](session.md#restore-at-login).
 
 ## Keyboard and pointer settings
 
@@ -104,7 +109,7 @@ records a new shortcut by pressing it:
 |---|---|---|
 | Shortcuts | Every keyboard shortcut — click a row and press the new chord (Esc cancels); Reset restores the defaults, Clear leaves the action without keys; a chord another action holds is taken from it, and the row says where it came from. Below them, commands: a chord and a shell command line each; and plugin actions: a chord and the `<plugin id>/<action id>` it runs | `canvas.conf` |
 | Gestures | The swipe preset (three- or four-finger hops, or off), the pinch-to-scale switch and the five direction switches: mouse and touchpad scrolling, looking away, the overview swipe and the hops | `canvas.conf` |
-| Session | How long the screen may idle before it locks and before the screens turn off (never is one of the choices for each), and the night light's switch and temperature | `canvas.conf` |
+| Session | What a login brings back: reopen what was open at logout, open the saved session (with Save now beside it and the time of the last save) or reopen nothing; how long the screen may idle before it locks and before the screens turn off (never is one of the choices for each); and the night light's switch and temperature | `canvas.conf` |
 | Toolbar | The edge the overview toolbar sits on: right, left, top or bottom | `shell.json` |
 | Bar | Which bar widgets show, every one by section with a switch | `shell.json` |
 | Input | The keyboard's layouts, variants, model and options, and the key repeat; the touchpad's tapping, click method, typing pause, speed and acceleration; the mouse's speed and acceleration; left-handed buttons. A line the file refuses shows under its row | `canvas.conf` |

@@ -1,26 +1,24 @@
 #include "platform/logind.h"
 
-#include <cerrno>
 #include <cstring>
 #include <unistd.h>
 #include "core/config.h"
 #include "core/server.h"
+#include "platform/logind_bus.h"
 
 #if CANVAS_HAVE_LOGIND
 #include <systemd/sd-bus.h>
 
 namespace {
 
-constexpr const char *login1 = "org.freedesktop.login1";
-constexpr const char *manager_path = "/org/freedesktop/login1";
-constexpr const char *manager_iface = "org.freedesktop.login1.Manager";
+using logind_bus::login1;
+using logind_bus::manager_iface;
+using logind_bus::manager_path;
 constexpr const char *session_iface = "org.freedesktop.login1.Session";
 constexpr const char *properties_iface = "org.freedesktop.DBus.Properties";
 
 using BusPtr = Handle<sd_bus, sd_bus_flush_close_unref>;
 using MessagePtr = Handle<sd_bus_message, sd_bus_message_unref>;
-// A call in flight: dropping it cancels the call.
-using SlotPtr = Handle<sd_bus_slot, sd_bus_slot_unref>;
 // Owns what a failed call left in the sd_bus_error it was given.
 using ErrorPtr = Handle<sd_bus_error, sd_bus_error_free>;
 
@@ -35,10 +33,6 @@ const char *why(const sd_bus_error &error, int ret) {
 // loop instead of a poll of its own.
 struct Logind::Bus {
 	BusPtr bus;
-	// The sleep delay asked for and not yet granted (declared after the bus
-	// so it goes first).
-	SlotPtr inhibit_call;
-	bool inhibit_pending = false;
 };
 
 Logind::Logind(Server &server) : server_(server) {}
@@ -94,6 +88,13 @@ void Logind::init(bool login) {
 		}
 		return 0;
 	};
+	auto on_shutdown = [](sd_bus_message *message, void *data, sd_bus_error *) {
+		int shutting_down = 0;
+		if (sd_bus_message_read(message, "b", &shutting_down) >= 0) {
+			static_cast<Logind *>(data)->handle_prepare_for_shutdown(shutting_down != 0);
+		}
+		return 0;
+	};
 	auto watch = [&](const char *path, const char *iface, const char *member,
 			sd_bus_message_handler_t handler) {
 		int matched = sd_bus_match_signal(raw_bus, nullptr, login1, path, iface, member,
@@ -111,9 +112,13 @@ void Logind::init(bool login) {
 		return 0;
 	};
 	bool sleeps = watch(manager_path, manager_iface, "PrepareForSleep", on_sleep);
+	// Only a run that keeps the session files has a state to save before the
+	// shutdown.
+	bool shutdowns = server_.session_keeper.keeps()
+		&& watch(manager_path, manager_iface, "PrepareForShutdown", on_shutdown);
 	bool lid = watch(manager_path, properties_iface, "PropertiesChanged", on_properties);
-	if (!locks && !sleeps && !lid) {
-		wlr_log(WLR_ERROR, "logind: nothing to listen for: no lock or lid triggers");
+	if (!locks && !sleeps && !lid && !shutdowns) {
+		wlr_log(WLR_ERROR, "logind: nothing to listen for: no lock, lid or shutdown triggers");
 		return;
 	}
 
@@ -137,15 +142,19 @@ void Logind::init(bool login) {
 	if (wait_timer_ == nullptr) {
 		wlr_log(WLR_ERROR, "logind: no timer for the sleep wait: the lock may draw late");
 	}
-	// A delay is held only for a sleep we are told of: unheard, it would
-	// make every sleep wait out logind's delay limit.
+	// A delay is held only for an operation we are told of: unheard, it would
+	// make every sleep or shutdown wait out logind's delay limit.
 	if (sleeps) {
-		take_sleep_inhibitor();
+		take_delay(sleep_delay_);
+	}
+	if (shutdowns) {
+		take_delay(shutdown_delay_);
 	}
 }
 
 void Logind::finish() {
-	release_sleep_inhibitor();
+	release_sleep_delay();
+	shutdown_delay_.release();
 	wait_timer_.reset();
 	source_.reset();
 	bus_.reset();
@@ -185,12 +194,12 @@ void Logind::handle_prepare_for_sleep(bool sleeping) {
 	sleeping_ = sleeping;
 	if (!sleeping) {
 		// Awake again: hold the delay for the next sleep.
-		take_sleep_inhibitor();
+		take_delay(sleep_delay_);
 		return;
 	}
 	server_.lock.request("the machine is going to sleep");
 	if (server_.lock.locked()) {
-		release_sleep_inhibitor();
+		release_sleep_delay();
 		return;
 	}
 	// The lock is drawn before the machine sleeps; a locker that never
@@ -200,59 +209,40 @@ void Logind::handle_prepare_for_sleep(bool sleeping) {
 	}
 }
 
+// The state is saved while every client is alive, and logind is let go on
+// as soon as the file is written.
+void Logind::handle_prepare_for_shutdown(bool shutting_down) {
+	if (shutting_down) {
+		if (server_.session_keeper.end()) {
+			shutdown_ended_session_ = true;
+		}
+		shutdown_delay_.release();
+		return;
+	}
+	// Called off: the session goes on, and holds the delay for the next one.
+	if (shutdown_ended_session_) {
+		shutdown_ended_session_ = false;
+		server_.session_keeper.resume();
+	}
+	take_delay(shutdown_delay_);
+}
+
 int Logind::handle_wait_timeout(void *data) {
 	auto *self = static_cast<Logind *>(data);
 	wlr_log(WLR_ERROR, "no lock was drawn before the sleep: letting it go ahead");
-	self->release_sleep_inhibitor();
+	self->release_sleep_delay();
 	return 0;
 }
 
 void Logind::lock_drawn() {
 	if (sleeping_) {
-		release_sleep_inhibitor();
+		release_sleep_delay();
 	}
 }
 
-// Asked for, not waited for: logind may be busy with the wake that asked
-// for this, and the event loop must keep drawing meanwhile. The grant
-// arrives in handle_inhibit_reply.
-void Logind::take_sleep_inhibitor() {
-	if (bus_ == nullptr || inhibitor_fd_ >= 0 || bus_->inhibit_pending) {
-		return;
-	}
-	auto on_reply = [](sd_bus_message *reply, void *data, sd_bus_error *) {
-		static_cast<Logind *>(data)->handle_inhibit_reply(reply);
-		return 0;
-	};
-	sd_bus_slot *slot = nullptr;
-	int ret = sd_bus_call_method_async(bus_->bus.get(), &slot, login1, manager_path,
-		manager_iface, "Inhibit", on_reply, this, "ssss", "sleep", "wayland-canvas",
-		"Locking the screen before sleep", "delay");
-	if (ret < 0) {
-		wlr_log(WLR_ERROR, "cannot ask logind for a sleep delay (%s): the lock may draw late",
-			std::strerror(-ret));
-		return;
-	}
-	bus_->inhibit_call.reset(slot);
-	bus_->inhibit_pending = true;
-}
-
-void Logind::handle_inhibit_reply(sd_bus_message *reply) {
-	bus_->inhibit_pending = false;
-	if (const sd_bus_error *error = sd_bus_message_get_error(reply); error != nullptr) {
-		wlr_log(WLR_ERROR, "logind refused a sleep delay (%s): the lock may draw late",
-			error->message != nullptr ? error->message : error->name);
-		return;
-	}
-	int fd = -1;
-	int ret = sd_bus_message_read(reply, "h", &fd);
-	if (ret < 0 || fd < 0) {
-		wlr_log(WLR_ERROR, "logind gave no sleep delay to hold (%s)", std::strerror(-ret));
-		return;
-	}
-	inhibitor_fd_ = dup(fd); // the message owns the one it handed over
-	if (inhibitor_fd_ < 0) {
-		wlr_log(WLR_ERROR, "cannot keep the sleep delay: %s", std::strerror(errno));
+void Logind::take_delay(DelayLock &lock) {
+	if (bus_ != nullptr) {
+		lock.take(bus_->bus.get());
 	}
 }
 
@@ -300,18 +290,11 @@ void Logind::read_lid() {
 	server_.output_power.lid_changed(closed != 0);
 }
 
-void Logind::release_sleep_inhibitor() {
+void Logind::release_sleep_delay() {
 	if (wait_timer_ != nullptr) {
 		wl_event_source_timer_update(wait_timer_.get(), 0);
 	}
-	if (bus_ != nullptr) {
-		bus_->inhibit_call.reset(); // a grant still on its way is not wanted
-		bus_->inhibit_pending = false;
-	}
-	if (inhibitor_fd_ >= 0) {
-		close(inhibitor_fd_);
-		inhibitor_fd_ = -1;
-	}
+	sleep_delay_.release();
 }
 
 #else // CANVAS_HAVE_LOGIND
@@ -320,7 +303,8 @@ Logind::Logind(Server &) {}
 Logind::~Logind() = default;
 
 void Logind::init(bool) {
-	wlr_log(WLR_INFO, "built without logind: no lock on lock-session or sleep");
+	wlr_log(WLR_INFO, "built without logind: no lock on lock-session or sleep, "
+		"no save before a shutdown");
 }
 
 void Logind::finish() {}
@@ -328,9 +312,9 @@ void Logind::lock_drawn() {}
 void Logind::handle_lock() {}
 void Logind::handle_unlock() {}
 void Logind::handle_prepare_for_sleep(bool) {}
-void Logind::take_sleep_inhibitor() {}
-void Logind::release_sleep_inhibitor() {}
-void Logind::handle_inhibit_reply(sd_bus_message *) {}
+void Logind::handle_prepare_for_shutdown(bool) {}
+void Logind::take_delay(DelayLock &) {}
+void Logind::release_sleep_delay() {}
 void Logind::handle_properties_changed(sd_bus_message *) {}
 void Logind::read_lid() {}
 int Logind::handle_bus(int, uint32_t, void *) { return 0; }

@@ -215,6 +215,13 @@ std::string opened_where(View &view) {
 }
 
 void place(View &view) {
+	// A restored window opens where it stood; one that was maximized or
+	// fullscreen fills its area like any other.
+	if (view.restored.has_value() && view.mode == WindowMode::normal) {
+		view.x = view.restored->window.box.x;
+		view.y = view.restored->window.box.y;
+		return;
+	}
 	Output *output = view.server.outputs.under_cursor();
 	if (output == nullptr) {
 		view.x = 0;

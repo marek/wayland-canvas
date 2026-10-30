@@ -240,6 +240,10 @@ int IpcServer::handle_listen(int, uint32_t mask, void *data) {
 	return 0;
 }
 
+void IpcServer::on_quit(std::function<void()> before_quit) {
+	before_quit_ = std::move(before_quit);
+}
+
 void IpcServer::register_method(std::string_view name, Method run) {
 	bool own = name == "subscribe" || name == "quit";
 	if (own || !methods_.emplace(std::string{name}, std::move(run)).second) {
@@ -255,6 +259,9 @@ IpcServer::Reply IpcServer::m_subscribe(Client &client, JsonObject *) {
 }
 
 IpcServer::Reply IpcServer::m_quit(Client &, JsonObject *) {
+	if (before_quit_) {
+		before_quit_();
+	}
 	quit_ = true; // handle_client ends the session once the response is out
 	return std::string{"true"};
 }

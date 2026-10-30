@@ -59,6 +59,10 @@ public:
 	bool init(wl_display *display, wl_event_loop *loop);
 	void finish(); // drops the socket and every client connection
 
+	// What runs when `quit` is asked, before the session ends: the save of
+	// the state the session ends with.
+	void on_quit(std::function<void()> before_quit);
+
 	// Adds a method of the protocol. A name given twice is a bug: the
 	// compositor ends.
 	void register_method(std::string_view name, Method run);
@@ -129,4 +133,5 @@ private:
 	std::map<std::string, Method, std::less<>> methods_;
 	std::vector<Waiting> waiting_;
 	std::vector<std::unique_ptr<Client>> clients_;
+	std::function<void()> before_quit_;
 };

@@ -23,6 +23,7 @@ or after that commit):
 |---|---|
 | Centre | centred in the viewport of the output under the cursor; from the overview, centred on the target (the desktop, or the free spot) |
 | Launched from the overview | centred on the target the overview had at the launch, even when the overview closed or its target moved before the window appeared: a window whose process (or an ancestor) the compositor launched from the overview in the last 30 s (launcher entries, Super+Return). A window handed to an instance already running, or started over D-Bus, cannot be traced and follows the rule above |
+| Restored at login | a window a restore at login matched to a saved place ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)) opens at that place's canvas box, its size in its first configure, whatever the rules above would pick; one saved maximized or fullscreen fills the area around where its box stood, and goes back to the box when it leaves the mode. A minimized one goes to the shelf once it has mapped. An X11 window is matched and placed the same way, its class as its app id |
 | Dialog | a window with a parent — an xdg toplevel given one, an X11 window transient for another — is centred over it (by the rules above when it has none). A modal one — X11's `_NET_WM_STATE_MODAL`, or a wayland dialog made modal through xdg-dialog-v1 — floats there even on a tiled desktop: it never joins the board, so it sits over the window it blocks. A dialog that leaves its window usable tiles like any window |
 | Bars | inside the area not covered by layer-shell exclusive zones |
 | Title bar | clamped so the title bar is fully on screen |
@@ -36,13 +37,13 @@ raises) is owned by
 | Rule | Behaviour |
 |---|---|
 | Click-to-focus | clicking a window focuses it and raises it |
-| New window | takes the focus, except a window launched from the overview that opens where no output shows it (the overview closed, or moved on, before it appeared): the keyboard stays with the window in front of you, and a hint says where it opened ("Opened in Desktop 3", "Opened in a free area") |
+| New window | takes the focus, except a window launched from the overview that opens where no output shows it (the overview closed, or moved on, before it appeared): the keyboard stays with the window in front of you, and a hint says where it opened ("Opened in Desktop 3", "Opened in a free area"); and a window restored at login, which leaves the focus to the restore: when every window is back, the one that had it takes it |
 | Last used | the order windows were last focused in. A raise that is not a focus does not change it, and a window that maps without taking the focus joins it at the back. What passes the focus on reads this order, never the stacking order |
 | Close, minimize | the focus passes to the window used most recently among those in sight on the screen the window was on (either of two when it spanned them; the one under the pointer when it was on none), whichever screen the pointer is on. A screen with nothing in sight leaves no window focused |
 | Unplugged screen | a focused window only that screen showed gives the focus to the window used most recently on the screen under the pointer once the screen is gone, or to none |
 | Going to a desktop | Super+N, a hop or leaving the overview onto it: the keyboard goes to the window last used there, unless the focused window is already on it; a desktop with no window leaves the keyboard where it was |
 | Fullscreen | a fullscreen window is raised above the others |
-| Stacking order | topmost first, with one owner: a window enters it on top when it maps, a focus or a fullscreen raises it, and an unmap takes it out; nothing else reorders it |
+| Stacking order | topmost first, with one owner: a window enters it on top when it maps (a restored one at its saved place among the restored windows), a focus or a fullscreen raises it, and an unmap takes it out; nothing else reorders it |
 
 Maximize area, by precedence:
 
@@ -105,7 +106,7 @@ does to each of them is:
 | Rule | Behaviour |
 |---|---|
 | Layout | a board of slices (the whole, halves, quarters) filling the desktop's area inset by the bars, with gaps (`TILE_GAP`); a join never moves the windows already on the board |
-| Placement | a window opened on a tiled desktop takes the largest free slice, or halves the largest held one, not the usual new-window spot |
+| Placement | a window opened on a tiled desktop takes the largest free slice, or halves the largest held one, not the usual new-window spot; a window restored at login takes the slice it held when that is free |
 | Client | each tiled window is told it is tiled; told it no longer is when it leaves the board or tiling goes off |
 | Move, resize | allowed; a move release swaps slices with the window under the drop or takes the largest free slice under it, a resize release returns the window to its own slice |
 | States | maximize and fullscreen take a window out of the layout while in that state but keep its slice reserved; leaving the state returns it to that slice; minimize frees the slice while remembering it |

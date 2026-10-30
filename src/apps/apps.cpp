@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cstddef>
+#include <cstdint>
 #include <cstdlib>
 #include <format>
 #include <optional>
@@ -19,8 +20,9 @@
 
 namespace {
 
-constexpr std::size_t max_file = 256 * 1024;
 constexpr int max_depth = 4;
+constexpr std::int64_t ns_per_second = 1'000'000'000;
+constexpr std::int64_t absent = -1;
 
 std::string path_join(std::string_view a, std::string_view b) {
 	while (!a.empty() && a.back() == '/') {
@@ -35,10 +37,21 @@ std::string path_join(std::string_view a, std::string_view b) {
 }
 
 struct Scan {
-	std::vector<App> items;
+	std::vector<App> entries;
 	std::vector<std::string> seen; // desktop ids already handled, listed or not
+	std::vector<DirStamp> watched;
 	std::string_view lang;
 };
+
+// The directory's modification time: it moves whenever a file in it is added,
+// removed or renamed, which is how a package or a file drop shows.
+std::int64_t dir_stamp(const std::string &dir) {
+	struct stat st{};
+	if (stat(dir.c_str(), &st) != 0) {
+		return absent;
+	}
+	return st.st_mtim.tv_sec * ns_per_second + st.st_mtim.tv_nsec;
+}
 
 bool id_seen(const Scan &sc, std::string_view id) {
 	for (const std::string &seen : sc.seen) {
@@ -49,40 +62,11 @@ bool id_seen(const Scan &sc, std::string_view id) {
 	return false;
 }
 
-// TryExec present? Absolute path: executable file. Else: on $PATH.
-bool try_exec_ok(const std::string &te) {
-	if (te.empty()) {
-		return false;
-	}
-	if (te[0] == '/') {
-		return access(te.c_str(), X_OK) == 0;
-	}
-	const char *path = std::getenv("PATH");
-	if (path == nullptr || *path == '\0') {
-		return false;
-	}
-	std::string_view rest = path;
-	while (!rest.empty()) {
-		const std::size_t colon = rest.find(':');
-		const std::string_view dir = colon == std::string_view::npos
-			? rest : rest.substr(0, colon);
-		if (!dir.empty()) {
-			const std::string cand = path_join(dir, te);
-			if (access(cand.c_str(), X_OK) == 0) {
-				return true;
-			}
-		}
-		if (colon == std::string_view::npos) {
-			break;
-		}
-		rest = rest.substr(colon + 1);
-	}
-	return false;
-}
-
 // `base` is the applications root used for desktop-id computation; `depth`
 // 0 is the applications dir itself.
 void scan_dir(Scan &sc, const std::string &base, const std::string &dir, int depth) {
+	// stamped before it is read, so a change during the read shows as stale
+	sc.watched.push_back({.dir = dir, .stamp = dir_stamp(dir)});
 	DIR *d = opendir(dir.c_str());
 	if (d == nullptr) {
 		return;
@@ -122,10 +106,11 @@ void scan_dir(Scan &sc, const std::string &base, const std::string &dir, int dep
 			continue;
 		}
 
-		const std::string contents = fs::read_text_file(full, max_file).value_or("");
+		const std::string contents
+			= fs::read_text_file(full, config::desktop_entry_max_bytes).value_or("");
 		if (std::optional<App> app = App::parse(contents, id, sc.lang)) {
 			if (app->try_exec.empty() || try_exec_ok(app->try_exec)) {
-				sc.items.push_back(std::move(*app));
+				sc.entries.push_back(std::move(*app));
 			}
 		}
 		sc.seen.push_back(std::move(id));
@@ -169,8 +154,38 @@ std::vector<std::string> application_dirs() {
 
 } // namespace
 
+bool try_exec_ok(const std::string &te) {
+	if (te.empty()) {
+		return false;
+	}
+	if (te[0] == '/') {
+		return access(te.c_str(), X_OK) == 0;
+	}
+	const char *path = std::getenv("PATH");
+	if (path == nullptr || *path == '\0') {
+		return false;
+	}
+	std::string_view rest = path;
+	while (!rest.empty()) {
+		const std::size_t colon = rest.find(':');
+		const std::string_view dir = colon == std::string_view::npos
+			? rest : rest.substr(0, colon);
+		if (!dir.empty()) {
+			const std::string cand = path_join(dir, te);
+			if (access(cand.c_str(), X_OK) == 0) {
+				return true;
+			}
+		}
+		if (colon == std::string_view::npos) {
+			break;
+		}
+		rest = rest.substr(colon + 1);
+	}
+	return false;
+}
+
 void Apps::load() {
-	items_.clear();
+	entries_.clear();
 
 	std::string_view lang;
 	if (const char *locale = std::getenv("LC_ALL"); locale != nullptr && *locale != '\0') {
@@ -187,25 +202,39 @@ void Apps::load() {
 		scan_dir(sc, dir, dir, 0);
 	}
 
-	std::sort(sc.items.begin(), sc.items.end(), [](const App &a, const App &b) {
+	std::sort(sc.entries.begin(), sc.entries.end(), [](const App &a, const App &b) {
 		int c = strcasecmp(a.name.c_str(), b.name.c_str());
 		if (c != 0) {
 			return c < 0;
 		}
 		return strcasecmp(a.id.c_str(), b.id.c_str()) < 0;
 	});
-	items_ = std::move(sc.items);
+	entries_ = std::move(sc.entries);
+	watched_ = std::move(sc.watched);
 }
 
 void Apps::clear() {
-	items_.clear();
+	entries_.clear();
+	watched_.clear();
+}
+
+bool Apps::stale() const {
+	if (watched_.empty()) {
+		return true;
+	}
+	return std::ranges::any_of(watched_, [](const DirStamp &watched) {
+		return dir_stamp(watched.dir) != watched.stamp;
+	});
 }
 
 std::vector<std::size_t> Apps::search(std::string_view query) const {
 	if (query.empty()) {
-		std::vector<std::size_t> out(items_.size());
-		for (std::size_t i = 0; i < out.size(); i++) {
-			out[i] = i;
+		std::vector<std::size_t> out;
+		out.reserve(entries_.size());
+		for (std::size_t i = 0; i < entries_.size(); i++) {
+			if (!entries_[i].no_display) {
+				out.push_back(i);
+			}
 		}
 		return out;
 	}
@@ -215,8 +244,11 @@ std::vector<std::size_t> Apps::search(std::string_view query) const {
 		int score;
 	};
 	std::vector<Hit> hits;
-	for (std::size_t i = 0; i < items_.size(); i++) {
-		int score = items_[i].match(query);
+	for (std::size_t i = 0; i < entries_.size(); i++) {
+		if (entries_[i].no_display) {
+			continue;
+		}
+		int score = entries_[i].match(query);
 		if (score >= 0) {
 			hits.push_back({.idx = i, .score = score});
 		}
@@ -226,7 +258,7 @@ std::vector<std::size_t> Apps::search(std::string_view query) const {
 		if (x.score != y.score) {
 			return x.score > y.score; // better match first
 		}
-		int c = strcasecmp(items_[x.idx].name.c_str(), items_[y.idx].name.c_str());
+		int c = strcasecmp(entries_[x.idx].name.c_str(), entries_[y.idx].name.c_str());
 		if (c != 0) {
 			return c < 0;
 		}

@@ -300,7 +300,7 @@ TexturePtr Launcher::draw_panel(const Output &output, const PanelLayout &layout)
 			if (idx >= results_.size()) {
 				break;
 			}
-			const App &app = apps_.items()[results_[idx]];
+			const App &app = apps_.entries()[results_[idx]];
 			wlr_box row = layout.row(i);
 			// The selected row is the accent fill, so everything on it — icon,
 			// name, generic name — is drawn in the accent's contrasting text
@@ -422,7 +422,7 @@ void Launcher::close() {
 }
 
 void Launcher::launch_selected() {
-	pid_t pid = launch(apps_.items()[results_[selected_]]);
+	pid_t pid = launch(apps_.entries()[results_[selected_]]);
 	if (output_->overview.active()) {
 		server_.launches.add(pid, *output_);
 	}

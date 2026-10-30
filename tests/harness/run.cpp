@@ -62,8 +62,10 @@ bool begin(std::string_view scenario, std::initializer_list<const char *> requir
 	}
 	make_scratch(scenario);
 	use_headless_backend();
-	// The compositor's own settings and config never come from the user's.
+	// The compositor's own settings, config and saved state never come from
+	// the user's.
 	scratch_env("XDG_CONFIG_HOME", "xdg-config");
+	scratch_env("XDG_STATE_HOME", "xdg-state");
 	return true;
 }
 

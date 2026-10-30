@@ -63,7 +63,7 @@ the same file, so the two never disagree.
 | `[actions]` | `<chord> = <plugin id>/<action id>` | The chord runs that plugin action as the control socket's `action.run` does, from the overview too, so any action a plugin declares can be bound ([../shell/plugins.md](../shell/plugins.md)). A line naming an action no plugin declares is valid: the shell logs it when the chord is pressed and does nothing else |
 | `[gestures]` | `swipes = three-finger-hops`, `four-finger-hops` or `off`; `pinch-scale = on` or `off`; `mouse-scroll`, `touchpad-scroll` and `pan = natural` or `traditional`; `overview-swipe = up` or `down`; `hop-swipe = toward` or `away` | The gesture choices and the direction of each kind of scroll and swipe ([gestures.md](gestures.md)) |
 | `[input]` | `keyboard-layout`, `keyboard-variant`, `keyboard-model`, `keyboard-options` = xkbcommon names (empty is its default, which honours `XKB_DEFAULT_*`); `repeat-rate = <per second>` or `off`; `repeat-delay = <ms>`; `tap-to-click`, `disable-while-typing`, `left-handed = on` or `off`; `touchpad-click = fingers` or `areas`; `mouse-speed`, `touchpad-speed = -100 … 100`; `mouse-acceleration`, `touchpad-acceleration = adaptive` or `flat` | The keyboard layouts and key repeat, applied live to every keyboard and to ones that connect later, and the mouse and touchpad settings applied live to every pointer device ([keyboard-and-pointer.md](keyboard-and-pointer.md)) |
-| `[session]` | `lock-idle = <minutes>` or `off`; `screen-off-idle = <minutes>` or `off`; `night-light = on` or `off`; `night-light-temperature = <kelvin>` | How long the session may idle before it locks ([../shell/lock.md](../shell/lock.md)) and before the screens turn off, 10 minutes by default ([../platform/outputs.md](../platform/outputs.md)), and the night light ([../render/night-light.md](../render/night-light.md)) |
+| `[session]` | `lock-idle = <minutes>` or `off`; `screen-off-idle = <minutes>` or `off`; `night-light = on` or `off`; `night-light-temperature = <kelvin>`; `restore = logout`, `saved` or `off` | How long the session may idle before it locks ([../shell/lock.md](../shell/lock.md)) and before the screens turn off, 10 minutes by default ([../platform/outputs.md](../platform/outputs.md)), the night light ([../render/night-light.md](../render/night-light.md)), and what a login brings back, `logout` by default ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)) |
 
 ### Chords
 
@@ -124,5 +124,7 @@ action 'lancher'`, with how many more).
   file, and how a shortcut is recorded.
 - [../platform/ipc.md](../platform/ipc.md) — `settings.get`, `settings.set`,
   `shortcut.capture`.
+- [../workspace/restore-at-login.md](../workspace/restore-at-login.md) — what
+  `restore` chooses.
 - [../shell/plugins.md](../shell/plugins.md) — `shell.json`, the shell's own
   config.

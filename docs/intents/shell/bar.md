@@ -105,7 +105,7 @@ action or by another plugin shows what a click on its icon shows.
 | Bluetooth | the power switch; a scan switch; paired devices first, then found ones, each with its state. A device row's click is its natural action: connect or disconnect a paired device, pair a found one |
 | Audio | a volume slider for the default sink; mute; the output device to make default |
 | Brightness | a slider for the backlight, which never steps below the minimum |
-| Power | battery level, state and time left; the power profile where the system offers one (balanced always, power saver with it, performance where the platform has it); suspend, which runs at once; restart, power off and log out, which ask first — the row turns into the question with Cancel and a confirming button for a few seconds, and goes back by itself or when the panel closes. Log out takes the quit chord's asking path through the control socket's `logout`; a `systemctl` that fails says so under its row, with its exit code and what it wrote |
+| Power | battery level, state and time left; the power profile where the system offers one (balanced always, power saver with it, performance where the platform has it); suspend, which runs at once; restart, power off and log out, which ask first — the row turns into the question with Cancel and a confirming button for a few seconds, and goes back by itself or when the panel closes. Log out takes the quit chord's asking path through the control socket's `logout`, and its question carries a switch under it, "Reopen these windows next time": on when the settings' restore choice is `logout`, off otherwise, read when the question opens, and sent as `logout`'s `reopen`, so it decides the next login alone ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)); a `systemctl` that fails says so under its row, with its exit code and what it wrote |
 | Weather | the forecast for the coming days, from the same reading the widget shows |
 | Clock | a month calendar with today marked; ‹ and › step the month |
 | Agents | one tab per AI provider family: the limits windows (meter, share, the moment one resets) for Claude and GPT, and the tokens by day (a bar scaled to the busiest day of the seven, today bold and bright) and by model for every family. A sign-in fault brings the card with the CLI command that restores authoritative usage |
@@ -200,6 +200,8 @@ first on `PATH`, so the shell runs the helpers of the build it belongs to
 
 - [../platform/ipc.md](../platform/ipc.md) — the socket the logo button
   and the power panel talk to.
+- [../workspace/restore-at-login.md](../workspace/restore-at-login.md) — what the
+  Log out question's switch decides.
 - [../apps/launcher.md](../apps/launcher.md) — the launcher the logo button opens.
 - [../platform/outputs.md](../platform/outputs.md) — layer-shell usable
   area: the bar's exclusive zone is why maximized windows start below it.

@@ -184,21 +184,31 @@ int App::match(std::string_view query) const {
 	return -1;
 }
 
-std::optional<App> App::parse(std::string_view contents, std::string_view id,
-	std::string_view lang) {
-	const text::Ini ini = text::parse_ini(contents);
+const text::IniGroup *desktop_entry_group(const text::Ini &ini) {
 	// the spec makes [Desktop Entry] the file's first group; the groups after it
 	// ([Desktop Action ...]) describe actions, not the entry
 	if (ini.groups.empty() || ini.groups.front().name != "Desktop Entry")
+		return nullptr;
+	return &ini.groups.front();
+}
+
+std::optional<App> App::parse(std::string_view contents, std::string_view id,
+	std::string_view lang) {
+	return parse(text::parse_ini(contents), id, lang);
+}
+
+std::optional<App> App::parse(const text::Ini &ini, std::string_view id,
+	std::string_view lang) {
+	const text::IniGroup *group = desktop_entry_group(ini);
+	if (group == nullptr)
 		return std::nullopt;
-	const text::IniGroup &entry = ini.groups.front();
+	const text::IniGroup &entry = *group;
 	const std::vector<std::string> lc = locale_variants(lang);
 
 	const std::string *type = entry.get("Type");
 	const std::string *exec = entry.get("Exec");
 	const std::string *name = kv_localized(entry, "Name", lc);
 	if (!type || *type != "Application"
-			|| bool_key(entry, "NoDisplay")
 			|| bool_key(entry, "Hidden")
 			|| !name || !exec)
 		return std::nullopt;
@@ -215,6 +225,9 @@ std::optional<App> App::parse(std::string_view contents, std::string_view id,
 		app.icon = unescape(*icon);
 	if (const std::string *try_exec = entry.get("TryExec"))
 		app.try_exec = unescape(*try_exec);
+	if (const std::string *wm_class = entry.get("StartupWMClass"))
+		app.startup_wm_class = unescape(*wm_class);
 	app.terminal = bool_key(entry, "Terminal");
+	app.no_display = bool_key(entry, "NoDisplay");
 	return app;
 }

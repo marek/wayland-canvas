@@ -168,10 +168,13 @@ struct Server::Inhibitor {
 };
 
 Server::Server()
-	: text_cache(*this), outputs(*this), input(*this), bindings(*this), gestures(*this),
+	: session_keeper(*this), text_cache(*this), outputs(*this), input(*this), bindings(*this),
+	gestures(*this),
 	hint(*this), quit(*this),
 	launcher(*this), switcher(*this),
-	painter(*this), decorations(*this), canvas(*this), ipc(), ipc_events(*this, ipc),
+	painter(*this), decorations(*this), canvas(*this), canvas_restore(*this),
+	window_restore(*this), ipc(),
+	ipc_events(*this, ipc),
 	image_capture(*this),
 	capture_ui(*this), lock(*this), night_light(*this), output_power(*this), output_config(*this),
 	logind(*this),
@@ -179,6 +182,7 @@ Server::Server()
 	canvas_surfaces(*this), conf(*this), security_context(*this), xwm(*this),
 	xdg_shell(*this), layer_shell(*this) {
 	register_ipc_methods(ipc, *this);
+	ipc.on_quit([this] { session_keeper.end(); });
 	input.set_layers({&capture_ui, &switcher, &launcher});
 	input.set_gate(lock);
 }
@@ -209,6 +213,8 @@ Server::~Server() {
 	}
 	image_capture.finish();
 	text_cache.clear();
+	session_keeper.finish();
+	window_restore.finish();
 	quit.finish();
 	hint.finish();
 	// wlroots asserts that destroyed objects have no listeners left.
@@ -356,6 +362,12 @@ bool Server::start() {
 	// Before any client is spawned, so they inherit the socket path.
 	ipc.init(display, loop);
 	conf.init();
+	// A login keeps the session files, and so may a scenario's in-process run.
+	if (session != nullptr || options.own_session_files) {
+		session_keeper.start(conf.resolved.restore);
+	}
+	canvas_restore.start();
+	window_restore.start();
 	// A login watches its logind session: lock-session, sleep and the lid.
 	logind.init(session != nullptr || options.watch_logind);
 	environment_.emplace(socket, session != nullptr);
@@ -411,6 +423,7 @@ void Server::set_theme(ThemeMode mode) {
 
 void Server::changed(Change what) {
 	changes.set(what);
+	session_keeper.changed(what);
 	// IpcEvents reads the flags in a frame handler, and an idle compositor has
 	// no frame coming: ask for one.
 	if (!outputs.empty()) {
@@ -475,6 +488,9 @@ void Server::handle_new_inhibitor(wlr_idle_inhibitor_v1 *wlr_inhibitor) {
 
 int Server::handle_terminate_signal(int, void *data) {
 	auto *server = static_cast<Server *>(data);
+	// A signal at a system shutdown reaches the clients too, and they may be
+	// gone before it reaches here: the state as last written stands.
+	server->session_keeper.freeze();
 	wl_display_terminate(server->display);
 	return 0;
 }

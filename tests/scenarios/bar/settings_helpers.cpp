@@ -94,11 +94,15 @@ int settings_chosen_tab(cairo_surface_t *s, int card_y) {
 	return chosen;
 }
 
+bool switch_is(cairo_surface_t *s, double centre, double y, bool on) {
+	return on ? pixel_is(s, int(centre - 10), int(y), accent_dark)
+		: pixel_is(s, int(centre + 10), int(y), track_dark);
+}
+
 bool settings_switch_is(cairo_surface_t *s, double y, bool on) {
 	double centre = settings_card_x + settings_pad + settings_panel
 		- 2 * settings_pad - 8 - settings_switch_w / 2.0;
-	return on ? pixel_is(s, int(centre - 10), int(y), accent_dark)
-		: pixel_is(s, int(centre + 10), int(y), track_dark);
+	return switch_is(s, centre, y, on);
 }
 
 bool settings_shell_kept() {

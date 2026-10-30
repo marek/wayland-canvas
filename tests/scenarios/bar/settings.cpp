@@ -1,4 +1,6 @@
 // The settings window: the gear, its tabs and what each writes.
+#include "harness/control.h"
+#include "restore/session_store.h"
 #include "scenarios/bar/world.h"
 
 namespace bar {
@@ -285,9 +287,12 @@ double settings_input_field_x() {
 }
 
 // canvas.conf's value on `name`'s line, "" when the file gives it none:
-// whitespace around the = is free, so both sides are trimmed.
-std::string conf_value(const std::string &name) {
+// whitespace around the = is free, so both sides are trimmed. With a `section`
+// only that section's lines count: `restore` is both a shortcut and a [session]
+// key.
+std::string conf_value(const std::string &name, const std::string &section = "") {
 	std::string text = read_file(canvas_conf);
+	std::string current;
 	std::size_t start = 0;
 	while (start < text.size()) {
 		std::size_t end = text.find('\n', start);
@@ -297,7 +302,10 @@ std::string conf_value(const std::string &name) {
 		if (first != std::string::npos) {
 			std::size_t last = line.find_last_not_of(" \t\r");
 			line = line.substr(first, last - first + 1);
-			if (line.starts_with(name)) {
+			if (line.starts_with('[') && line.ends_with(']')) {
+				current = line.substr(1, line.size() - 2);
+			}
+			if (line.starts_with(name) && (section.empty() || current == section)) {
 				std::size_t after = line.find_first_not_of(" \t", name.size());
 				if (after != std::string::npos && line[after] == '=') {
 					std::size_t vfirst = line.find_first_not_of(" \t", after + 1);
@@ -431,6 +439,86 @@ ToolbarCard settings_toolbar_card(const char *shot_name) {
 		cairo_surface_destroy(s);
 	}
 	return card;
+}
+
+// The Session tab's top: the three login choices, the first rows of its list in the tall
+// card (docs/intents/shell/settings.md). The list starts where the Input tab's does.
+constexpr int settings_restore_choices = 3;
+constexpr int settings_logout_row = 0;
+constexpr int settings_saved_row = 1;
+constexpr int settings_off_row = 2;
+constexpr int settings_inset = 8;       // the kit's rowInset
+constexpr int settings_dot_size = 8;    // a choice's dot
+constexpr int settings_save_now_w = 90; // a stretch of the row that holds Save now's label
+constexpr int settings_label_lit = 20;  // the bright pixels a short label has at least
+
+double settings_restore_y(int row) {
+	return settings_input_first_top() + row * (settings_choice + settings_gap)
+		+ settings_choice / 2.0;
+}
+
+// A click in a choice's label, clear of the button on its right.
+double settings_restore_label_x() {
+	return settings_card_x + settings_pad + 100;
+}
+
+// A choice row's end: the content's right edge, and left of the dot's place where the
+// trailing slot (Save now) ends.
+int settings_row_right() {
+	return settings_card_x + settings_panel - settings_pad;
+}
+
+int settings_slot_right() {
+	return settings_row_right() - settings_inset - settings_dot_size - settings_gap;
+}
+
+// Save now's button on the saved row, clicked 20 px in from its right end.
+double settings_save_now_x() {
+	return settings_slot_right() - 20;
+}
+
+// Where Save now's label would be on choice row `row`.
+wlr_box settings_save_now_box(int row) {
+	return {settings_slot_right() - settings_save_now_w,
+		int(settings_restore_y(row) - settings_choice / 2.0), settings_save_now_w, settings_choice};
+}
+
+// The saved row's text, the label and the line under it.
+wlr_box settings_saved_text_box() {
+	return {settings_card_x + settings_pad,
+		int(settings_restore_y(settings_saved_row) - settings_choice / 2.0), 200, settings_choice};
+}
+
+struct SessionPage {
+	int chosen_tab = -1;
+	unsigned dots = 0;           // which login choices show their dot
+	int save_now[settings_restore_choices] = {}; // bright pixels where Save now would be
+};
+
+SessionPage settings_session_page(cairo_surface_t *s) {
+	SessionPage page;
+	if (s == nullptr) {
+		return page;
+	}
+	page.chosen_tab = settings_chosen_tab(s, settings_input_card_y);
+	page.dots = settings_dots(s, settings_input_first_top(), settings_restore_choices);
+	for (int row = 0; row < settings_restore_choices; row++) {
+		page.save_now[row] = bright_count(s, settings_save_now_box(row));
+	}
+	return page;
+}
+
+// The Session tab shows with the login choice whose dot is `dots` chosen and Save now on
+// the saved row.
+bool settings_session_is(cairo_surface_t *s, unsigned dots) {
+	SessionPage page = settings_session_page(s);
+	return page.chosen_tab == settings_session_tab && page.dots == dots
+		&& page.save_now[settings_saved_row] > settings_label_lit;
+}
+
+// The session files' folder: Save now writes saved-session.json there.
+std::string settings_saved_session_file() {
+	return std::format("{}/{}", restore::state_directory(), config::saved_session_file);
 }
 
 } // namespace
@@ -1208,6 +1296,139 @@ std::vector<harness::Step> settings_steps() {
 				return *wait;
 			}
 			check(tap == "on", "the second click wrote tap-to-click = on");
+			// The Session tab next: the same tall card, the Input list replaced.
+			auto [tx, ty] = settings_tab_point(settings_session_tab, settings_input_card_y);
+			click(tx, ty);
+			return after(700);
+		}},
+		{"settings_session_tab_drawn", [] {
+			shot("settings-session-tab");
+			return after(700);
+		}},
+		{"settings_session_choices_drawn", [] {
+			if (auto wait = shot_holds("settings-session-tab", [](cairo_surface_t *s) {
+					return settings_session_is(s, 1u << settings_logout_row); })) {
+				return *wait;
+			}
+			cairo_surface_t *s = load_png("settings-session-tab");
+			SessionPage page = settings_session_page(s);
+			cairo_surface_destroy(s);
+			check(page.chosen_tab == settings_session_tab, "the Session tab is the one chosen");
+			check(page.dots == 1u << settings_logout_row,
+				"under \"When I log in\" the choice to reopen what was open at logout is the "
+				"one drawn chosen, the default");
+			check(page.save_now[settings_saved_row] > settings_label_lit
+					&& page.save_now[settings_logout_row] == 0
+					&& page.save_now[settings_off_row] == 0,
+				"Save now sits on the saved choice's row alone");
+			check(server->conf.resolved.restore == settings::RestoreChoice::logout
+					&& !std::filesystem::exists(settings_saved_session_file()),
+				"the compositor holds the default choice and nothing has been saved");
+			click(settings_restore_label_x(), settings_restore_y(settings_saved_row));
+			return after(500);
+		}},
+		{"settings_session_saved_chosen", [] {
+			bool written = conf_value("restore", "session") == "saved"
+				&& server->conf.resolved.restore == settings::RestoreChoice::saved;
+			if (auto wait = wait_for(written, {.poll_ms = 300, .budget_ms = 15000})) {
+				return *wait;
+			}
+			check(conf_value("restore", "session") == "saved",
+				"the click on the saved choice wrote restore = saved into canvas.conf");
+			if (auto wait = shot_holds("settings-session-chosen", [](cairo_surface_t *s) {
+					return settings_session_is(s, 1u << settings_saved_row); })) {
+				return *wait;
+			}
+			cairo_surface_t *s = load_png("settings-session-chosen");
+			check(settings_session_page(s).dots == 1u << settings_saved_row,
+				"the saved choice is the one drawn chosen once the file says so");
+			cairo_surface_destroy(s);
+			click(settings_save_now_x(), settings_restore_y(settings_saved_row));
+			return after(600);
+		}},
+		{"settings_session_save_answered", [] {
+			if (auto wait = wait_for(std::filesystem::exists(settings_saved_session_file()),
+					{.poll_ms = 300, .budget_ms = 15000})) {
+				return *wait;
+			}
+			check(std::filesystem::exists(settings_saved_session_file()),
+				"Save now called session.save: saved-session.json is written");
+			// The pointer back where the shot before it had it, so both show the row hovered.
+			move_to(settings_restore_label_x(), settings_restore_y(settings_saved_row));
+			run_msg("settings.get", "", "settings-saved");
+			return after(500);
+		}},
+		{"settings_session_time_shown", [] {
+			if (auto wait = wait_for(msg_done("settings-saved"),
+					{.poll_ms = 200, .budget_ms = 15000})) {
+				return *wait;
+			}
+			harness::JsonAnswer answer(read_file(shot_dir + "/settings-saved.out"));
+			JsonObject *session = answer.object() != nullptr
+					&& json_object_has_member(answer.object(), "session")
+				? json_object_get_object_member(answer.object(), "session") : nullptr;
+			std::string saved_at = session != nullptr
+				? harness::member_string(session, "savedAt") : std::string{};
+			check(session != nullptr && harness::member_string(session, "restore") == "saved",
+				"settings.get reports the saved choice");
+			check(std::regex_match(saved_at,
+					std::regex{R"(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d[+-]\d\d:\d\d)"}),
+				std::format("and the time of the save, ISO 8601 with its offset ({})", saved_at));
+			// The line under the saved choice said nothing was saved; it says when now.
+			std::optional<harness::Image> before = harness::read_shot("settings-session-chosen");
+			wlr_box text = settings_saved_text_box();
+			auto changed = [&](cairo_surface_t *s) {
+				return s != nullptr && before.has_value()
+					&& harness::Image::of(s).differing(*before, {.within = text})
+						> settings_label_lit;
+			};
+			if (auto wait = shot_holds("settings-session-saved", changed)) {
+				return *wait;
+			}
+			cairo_surface_t *s = load_png("settings-session-saved");
+			long differing = s != nullptr && before.has_value()
+				? harness::Image::of(s).differing(*before, {.within = text}) : -1;
+			cairo_surface_destroy(s);
+			check(differing > settings_label_lit,
+				std::format("the line under the saved choice changed from none saved to the "
+					"time of the save ({} pixels differ)", differing));
+			click(settings_restore_label_x(), settings_restore_y(settings_off_row));
+			return after(500);
+		}},
+		{"settings_session_off_chosen", [] {
+			bool written = conf_value("restore", "session") == "off"
+				&& server->conf.resolved.restore == settings::RestoreChoice::off;
+			if (auto wait = wait_for(written, {.poll_ms = 300, .budget_ms = 15000})) {
+				return *wait;
+			}
+			check(conf_value("restore", "session") == "off", "the third choice wrote restore = off");
+			if (auto wait = shot_holds("settings-session-off", [](cairo_surface_t *s) {
+					return settings_session_is(s, 1u << settings_off_row); })) {
+				return *wait;
+			}
+			cairo_surface_t *s = load_png("settings-session-off");
+			check(settings_session_page(s).dots == 1u << settings_off_row,
+				"and it is the one drawn chosen");
+			cairo_surface_destroy(s);
+			click(settings_restore_label_x(), settings_restore_y(settings_logout_row));
+			return after(500);
+		}},
+		{"settings_session_logout_chosen", [] {
+			bool written = conf_value("restore", "session") == "logout"
+				&& server->conf.resolved.restore == settings::RestoreChoice::logout;
+			if (auto wait = wait_for(written, {.poll_ms = 300, .budget_ms = 15000})) {
+				return *wait;
+			}
+			check(conf_value("restore", "session") == "logout",
+				"the first choice wrote restore = logout");
+			if (auto wait = shot_holds("settings-session-logout", [](cairo_surface_t *s) {
+					return settings_session_is(s, 1u << settings_logout_row); })) {
+				return *wait;
+			}
+			cairo_surface_t *s = load_png("settings-session-logout");
+			check(settings_session_page(s).dots == 1u << settings_logout_row,
+				"and it is the one drawn chosen");
+			cairo_surface_destroy(s);
 			// Back to the Gestures tab, the short card, where the steps after
 			// this expect the panel.
 			auto [tx, ty] = settings_tab_point(1, settings_input_card_y);

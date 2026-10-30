@@ -15,6 +15,7 @@ typedef struct _JsonBuilder JsonBuilder;
 struct WindowRow {
 	uint64_t id = 0;
 	std::string app_id, title;
+	std::string entry; // the desktop entry the app id names (apps/entry_lookup.h); empty for none
 	std::optional<DesktopId> desktop;
 	bool minimized = false, focused = false;
 	bool operator==(const WindowRow &) const = default;

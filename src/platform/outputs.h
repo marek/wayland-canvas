@@ -38,6 +38,10 @@ public:
 	// An output's wlroots object is being destroyed: drops it. The holders
 	// of a pointer to it were told first.
 	void erase(const Output &output);
+	// A screen's view as it comes up: the one the login's restore saved for
+	// its name; else its layout box at 100 %, where a desktop of its own is
+	// made when none is.
+	void start_view(Output &output);
 
 	void damage_all();
 	// The output whose layout rectangle holds the point.

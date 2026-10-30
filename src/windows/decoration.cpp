@@ -284,6 +284,10 @@ void Decoration::refresh_mode() {
 		return;
 	}
 	ssd = negotiated;
+	// A window that opened maximized was sized at its first commit, before
+	// the decoration was negotiated: it fills the area less the title bar it
+	// has now.
+	view_.fit_area();
 	if (view_.mapped) {
 		view_.visibility_changed();
 	}

@@ -18,7 +18,7 @@ void Quit::press(std::string_view chord) {
 		arm(config::quit_confirm_ms);
 		return;
 	case State::asked:
-		close_windows(chord);
+		close_windows(chord, std::nullopt);
 		return;
 	case State::closing:
 		return; // the windows were asked; the end comes with the last of them
@@ -28,11 +28,11 @@ void Quit::press(std::string_view chord) {
 	}
 }
 
-void Quit::logout() {
+void Quit::logout(std::optional<bool> reopen) {
 	switch (state_) {
 	case State::idle:
 	case State::asked:
-		close_windows({});
+		close_windows({}, reopen);
 		return;
 	case State::closing:
 		return;
@@ -42,7 +42,10 @@ void Quit::logout() {
 	}
 }
 
-void Quit::close_windows(std::string_view chord) {
+void Quit::close_windows(std::string_view chord, std::optional<bool> reopen) {
+	// The state is saved before any window is asked, and frozen from here on:
+	// the windows closing are not what the session ended with.
+	server_.session_keeper.end(reopen);
 	chord_.assign(chord);
 	if (open_windows(nullptr) == 0) {
 		quit_now();

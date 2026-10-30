@@ -175,6 +175,7 @@ void add_desktops_array(JsonBuilder *builder, Server &server) {
 }
 
 void collect_windows(Server &server, std::vector<WindowRow> &rows) {
+	server.desktop_entries.refresh();
 	std::size_t count = 0;
 	// toplevels is creation order; views is the stacking order.
 	for (const std::unique_ptr<View> &owned : server.toplevels) {
@@ -189,6 +190,8 @@ void collect_windows(Server &server, std::vector<WindowRow> &rows) {
 		const Desktop *desktop = server.canvas.desktop_of(*view);
 		row.id = view->session_id;
 		row.app_id.assign(view->shell_app_id() != nullptr ? view->shell_app_id() : "");
+		const App *entry = server.desktop_entries.find(row.app_id);
+		row.entry.assign(entry != nullptr ? entry_id(*entry) : std::string_view{});
 		row.title.assign(view->shell_title() != nullptr ? view->shell_title() : "");
 		row.desktop = id_of(desktop);
 		row.minimized = view->minimized;
@@ -206,6 +209,13 @@ void add_windows_array(JsonBuilder *builder, const std::vector<WindowRow> &rows)
 		json_builder_add_int_value(builder, static_cast<gint64>(row.id));
 		json_builder_set_member_name(builder, "appId");
 		json_builder_add_string_value(builder, row.app_id.c_str());
+		// null for an app id no desktop entry names
+		json_builder_set_member_name(builder, "entry");
+		if (row.entry.empty()) {
+			json_builder_add_null_value(builder);
+		} else {
+			json_builder_add_string_value(builder, row.entry.c_str());
+		}
 		json_builder_set_member_name(builder, "title");
 		json_builder_add_string_value(builder, row.title.c_str());
 		json_builder_set_member_name(builder, "desktop");
@@ -287,11 +297,24 @@ void add_settings(JsonBuilder *builder, Server &server) {
 	}
 	json_builder_end_array(builder);
 	// [gestures], [input] and [session]: each setting's value, a section at a time.
+	// [session] also carries the time of the last Save now, which no file holds.
 	std::string_view section;
+	auto end_section = [&] {
+		if (section == "session") {
+			json_builder_set_member_name(builder, "savedAt");
+			std::optional<int64_t> saved_at = server.session_keeper.saved_at();
+			if (saved_at.has_value()) {
+				json_builder_add_string_value(builder, restore::iso_time(*saved_at).c_str());
+			} else {
+				json_builder_add_null_value(builder);
+			}
+		}
+		json_builder_end_object(builder);
+	};
 	for (const settings::Field &field : settings::fields) {
 		if (field.section != section) {
 			if (!section.empty()) {
-				json_builder_end_object(builder);
+				end_section();
 			}
 			section = field.section;
 			json_builder_set_member_name(builder, std::string{section}.c_str());
@@ -300,7 +323,7 @@ void add_settings(JsonBuilder *builder, Server &server) {
 		json_builder_set_member_name(builder, std::string{field.param}.c_str());
 		add_field_value(builder, field, server.conf.resolved);
 	}
-	json_builder_end_object(builder);
+	end_section();
 	json_builder_set_member_name(builder, "fields");
 	json_builder_begin_object(builder);
 	for (const settings::Field &field : settings::fields) {

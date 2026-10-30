@@ -264,6 +264,16 @@ Three things every run does for the one debugging it:
   where it was and parks it again. The stand-in answers the sleep-delay
   `Inhibit` late, which shows the compositor does not wait for it.
 
+- **`shutdown.cpp`** — the session's state at a shutdown, over the same
+  stand-in logind, with the compositor owning scratch session files
+  (`Options::own_session_files`). The compositor holds a shutdown delay lock
+  from the start; the stand-in's `PrepareForShutdown(true)` writes
+  `session.json` with the open window, and the stand-in sees the lock's
+  descriptor closed only after the file is there. A window opened after is
+  not in the file, which stays as it was. `PrepareForShutdown(false)` makes
+  the compositor take the lock again and keep the state current again, the
+  window opened meanwhile included.
+
 - **`moves.cpp`** — carrying a window to another desktop or screen: a
   maximized window moved to a desktop of another scale restores there at its
   own size, `move-to-desktop-N` makes a missing desktop beside Desktop 1 and
@@ -306,6 +316,30 @@ Three things every run does for the one debugging it:
   (`tests/clients/gesture-client.c` on the output that goes): a pinch, a
   swipe and a hold each end for that client once, cancelled, and none of the
   rest of the gesture reaches it or changes the output left.
+
+- **`restorecanvas.cpp`** — the desktops and views a login brings back, from
+  a session.json written into the run's scratch state before the compositor
+  starts (three desktops, one at scale 2 and tiled, and the views of two
+  screens by name). Run with two screens (`restorecanvas`: the first up at
+  start-up, the second plugged in later, a third with no saved view): the
+  desktops are as saved and none is made for a screen with a view, each view is
+  where it was saved, and the third starts as a new screen on a desktop of its
+  own. With one screen (`restorecanvas-one`): its view is restored, the other's
+  is skipped and all three desktops stay. With no file (`restorecanvas-none`):
+  Desktop 1 alone at the first screen's initial view. The control socket's
+  `state` shows the numbers, frames and views.
+
+- **`restorewindows.cpp`** — the windows a login brings back, from a
+  session.json and two desktop entries written into the run's scratch before
+  the compositor starts: Desktop 1 and three windows of two apps (the windows
+  client under an app id of its own, two windows, and foot, one), one at a
+  saved box with the focus, one maximized, one minimized. The apps are
+  reopened through their entries and each window takes its saved place,
+  proven on the canvas, by the window list over the control socket and in a
+  screenshot; once the restore is over the state is kept current again. With
+  `saved` (`restorewindows-saved`): `restore = saved` in canvas.conf brings
+  back saved-session.json, not the window session.json holds. With `off`
+  (`restorewindows-off`): both files are there and no app is reopened.
 
 - **`xwayland.cpp`** — X11 applications, driven by an xcb client of the
   scenarios' own (`tests/clients/x11-client.c`, built with the tests
@@ -784,6 +818,24 @@ Three things every run does for the one debugging it:
   reload on it, because it watches `shell.json` itself and not the config
   directory (the compositor rewrites `canvas.conf` there on every settings
   change).
+  The Session tab, opened from the Input tab's tall card, lists the login
+  choices under "When I log in" with the first one's dot lit and Save now on
+  the saved row alone. A click on the saved choice writes `restore = saved`
+  and moves the dot; Save now then writes `saved-session.json`, `settings.get`
+  reports the time of the save, and the line under the saved choice changes
+  from none saved to that time. The off and the logout choices write
+  `restore = off` and `restore = logout` the same way. The bar scenario's
+  compositor owns the session files (`Options::own_session_files`), as a
+  login's does.
+  The power phase asks Restart, Power off and Log out in turn: the row turns
+  into the question with Cancel and a confirming button, a cancelled one runs
+  nothing, and a `systemctl` that fails says why under its row. The Log out
+  question carries the reopen switch, on with the default restore choice. With
+  the choice set to `off` and a stopped foot window that never answers the
+  close, the question opens with the switch off; a click turns it on, and the
+  confirmed Log out sends `reopen = true`, which `session.json` holds while the
+  window keeps the compositor up. The window's death ends the session and the
+  run.
   Screenshots of the panel, its four tabs and both file-writing steps land
   in `tmp/scenarios/bar/` as `settings-*.png`.
 
@@ -801,15 +853,15 @@ Three things every run does for the one debugging it:
   are skipped, not failed.
   Its panel-action proofs additionally need `busctl` on `$PATH` to read
   what the stand-ins recorded.
-- `lid` also needs `dbus-daemon` and libsystemd (it builds its stand-in logind
-  with sd-bus); without them it is skipped.
+- `lid` and `shutdown` also need `dbus-daemon` and libsystemd (they build
+  their stand-in logind with sd-bus); without them they are skipped.
 - A GPU render node at run time (the headless backend still renders with
   GLES2); CI containers without `/dev/dri` cannot run them.
 - Nothing else: they write only under `$CANVAS_TMP` (default: the repo's
   git-ignored `tmp/`, passed by meson) — screenshots and scratch state go to
-  `tmp/scenarios/<scenario>/`, the private buses' sockets to `<tmp>/sb/` and
-  `<tmp>/bb/`, short paths because a unix socket's path is capped near 108
-  bytes.
+  `tmp/scenarios/<scenario>/`, the private buses' sockets to `<tmp>/sb/`,
+  `<tmp>/sb-shutdown/` and `<tmp>/bb/`, short paths because a unix socket's
+  path is capped near 108 bytes.
 
 Run with `meson test -C build --suite scenarios`, or `tools/check.sh` which
 runs the `unit` suite first and then this one.

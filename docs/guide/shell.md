@@ -10,7 +10,9 @@ and your own.
   right-click: terminal), clock and weather centred; tray, Bluetooth, network,
   audio, brightness, battery and the light/dark switch right. Each indicator
   opens its panel under it (Wi-Fi networks, Bluetooth devices, volume and the
-  output device, the backlight, power profiles and the session menu (Suspend at once; Restart, Power off and Log out ask first), the
+  output device, the backlight, power profiles and the session menu (Suspend at
+  once; Restart, Power off and Log out ask first, and Log out's question has a
+  switch for whether the next login [reopens these windows](session.md#restore-at-login)), the
   forecast, a calendar); widgets without a working source hide themselves.
 - **Media keys**: the volume, mute, microphone, brightness and play/pause,
   next and previous keys work wherever you are, even in the overview, and

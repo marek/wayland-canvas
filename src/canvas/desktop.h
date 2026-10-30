@@ -75,6 +75,10 @@ public:
 	// slot beside `anchor`, by the same order and rings as create_beside;
 	// the frame fills `output`'s screen.
 	Desktop &create_next_to(wlr_box anchor, const Output &output);
+	// A desktop the last session had, made again numbered as it was — the
+	// other exception to the smallest-unused rule — with its frame and
+	// scale, placed topmost; damages. `number` must be unused.
+	Desktop &create_numbered(int number, wlr_box frame, double scale);
 	void raise(DesktopId id);
 	void set_scale(DesktopId id, double scale); // resizes the frame around its centre; damages
 

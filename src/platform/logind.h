@@ -1,12 +1,14 @@
 #pragma once
 
 #include "core/util.h"
+#include "platform/delay_lock.h"
 
 class Server;
 struct sd_bus_message;
 
-// The seat manager's half of the lock and of the screens: `loginctl
-// lock-session`, the sleep the machine is about to take, and the lid. Only
+// The seat manager's half of the lock, of the screens and of the session's
+// end: `loginctl lock-session`, the sleep the machine is about to take, the
+// lid, and the shutdown or restart that is about to stop the session. Only
 // a login session watches it — a nested or headless run never touches the
 // logind session it was started from, unless told to watch a stand-in on a
 // private bus (Options::watch_logind).
@@ -31,12 +33,12 @@ private:
 	void handle_lock();
 	void handle_unlock();
 	void handle_prepare_for_sleep(bool sleeping);
-	// A delay inhibitor, so the lock is on the screen before the machine
-	// sleeps; released by lock_drawn() or when the wait runs out.
-	void take_sleep_inhibitor();
-	void release_sleep_inhibitor();
-	// The Inhibit call is asynchronous: the event loop never waits on logind.
-	void handle_inhibit_reply(sd_bus_message *reply);
+	// The machine is about to shut down or restart, or that was called off.
+	void handle_prepare_for_shutdown(bool shutting_down);
+	// Asks logind for `lock`; the grant comes later.
+	void take_delay(DelayLock &lock);
+	// The sleep delay goes with the wait that was bounding it.
+	void release_sleep_delay();
 	// The Manager's properties changed: the lid may have.
 	void handle_properties_changed(sd_bus_message *message);
 	// The lid as logind has it now; asks logind.
@@ -50,7 +52,15 @@ private:
 	std::unique_ptr<Bus> bus_;
 	EventSourcePtr source_;
 	EventSourcePtr wait_timer_;
-	int inhibitor_fd_ = -1;
+	// A delay on the sleep, so the lock is on the screen before the machine
+	// sleeps; released by lock_drawn() or when the wait runs out.
+	DelayLock sleep_delay_{"sleep", "Locking the screen before sleep"};
+	// A delay on the shutdown, so the session's state is saved before its
+	// clients are stopped; released as soon as the state is written.
+	DelayLock shutdown_delay_{"shutdown", "Saving the session before shutdown"};
 	bool sleeping_ = false;
+	// The shutdown being prepared took the session's ending: if it is called
+	// off, that ending is too.
+	bool shutdown_ended_session_ = false;
 #endif
 };
