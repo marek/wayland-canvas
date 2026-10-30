@@ -31,6 +31,8 @@ struct SavedApp {
 	std::string key;
 	// The first of its app ids, in the order saved: the one the relaunch names.
 	std::string app_id;
+	// The restore started it: until its places are taken the restore waits.
+	bool reopened = false;
 };
 
 // The places a restore at login keeps for the windows that have not come back
@@ -45,11 +47,17 @@ public:
 
 	WindowPlaces() = default;
 	// The places of `windows`, topmost first, grouped into apps by `key_of` in
-	// the order the apps first appear.
+	// the order the apps first appear. A window with no app id has no place:
+	// nothing could match it.
 	WindowPlaces(std::span<const SavedWindow> windows, KeyOf key_of);
 
 	const std::vector<SavedApp> &apps() const { return apps_; }
 
+	// The place of the app whose windows are found by `key` that the app's own
+	// name for the window gave back: the one whose box, mode, minimized and
+	// seat are the ones saved under the name (`named`); none when no place
+	// of the app says so, or for an empty key.
+	std::optional<Place> take_named(std::string_view key, const SavedWindow &named);
 	// The next place of the app `token` names for a window titled `title`;
 	// none when the app has no place left.
 	std::optional<Place> take_traced(RestoreToken token, std::string_view title);
@@ -59,11 +67,17 @@ public:
 
 	// The app's places go: its launch failed.
 	void drop(RestoreToken token);
+	// The restore started the app `token` names.
+	void mark_reopened(RestoreToken token) { apps_[token].reopened = true; }
 	// Every place left goes: the restore is over.
 	void clear() { waiting_.clear(); }
 
 	bool empty() const { return waiting_.empty(); }
 	std::size_t size() const { return waiting_.size(); }
+	// Every place of the apps the restore started has its window; the places
+	// of the others do not hold the restore, since nothing says when their
+	// windows come. With no app started, every place left holds it.
+	bool settled() const;
 
 private:
 	struct Waiting {

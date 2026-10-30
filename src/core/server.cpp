@@ -168,7 +168,8 @@ struct Server::Inhibitor {
 };
 
 Server::Server()
-	: session_keeper(*this), text_cache(*this), outputs(*this), input(*this), bindings(*this),
+	: session_keeper(*this), xdg_sessions(*this), app_session_keeper(*this), text_cache(*this),
+	outputs(*this), input(*this), bindings(*this),
 	gestures(*this),
 	hint(*this), quit(*this),
 	launcher(*this), switcher(*this),
@@ -203,6 +204,7 @@ Server::~Server() {
 	}
 	ipc.finish();
 	security_context.finish();
+	xdg_sessions.finish();
 	xwm.finish();
 	night_light.finish();
 	output_config.finish();
@@ -215,6 +217,7 @@ Server::~Server() {
 	text_cache.clear();
 	session_keeper.finish();
 	window_restore.finish();
+	desktop_entries.finish();
 	quit.finish();
 	hint.finish();
 	// wlroots asserts that destroyed objects have no listeners left.
@@ -325,6 +328,7 @@ bool Server::init(const Options &options) {
 
 	outputs.init();
 	xdg_shell.init();
+	xdg_sessions.init();
 	layer_shell.init();
 	decorations.init();
 	input.init();
@@ -334,6 +338,9 @@ bool Server::init(const Options &options) {
 	output_power.init();
 	output_config.init();
 	security_context.init();
+	// The window list's entry names follow a change of an applications
+	// directory once the loop is idle, and the shell is told when they have.
+	desktop_entries.init(loop, [this] { changed(Change::windows); });
 	return true;
 }
 
@@ -367,10 +374,12 @@ bool Server::start() {
 		session_keeper.start(conf.resolved.restore);
 	}
 	canvas_restore.start();
-	window_restore.start();
 	// A login watches its logind session: lock-session, sleep and the lid.
 	logind.init(session != nullptr || options.watch_logind);
 	environment_.emplace(socket, session != nullptr);
+	// The apps come back into the session's environment, like any client:
+	// XDG_CURRENT_DESKTOP, and the display the services are told of.
+	window_restore.start();
 	wlr_log(WLR_INFO, "Running wayland-canvas on WAYLAND_DISPLAY=%s", socket);
 	if (options.start_bar) {
 		start_bar();
@@ -445,6 +454,9 @@ void Server::flush_pending() {
 }
 
 void Server::view_gone(View &view) {
+	// Before anything lets go of the window: its last state is what the app
+	// asks back.
+	xdg_sessions.view_gone(view);
 	quit.view_gone(view);
 	focus.forget(view);
 	switcher.forget(view);

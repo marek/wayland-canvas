@@ -228,8 +228,11 @@ setting a device has no control for leaves it as libinput has it.
 - **The quit chord with windows that do not close**: the session stays up
   and a hint says how many windows are still open; a window that closes
   meanwhile is not counted, and one more press of the chord ends the
-  session whatever is open. The chord pressed while the windows are being
-  asked does nothing more. The control socket's `quit` never asks, so a
+  session whatever is open; once the hint lapses the quit is over, the next
+  press asks again and the session's state is kept current again
+  ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)). The
+  chord pressed while the windows are being asked does nothing more. The
+  control socket's `quit` never asks, so a
   script ends the session at once; its `logout` takes the same asking path
   the chord does from its second press, for the power panel
   ([../platform/ipc.md](../platform/ipc.md)).

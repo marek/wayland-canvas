@@ -64,7 +64,7 @@ struct SavedWindow {
 
 struct SavedSession {
 	int64_t saved_at = 0; // seconds since the epoch
-	std::vector<SavedDesktop> desktops; // topmost first
+	std::vector<SavedDesktop> desktops; // topmost first; a session read back has one at least
 	std::vector<SavedView> views;
 	// The windows that are not dialogs, in stacking order, topmost first.
 	std::vector<SavedWindow> windows;

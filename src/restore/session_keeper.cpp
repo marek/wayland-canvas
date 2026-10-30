@@ -17,6 +17,7 @@ void SessionKeeper::start(settings::RestoreChoice choice) {
 	}
 	store_.emplace(std::move(directory));
 	brought_back_ = store_->login(choice);
+	server_.app_session_keeper.start(store_->directory());
 }
 
 void SessionKeeper::finish() {
@@ -33,10 +34,11 @@ bool SessionKeeper::keeps() const {
 
 void SessionKeeper::changed(Change what) {
 	bool state = what == Change::windows || what == Change::desktops
-		|| what == Change::outputs;
+		|| what == Change::outputs || what == Change::views;
 	if (state) {
 		schedule();
 	}
+	server_.app_session_keeper.changed(what);
 }
 
 void SessionKeeper::schedule() {
@@ -69,7 +71,15 @@ bool SessionKeeper::end(std::optional<bool> reopen) {
 	}
 	timer_.reset();
 	scheduled_ = false;
-	store_->end(restore::snapshot(server_), reopen);
+	if (held_) {
+		// The windows have not all come back: a snapshot would lose the ones
+		// the file still holds.
+		store_->freeze();
+		store_->set_switch(reopen);
+	} else {
+		store_->end(restore::snapshot(server_), reopen);
+	}
+	server_.app_session_keeper.end();
 	return true;
 }
 
@@ -78,6 +88,11 @@ void SessionKeeper::resume() {
 		return;
 	}
 	store_->thaw();
+	if (held_) {
+		// No write comes until the restore is over: the switch goes now.
+		store_->set_switch(std::nullopt);
+	}
+	server_.app_session_keeper.resume();
 	schedule();
 }
 
@@ -88,6 +103,7 @@ void SessionKeeper::freeze() {
 	timer_.reset();
 	scheduled_ = false;
 	store_->freeze();
+	server_.app_session_keeper.freeze();
 }
 
 void SessionKeeper::hold() {
@@ -107,6 +123,9 @@ std::expected<int64_t, std::string> SessionKeeper::save_now() {
 	}
 	if (store_->frozen()) {
 		return std::unexpected(std::string{"the session is ending"});
+	}
+	if (held_) {
+		return std::unexpected(std::string{"the session is being restored"});
 	}
 	restore::SavedSession state = restore::snapshot(server_);
 	int64_t saved_at = state.saved_at;

@@ -1,7 +1,9 @@
 // End-to-end scenario for the state a session ends with (docs/intents/workspace/
 // restore-at-login.md): two windows on two desktops, one tiled and one
-// maximized, Save now, and a log out. The state is saved before any window is
-// asked to close and stays as it was while they close: session.json lists both
+// maximized, Save now, the view looking away and coming back, and a log out.
+// A move of the view alone, by a jump or an eased move, is kept in session.json
+// once the screen's camera rests. The state is saved before any window is asked
+// to close and stays as it was while they close: session.json lists both
 // windows with their desktops and modes and the switch the log out gave after
 // the tiled one has closed and the maximized one (a stopped foot, which never
 // answers) has held the session up past the time a write of the changes would
@@ -9,6 +11,7 @@
 // nested or headless run does not, and writes none: Save now is refused and no
 // state directory appears.
 #include <algorithm>
+#include <cmath>
 #include <csignal>
 #include <cstdlib>
 #include <cstring>
@@ -211,6 +214,66 @@ Result settings_report() {
 	return after(300);
 }
 
+// The camera session.json holds for the one screen; none when it holds no view.
+std::optional<Camera> kept_camera() {
+	std::expected<restore::SavedSession, std::string> kept = saved_state(config::session_file);
+	if (!kept.has_value() || kept->views.size() != 1) {
+		return std::nullopt;
+	}
+	return kept->views[0].camera;
+}
+
+// Whether two cameras are one, to what the JSON keeps of a number.
+bool same_view(const Camera &a, const Camera &b) {
+	return std::abs(a.cx - b.cx) < 0.01 && std::abs(a.cy - b.cy) < 0.01
+		&& std::abs(a.zoom - b.zoom) < 0.001;
+}
+
+Camera looked_from{}; // the view before the pan
+
+// Every write the changes so far scheduled has been made.
+Result the_kept_state_settles() {
+	return plain ? after(0) : after(config::session_keep_interval_ms + 1000);
+}
+
+Result the_view_looks_away() {
+	if (plain) {
+		return after(0);
+	}
+	looked_from = output().camera.destination();
+	std::optional<Camera> kept = kept_camera();
+	check(kept.has_value() && same_view(*kept, looked_from),
+		"the kept state holds the view the screen shows");
+	chord(KEY_RIGHT, mods::super_alt);
+	check(output().camera.destination() != looked_from, "Super+Alt+Right looked away");
+	return after(config::session_keep_interval_ms + 1500);
+}
+
+Result the_pan_alone_is_kept() {
+	if (plain) {
+		return after(0);
+	}
+	std::optional<Camera> kept = kept_camera();
+	check(kept.has_value() && same_view(*kept, output().camera.destination())
+			&& !same_view(*kept, looked_from),
+		"a pan changed nothing but the view, and session.json holds the new camera");
+	// Double Super eases the camera back.
+	tap(KEY_LEFTMETA);
+	tap(KEY_LEFTMETA);
+	return after(config::session_keep_interval_ms + 1500);
+}
+
+Result the_eased_move_is_kept() {
+	if (plain) {
+		return after(0);
+	}
+	check(same_view(output().camera.destination(), looked_from), "double Super came back");
+	std::optional<Camera> kept = kept_camera();
+	check(kept.has_value() && same_view(*kept, looked_from),
+		"an eased move is kept once the camera rests");
+	return after(300);
+}
+
 // The switch is on: the next login brings this state back.
 Result a_window_that_never_answers() {
 	View *tiled = titled(tiled_title);
@@ -257,6 +320,10 @@ int main(int argc, char **argv) {
 		{"save now asked", save_now_asked},
 		{"save now answered", save_now_answered},
 		{"settings report", settings_report},
+		{"the kept state settles", the_kept_state_settles},
+		{"the view looks away", the_view_looks_away},
+		{"the pan alone is kept", the_pan_alone_is_kept},
+		{"the eased move is kept", the_eased_move_is_kept},
 		{"a window that never answers", a_window_that_never_answers},
 		{"the state stayed as it was", the_state_stayed_as_it_was},
 	}, [] {

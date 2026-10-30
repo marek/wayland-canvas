@@ -5,11 +5,13 @@
 
 // A fact the control socket's subscribers hear of when it changes. The owner
 // of the fact flags it with Server::changed(); IpcEvents reads the flags once
-// per frame and says nothing for one that was not set.
+// per frame and says nothing for one that was not set. `views` is the session
+// keeper's alone.
 enum class Change : std::size_t {
 	windows,
 	desktops,
 	outputs,
+	views, // a screen's camera came to rest
 	overview, // an output entered or left the overview: Overview::take_changed()
 	settings,
 	theme,

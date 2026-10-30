@@ -23,6 +23,9 @@ struct window {
 	// Set before the first commit when not NULL; NULL leaves the window with
 	// no app id.
 	const char *app_id;
+	// Called by window_open when the toplevel is made, before its first
+	// commit: what a client asks of a window before it maps.
+	void (*before_commit)(struct window *window);
 	// Called once, when the window first has a buffer.
 	void (*on_map)(struct window *window);
 	void *data;
@@ -120,6 +123,9 @@ static void window_open(struct window *window, struct wl_compositor *compositor,
 			decorations, window->toplevel);
 		zxdg_toplevel_decoration_v1_set_mode(window->decoration,
 			ZXDG_TOPLEVEL_DECORATION_V1_MODE_SERVER_SIDE);
+	}
+	if (window->before_commit != NULL) {
+		window->before_commit(window);
 	}
 	wl_surface_commit(window->surface);
 }

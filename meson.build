@@ -138,6 +138,29 @@ foreach xml : [
 	)
 endforeach
 
+# xdg-session-management-v1, which wlroots 0.20 has no helper for: the
+# compositor serves it (server header, and the interface code both sides of
+# the wire share) and the test client speaks it (client header).
+session_management_xml = wl_protocol_dir / 'staging/xdg-session-management/xdg-session-management-v1.xml'
+protocol_headers += custom_target(
+	'xdg_session_management_h',
+	input: session_management_xml,
+	output: '@BASENAME@-protocol.h',
+	command: [wayland_scanner_prog, 'server-header', '@INPUT@', '@OUTPUT@'],
+)
+client_protocols += custom_target(
+	'xdg_session_management_client_h',
+	input: session_management_xml,
+	output: '@BASENAME@-client-protocol.h',
+	command: [wayland_scanner_prog, 'client-header', '@INPUT@', '@OUTPUT@'],
+)
+session_management_code = custom_target(
+	'xdg_session_management_c',
+	input: session_management_xml,
+	output: '@BASENAME@-protocol.c',
+	command: [wayland_scanner_prog, 'private-code', '@INPUT@', '@OUTPUT@'],
+)
+
 # Includes are written from src/ ("canvas/desktop.h").
 src_inc = include_directories('src')
 
@@ -268,8 +291,13 @@ file_watch_lib = static_library(
 # snapshot, which read the canvas, are the core's.
 restore_lib = static_library(
 	'canvas-restore',
+	'src/restore/app_session_store.cpp',
+	'src/restore/app_sessions.cpp',
+	'src/restore/saved_json.cpp',
 	'src/restore/saved_session.cpp',
+	'src/restore/session_holders.cpp',
 	'src/restore/session_store.cpp',
+	'src/restore/state_file.cpp',
 	'src/restore/window_places.cpp',
 	protocol_headers,
 	include_directories: src_inc,
@@ -352,11 +380,15 @@ core_lib = static_library(
 		'src/render/pass.cpp',
 		'src/render/render.cpp',
 		'src/render/text_cache.cpp',
+		'src/restore/app_session_keeper.cpp',
 		'src/restore/canvas_restore.cpp',
 		'src/restore/relaunch.cpp',
 		'src/restore/session_keeper.cpp',
 		'src/restore/session_snapshot.cpp',
 		'src/restore/window_restore.cpp',
+		'src/restore/xdg_session.cpp',
+		'src/restore/xdg_sessions.cpp',
+		'src/restore/xdg_toplevel_session.cpp',
 		'src/windows/decoration.cpp',
 		'src/windows/focus.cpp',
 		'src/windows/foreign_toplevel.cpp',
@@ -370,6 +402,7 @@ core_lib = static_library(
 		'src/windows/xdg_shell.cpp',
 		'src/windows/xwm.cpp',
 	),
+	session_management_code,
 	protocol_headers,
 	include_directories: src_inc,
 	link_with: [geometry_lib, desktop_entry_lib, theme_prefs_lib, session_bus_lib,
@@ -525,6 +558,11 @@ unit_tests = {
 		'link_with': restore_lib,
 		'dependencies': core_deps,
 	},
+	'app-sessions': {
+		'sources': protocol_headers,
+		'link_with': restore_lib,
+		'dependencies': core_deps,
+	},
 	'window-places': {
 		'sources': protocol_headers,
 		'link_with': restore_lib,
@@ -575,8 +613,8 @@ harness_lib = static_library(
 # of this file registers it, so no run counts it as passed.
 skipped = {}
 
-# The notes' file format on a real TextEdit, under Qt 6's qmltestrunner (the
-# plain `qmltestrunner` is often Qt 5's).
+# QML under Qt 6's qmltestrunner (the plain `qmltestrunner` is often Qt 5's): the notes' file
+# format on a real TextEdit, and the power panel's Log out switch.
 qml_test_runner = find_program(
 	'qmltestrunner6',
 	'qmltestrunner-qt6',
@@ -584,18 +622,26 @@ qml_test_runner = find_program(
 	'/usr/lib64/qt6/bin/qmltestrunner',
 	required: false,
 )
+qml_tests = {
+	'note-file': 'tests/test_note_file.qml',
+	'logout-choice': 'tests/test_logout_choice.qml',
+}
 if qml_test_runner.found()
 	qml_test_env = environment()
 	qml_test_env.set('QT_QPA_PLATFORM', 'offscreen')
-	test(
-		'note-file',
-		qml_test_runner,
-		args: ['-input', meson.project_source_root() / 'tests/test_note_file.qml'],
-		env: qml_test_env,
-		suite: 'unit',
-	)
+	foreach name, file : qml_tests
+		test(
+			name,
+			qml_test_runner,
+			args: ['-input', meson.project_source_root() / file],
+			env: qml_test_env,
+			suite: 'unit',
+		)
+	endforeach
 else
-	skipped += {'note-file': {'suite': 'unit', 'lack': 'qmltestrunner for Qt 6 is not installed'}}
+	foreach name, file : qml_tests
+		skipped += {name: {'suite': 'unit', 'lack': 'qmltestrunner for Qt 6 is not installed'}}
+	endforeach
 endif
 
 # End-to-end scenarios: the real compositor on the headless backend, real foot clients, fake
@@ -620,6 +666,7 @@ scenarios = ['gestures', 'input',
 	'savedstate',
 	'restorecanvas',
 	'restorewindows',
+	'restoreprotocol',
 	# adds the capture core, the capture protocols and the portal; skips its
 	# portal phase itself when the tooling is missing
 	'sharing', 'foreign', 'bar', 'session']
@@ -807,6 +854,17 @@ if runnable.length() > 0
 		dependencies: [wayland_client],
 	)
 	scenario_env.set('CANVAS_WINDOWS_CLIENT', windows_client.full_path())
+	# A client of xdg-session-management-v1: one window named in a session,
+	# asked back by name, reporting the session's events on stdout.
+	session_client = executable(
+		'session-client',
+		'tests/clients/session-client.c',
+		client_protocols,
+		session_management_code,
+		c_args: ['-Wno-unused-parameter'],
+		dependencies: [wayland_client],
+	)
+	scenario_env.set('CANVAS_SESSION_CLIENT', session_client.full_path())
 	# The two halves of a drag and drop between clients: one starts a drag
 	# with the serial of the press it was sent, the other takes the drop and
 	# writes down what it received.

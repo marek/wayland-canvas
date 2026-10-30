@@ -42,6 +42,7 @@ without a policy is not added.
 | text-input-v3 | a text field's wish for text input, with the text around the cursor, the content type and where the text cursor is; it follows the keyboard focus and is entered only while an input method runs ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md#text-input-and-the-input-method)) |
 | input-method-v2 | the seat's one input method (fcitx5, ibus): activated by the focused text input, it holds the keyboard through a grab while active, commits and pre-edits text back, and has a popup drawn beside the text cursor; it takes its keys after the bindings and hands back what it did not use through a virtual keyboard ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md#text-input-and-the-input-method)) |
 | security-context-v1 | a sandbox engine (flatpak) hands the compositor a socket, and every client that connects through it is sandboxed: it is offered none of the privileged globals ([Globals](#globals)) |
+| xdg-session-management-v1 | an app names each of its windows in a session and asks for them back at its next launch; the compositor keeps each name's window state (box, mode, minimized, its slice and desktop by number) current while the app runs and across logins, up to a bound, and puts the window back by that state ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)). Two clients asking for one session: the newer takes it and the older one is told it was replaced |
 
 ## Globals
 
@@ -68,6 +69,7 @@ is not added.
 | `zwp_pointer_gestures_v1`, `zwp_relative_pointer_manager_v1`, `zwp_pointer_constraints_v1`, `zwp_tablet_manager_v2` | the pointer's and the pen's extras (rows above); a constraint holds only while the client's surface has the pointer | offered |
 | `zwp_text_input_manager_v3` | a text field's wish for text input (row above); it reaches an input method only when one runs | offered |
 | `zwp_idle_inhibit_manager_v1`, `ext_idle_notifier_v1` | idle inhibition and notification (row above) | offered |
+| `xdg_session_manager_v1` | windows named in a session and asked back by name (row above): a session holds nothing but the app's own window geometry, and its id cannot be guessed | offered |
 | `zwlr_screencopy_manager_v1`, `zwlr_export_dmabuf_manager_v1` | reading the screen | hidden |
 | `ext_image_copy_capture_manager_v1`, `ext_output_image_capture_source_manager_v1`, `ext_foreign_toplevel_image_capture_source_manager_v1` | reading an output or a window | hidden |
 | `zwlr_data_control_manager_v1`, `ext_data_control_manager_v1` | reading and setting the clipboard from outside the focus | hidden |

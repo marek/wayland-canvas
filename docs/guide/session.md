@@ -37,15 +37,18 @@ is `restore` under `[session]`.
 **Save now**, beside the saved choice, saves the desktops, views and windows as
 they are. The time of the last save shows under the choice, or a line says that
 nothing was saved yet. The saved session changes only when Save now is pressed;
-`wayland-canvas msg session.save` does the same from a script.
+`wayland-canvas msg session.save` does the same from a script. While a login is
+still bringing windows back, Save now answers that the session is being
+restored and saves nothing: it would save the canvas without them.
 
 **At log out**, the power panel's Log out question carries a switch, "Reopen
 these windows next time", on when the choice is `logout`. It decides the next
 login alone: on, that login brings back the state at this logout whatever the
 choice is; off, it brings back the saved session when that is the choice and
 reopens no app otherwise. The logins after it follow the choice again.
-Super+Shift+E asks no question and leaves the choice to decide; a script sets
-the switch with `wayland-canvas msg logout '{"reopen": true}'` (or `false`).
+Super+Shift+E asks no question and leaves the choice to decide, as does a Log
+out question that could not read the settings, which shows no switch; a script
+sets the switch with `wayland-canvas msg logout '{"reopen": true}'` (or `false`).
 
 | Part | What comes back |
 |---|---|
@@ -72,8 +75,10 @@ cut loses only the last few seconds.
 | `app-sessions.json` | The names apps that speak xdg-session-management-v1 gave their windows, kept across logins up to a bound, the oldest dropped first |
 
 Each is written whole and renamed into place, so a crash while writing leaves
-the last good file. A file that cannot be read is set aside beside itself, a
-log line names it, and the login starts without it.
+the last good file, and the write at log out and Save now reach the disk before
+they are done, so a power cut loses only the last few seconds of what was kept
+current. A file that cannot be read is set aside beside itself, a log line
+names it, and the login starts without it.
 
 ## Nested and headless runs
 

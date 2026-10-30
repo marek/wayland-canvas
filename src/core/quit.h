@@ -54,5 +54,6 @@ private:
 	Server &server_;
 	State state_ = State::idle;
 	std::string chord_; // the press the hint names; empty for a log out
+	bool took_ending_ = false; // this log out froze the state: a lapse thaws it
 	EventSourcePtr timer_;
 };

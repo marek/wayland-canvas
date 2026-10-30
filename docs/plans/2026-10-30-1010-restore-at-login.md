@@ -162,7 +162,7 @@ Each is written whole to a temporary file and renamed through `fs::` in
 ## Intents
 
 - [x] `workspace/restore-at-login.md`: what a login brings back, the three choices, what a saved session holds, the matching, when it is saved and frozen, the login's alone, error states; its index row, its reading path and the glossary's terms
-- [ ] `shell/settings.md` (the Session page's choice and Save now), `input/config-file.md` (`[session] restore`), `platform/ipc.md` (`session.save`, the setting's field), `windows/window-management.md` (the restored window's placement row), `platform/protocols.md` (xdg-session-management-v1 and its Globals row) and `platform/cpp-standards.md` (the `src/restore/` folder), each written with the code that adds it
+- [x] `shell/settings.md` (the Session page's choice and Save now), `input/config-file.md` (`[session] restore`), `platform/ipc.md` (`session.save`, the setting's field), `windows/window-management.md` (the restored window's placement row), `platform/protocols.md` (xdg-session-management-v1 and its Globals row) and `platform/cpp-standards.md` (the `src/restore/` folder), each written with the code that adds it
 
 ## The saved state
 
@@ -184,9 +184,9 @@ Each is written whole to a temporary file and renamed through `fs::` in
 
 ## The protocol
 
-- [ ] xdg-session-management-v1: the global; sessions and window names kept across logins in `app-sessions.json` up to a bound; `restore_toplevel` placing the window before its first commit; `created`, `restored` and `replaced`; `remove` and `remove_toplevel` forgetting what they name
-- [ ] An ordinary launch that restores through the protocol: its size and state back, opened where the user is looking
-- [ ] Offered to sandboxed clients; its rows in the protocols and Globals tables
+- [x] xdg-session-management-v1: the global; sessions and window names kept across logins in `app-sessions.json` up to a bound; `restore_toplevel` placing the window before its first commit; `created`, `restored` and `replaced`; `remove` and `remove_toplevel` forgetting what they name
+- [x] An ordinary launch that restores through the protocol: its size and state back, opened where the user is looking
+- [x] Offered to sandboxed clients; its rows in the protocols and Globals tables
 
 ## The setting
 
@@ -198,14 +198,15 @@ Each is written whole to a temporary file and renamed through `fs::` in
 
 ## Verification
 
-- [ ] Unit: the state file's round trip and a corrupt one set aside; matching by the protocol, the trace, the app id and titles; the freeze
+- [x] Unit: the state file's round trip and a corrupt one set aside; matching by the protocol, the trace, the app id and titles; the freeze
 - [x] Scenario: a run with foot windows on two desktops (one tiled, one maximized, one minimized) logs out; a second run on the same scratch state relaunches foot and puts every window back, proven by the window list and the screenshot (proven in two halves: savedstate writes the file at logout, the restorewindows variants bring a written one back)
-- [ ] Scenario: a test client asking for its window back through the protocol lands at its saved box; a second client taking its session over makes the first one's `replaced`
+- [x] Scenario: a test client asking for its window back through the protocol lands at its saved box; a second client taking its session over makes the first one's `replaced`
 - [x] Scenario: windows closing while the session ends stay in the saved state
 - [x] Scenario: the logind stand-in's `PrepareForShutdown` saves the state before its delay lock is released
 - [x] Scenario: Save now and the saved choice bring the saved session back; `off` reopens nothing
 - [x] Scenario: two outputs get their views back by name; with one unplugged, its view is skipped and its desktops stay
 - [x] Scenario: a headless run without the option leaves the files untouched
+- [ ] Scenario: a restored fullscreen window whose first buffer comes only after the restore's wait has lapsed still gets its desktop
 - [ ] On a real login: log out with apps open on several desktops, log back in, everything where it was, at 2x; and a nested run leaving the state files untouched (the user)
 - [ ] Warning-free build, every suite green, `tools/check.sh` clean
 
@@ -213,12 +214,12 @@ Each is written whole to a temporary file and renamed through `fs::` in
 
 The review of the first landing found these; each is fixed with a test that would have caught it.
 
-- [ ] A log out that stays stuck and lapses freezes the state for the rest of the session: the lapse resumes keeping it current, and a later ending saves again
-- [ ] An ending or Save now while a restore lasts writes a partial snapshot: while held, an ending freezes the file as found (only the switch written) and Save now says the session is being restored
-- [ ] The restore waits out its whole time for places no window can claim (apps with no entry, empty app ids): those stop holding it once the launched apps are back
-- [ ] A camera that moves and rests schedules no write: views are kept current like windows and desktops
-- [ ] Apps are relaunched before the session environment is handed over, and autostart reads its own copy of the desktop names: the relaunch waits for the hand-over, and autostart reads config::desktop_names
-- [ ] The desktop entries are rescanned on the frame path after a directory change: the rescan leaves the window list's path
-- [ ] A fullscreen window that maps after the restore ended never gets its desktop; a saved file with no desktops empties the canvas; the ending write and Save now are not synced to disk
-- [ ] The Log out switch sends `reopen: false` when the settings were never read: it sends nothing then, and the choice decides
-- [ ] Small ones: the guide's restore row twice, two restore times that must be equal kept as separate literals, the mode names without a size check, the state directory's fallback for a relative path, a comment naming "today's rules"
+- [x] A log out that stays stuck and lapses freezes the state for the rest of the session: the lapse resumes keeping it current, and a later ending saves again
+- [x] An ending or Save now while a restore lasts writes a partial snapshot: while held, an ending freezes the file as found (only the switch written) and Save now says the session is being restored
+- [x] The restore waits out its whole time for places no window can claim (apps with no entry, empty app ids): those stop holding it once the launched apps are back
+- [x] A camera that moves and rests schedules no write: views are kept current like windows and desktops
+- [x] Apps are relaunched before the session environment is handed over, and autostart reads its own copy of the desktop names: the relaunch waits for the hand-over, and autostart reads config::desktop_names
+- [x] The desktop entries are rescanned on the frame path after a directory change: the rescan leaves the window list's path
+- [x] A fullscreen window that maps after the restore ended never gets its desktop; a saved file with no desktops empties the canvas; the ending write and Save now are not synced to disk (the sync has no test; the late fullscreen window's scenario is the box above)
+- [x] The Log out switch sends `reopen: false` when the settings were never read: it sends nothing then, and the choice decides
+- [x] Small ones: the guide's restore row twice, two restore times that must be equal kept as separate literals, the mode names without a size check, the state directory's fallback for a relative path, a comment naming "today's rules"

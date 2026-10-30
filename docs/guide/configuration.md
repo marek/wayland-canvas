@@ -64,7 +64,6 @@ them which way each one moves.
 | `pan` | which way Super + scroll looks around: `natural` or `traditional` | `natural` |
 | `overview-swipe` | the swipe that opens the overview: `up` or `down` | `up` |
 | `hop-swipe` | which way a swipe hops: `toward` the fingers or `away` | `toward` |
-| `restore` | what a login brings back: `logout` (the state the last session ended with), `saved` (the session saved with Save now) or `off` (nothing; a fresh canvas) | `logout` |
 | `lock-idle` | minutes of idleness before the screen locks, or `off` | `5` |
 | `screen-off-idle` | minutes of idleness before the screens turn off, or `off` | `10` |
 | `night-light` | warm the screen: `on` or `off` | `off` |

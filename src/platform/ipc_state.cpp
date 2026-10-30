@@ -175,7 +175,7 @@ void add_desktops_array(JsonBuilder *builder, Server &server) {
 }
 
 void collect_windows(Server &server, std::vector<WindowRow> &rows) {
-	server.desktop_entries.refresh();
+	server.desktop_entries.refresh_later();
 	std::size_t count = 0;
 	// toplevels is creation order; views is the stacking order.
 	for (const std::unique_ptr<View> &owned : server.toplevels) {

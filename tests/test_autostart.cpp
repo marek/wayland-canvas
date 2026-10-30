@@ -144,20 +144,23 @@ void the_entries_left_out() {
 	check(!has(entries, "directory.desktop"), "a directory is not an entry");
 }
 
-void the_desktop_is_the_sessions() {
-	setenv("XDG_CURRENT_DESKTOP", "Foo:GNOME", 1);
-	std::vector<App> entries = autostart_entries();
-	check(has(entries, "only-others.desktop") && !has(entries, "only-canvas.desktop"),
-		"OnlyShowIn is read against every element of $XDG_CURRENT_DESKTOP");
-	check(has(entries, "not-canvas.desktop") && !has(entries, "not-others.desktop"),
-		"and so is NotShowIn");
-
+// The desktop is the compositor's own two names whatever the environment the
+// login manager left holds: clients and systemd's autostart see those.
+void the_desktop_is_the_compositors() {
+	for (const char *current : {"Foo:GNOME", "wayland-canvas:wlroots", "", "GNOME;KDE"}) {
+		setenv("XDG_CURRENT_DESKTOP", current, 1);
+		const std::vector<App> entries = autostart_entries();
+		const std::string when = std::format("with $XDG_CURRENT_DESKTOP \"{}\"", current);
+		check(has(entries, "only-wlroots.desktop") && has(entries, "only-canvas.desktop")
+				&& !has(entries, "only-others.desktop"),
+			when + ": OnlyShowIn is read against wayland-canvas and wlroots");
+		check(!has(entries, "not-canvas.desktop") && has(entries, "not-others.desktop"),
+			when + ": and so is NotShowIn");
+	}
 	unsetenv("XDG_CURRENT_DESKTOP");
-	entries = autostart_entries();
-	check(has(entries, "only-wlroots.desktop") && has(entries, "only-canvas.desktop")
-			&& !has(entries, "only-others.desktop") && !has(entries, "not-canvas.desktop"),
-		"with it unset the compositor's own names, wayland-canvas and wlroots, are the desktop");
-	setenv("XDG_CURRENT_DESKTOP", "wayland-canvas:wlroots", 1);
+	const std::vector<App> entries = autostart_entries();
+	check(has(entries, "only-canvas.desktop") && !has(entries, "not-canvas.desktop"),
+		"with it unset the desktop is the same");
 }
 
 void the_default_directories() {
@@ -223,12 +226,12 @@ int main() {
 	second_dir = root + "/second/autostart";
 	setenv("XDG_CONFIG_HOME", (root + "/user").c_str(), 1);
 	setenv("XDG_CONFIG_DIRS", (root + "/first:" + root + "/second").c_str(), 1);
-	setenv("XDG_CURRENT_DESKTOP", "wayland-canvas:wlroots", 1);
+	setenv("XDG_CURRENT_DESKTOP", "Foo:GNOME", 1);
 	write_entries();
 
 	the_directories_and_their_precedence();
 	the_entries_left_out();
-	the_desktop_is_the_sessions();
+	the_desktop_is_the_compositors();
 	an_app_counts_as_autostarted();
 	the_default_directories();
 

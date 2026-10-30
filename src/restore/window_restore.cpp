@@ -33,6 +33,8 @@ void WindowRestore::start() {
 	for (std::size_t i = 0; i < apps.size(); i++) {
 		if (results[i] == Relaunched::failed) {
 			places_.drop(apps[i].token);
+		} else if (results[i] == Relaunched::launched) {
+			places_.mark_reopened(apps[i].token);
 		}
 	}
 	if (places_.empty()) {
@@ -62,9 +64,18 @@ std::string WindowRestore::key_of(std::string_view app_id) const {
 	return entry != nullptr ? std::string{entry_id(*entry)} : std::string{app_id};
 }
 
-std::optional<restore::Place> WindowRestore::claim(View &view) {
+std::optional<restore::Place> WindowRestore::claim(
+		View &view, const std::optional<restore::SavedWindow> &named) {
 	if (!active_ || view.kind() != ViewKind::normal) {
 		return std::nullopt;
+	}
+	const char *shell_app_id = view.shell_app_id();
+	std::string key = key_of(shell_app_id != nullptr ? shell_app_id : "");
+	// The app's own name for the window: the place that name gave back.
+	if (named.has_value()) {
+		if (std::optional<restore::Place> place = places_.take_named(key, *named)) {
+			return place;
+		}
 	}
 	const char *shell_title = view.shell_title();
 	std::string_view title = shell_title != nullptr ? shell_title : "";
@@ -75,8 +86,7 @@ std::optional<restore::Place> WindowRestore::claim(View &view) {
 			return place;
 		}
 	}
-	const char *shell_app_id = view.shell_app_id();
-	return places_.take_by_key(key_of(shell_app_id != nullptr ? shell_app_id : ""), title);
+	return places_.take_by_key(key, title);
 }
 
 bool WindowRestore::seat(View &view) {
@@ -105,15 +115,21 @@ void WindowRestore::mapped(View &view) {
 		}
 		return;
 	}
-	// The restore ended while the window was still coming up.
+	// The restore ended while the window was still coming up: everything else
+	// is back, so what a fullscreen window covers is known.
+	if (view.mode == WindowMode::fullscreen && !minimized) {
+		enter_fullscreen(view);
+	}
 	if (focused && !minimized) {
 		server_.focus.focus_view(&view);
 	}
+	// The focus raised the window, and a fullscreen one its own.
+	restack();
 	view.restored.reset();
 }
 
 bool WindowRestore::complete() const {
-	return places_.empty()
+	return places_.settled()
 		&& std::ranges::none_of(server_.toplevels, [](const std::unique_ptr<View> &view) {
 			return view->restored.has_value() && !view->mapped;
 		});
@@ -130,6 +146,11 @@ void WindowRestore::restack() {
 	server_.focus.arrange(restored);
 }
 
+void WindowRestore::enter_fullscreen(View &view) {
+	server_.canvas.fullscreen_desktops.enter(view, fullscreen_area(view), Follow::none);
+	view.fit_area();
+}
+
 void WindowRestore::end() {
 	active_ = false;
 	timer_.reset();
@@ -143,8 +164,7 @@ void WindowRestore::end() {
 		}
 	}
 	for (View *view : fullscreen) {
-		server_.canvas.fullscreen_desktops.enter(*view, fullscreen_area(*view), Follow::none);
-		view->fit_area();
+		enter_fullscreen(*view);
 	}
 	for (View *view : server_.views) {
 		if (view->restored.has_value() && view->restored->window.focused && !view->minimized) {

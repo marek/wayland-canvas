@@ -29,8 +29,8 @@ was open when the last session ended, a session saved on purpose, or nothing.
   the session runs, saved again before any window is asked to close, and
   frozen from then on: windows closing as the session ends, and clients dying
   under a shutdown, never leave it, and a crash or a power cut loses only its
-  last few seconds. A shutdown that is called off ends nothing: the freeze
-  lifts.
+  last few seconds. A shutdown that is called off, or a log out whose windows
+  stay open until its hint lapses, ends nothing: the freeze lifts.
 - **A window's place is its canvas position.** Its desktop and its board are
   derived from it when it comes back, as at any other time
   ([../canvas/desktops.md](../canvas/desktops.md)). The desktops come back
@@ -69,8 +69,9 @@ Log out from the power panel asks first, and the question carries a switch,
 the next login alone: on, that login brings back the state at this logout
 whatever the choice; off, it brings back the saved session when the choice
 is `saved`, and reopens no app otherwise. The logins after it follow the
-choice again. A logout that asks no question, the quit chord's or a
-script's, leaves the choice to decide
+choice again. A logout that gives no switch leaves the choice to decide: the
+quit chord's, a script's, and the power panel's when it could not read the
+settings, in which case its question has no switch
 ([../shell/bar.md](../shell/bar.md), [../platform/ipc.md](../platform/ipc.md)).
 
 ### What a saved session holds
@@ -94,18 +95,29 @@ names ([../apps/desktop-entries.md](../apps/desktop-entries.md)):
 | With no desktop entry | Does not start it. A window of it that opens while the restore lasts still takes its place, by the app id |
 | Whose start fails | Its places are dropped; the other apps come back |
 
+The apps start once the session's environment is in place, as every client the
+compositor starts does: `XDG_CURRENT_DESKTOP` and `WAYLAND_DISPLAY` as every
+client sees them, and the display handed to the services the session bus and
+the user manager start ([session-services.md](session-services.md),
+[../platform/protocols.md](../platform/protocols.md)). An app started before
+would take whatever the login manager left, and a portal or an app started over
+D-Bus would not name this display.
+
 ### Matching a window to its place
 
 | Order | Rule |
 |---|---|
-| 1 | The protocol: an app that asks for a window back by its name in its session gets that window's place |
+| 1 | The protocol: an app that asks for a window back by its name in its session takes the place of its app whose box, mode, minimized and slice are the ones its name holds ([The protocol](#the-protocol)) |
 | 2 | The launch trace: a window whose process, or an ancestor, the restore launched, within a time of the launch (a constant in `src/core/config.h`), takes its app's next place, a matching title first ([../windows/window-management.md](../windows/window-management.md) traces a launch from the overview the same way) |
 | 3 | The app id: a window that cannot be traced to a launch (started over D-Bus, handed to an instance already running, or an app with no desktop entry started by hand) takes a remaining place of its app |
 | 4 | Anything else is a new window |
 
 Each place is taken once. The restore lasts until every reopened app has its
 windows back or a time has passed (a constant in `src/core/config.h`), and
-the places still unclaimed are then dropped.
+the places still unclaimed are then dropped: the places of an app that was not
+reopened do not hold it, and a restore that reopened no app waits the time for
+the windows of the others. A window with no app id has no place: nothing
+could match it.
 
 | A window saved | Comes back |
 |---|---|
@@ -115,15 +127,53 @@ the places still unclaimed are then dropped.
 | In a slice | In that slice of its desktop's board |
 | In the stack | In the saved stacking order, the focus on the window that had it |
 
+### The protocol
+
+An app that speaks xdg-session-management-v1 asks for a session with
+`get_session`, with the session id it kept or none, and names each of its
+windows in it, with `add_toplevel` for a new window and `restore_toplevel`
+for one it wants back. The compositor answers as the protocol says:
+
+| The app asks | The compositor |
+|---|---|
+| A session with no id, or an id it does not know | Makes one under an id that cannot be guessed and sends `created` with it; the app keeps the id for its next launch |
+| A session with a known id | Sends `restored` |
+| A session another client has in use | The newer client takes it and the older one's session is sent `replaced`: it and its windows are inert from then on |
+| A session it has in use itself, a name or session id that is not UTF-8 text of a usable length, a name already in the session, a window already added | The protocol's own errors: `in_use`, `invalid_session_id`, `invalid_name`, `name_in_use`, `already_added`; a reason that is none is `invalid_reason` |
+| `restore_toplevel` after the window's first commit | The `already_mapped` error |
+| `remove`, `remove_toplevel` | The session, or the window's name, is forgotten and the file written without it |
+
+What a name holds is its window's own state as a saved window has it (its box,
+mode, minimized, and its slice and desktop by number), kept current while the
+window is open and written again when it closes or the session ends; the
+title and the focus are not kept. A window that closes leaves its last state
+under the name for the next launch. At most 64 sessions are kept, the least
+recently used dropped first,
+and in each at most 32 names, the least recently set dropped first; an id or a
+name is at most 512 bytes (constants in `src/core/config.h`).
+
+A window that asked for its state back with a name that is known is sent the
+toplevel session's `restored` before its first configure, and is placed by
+where it is:
+
+| Where | The window |
+|---|---|
+| During a restore at login, its app has a place waiting whose state is the name's | Takes that place whole: its canvas box, mode, minimized, slice, and its place in the stacking order and the focus |
+| During a restore, no such place waits; or outside a restore (an ordinary launch) | Gets the size and state its name holds, maximized, fullscreen or minimized, and opens where a new window opens, where the user is looking: a canvas place from another session would put it out of sight |
+
+A run that does not own the session files (a nested or headless one) keeps the
+sessions in memory for its own life alone.
+
 ### When it is saved
 
 | Moment | Saved |
 |---|---|
-| While the session runs | After each change, at most once every few seconds (a constant in `src/core/config.h`) |
-| While a restore lasts | The changes are not written: the file stays as the login found it, so a window that has not come back is not lost from it, and the first write after the restore ends takes the restored canvas |
+| While the session runs | After each change of the desktops, the windows or a screen's view (once its camera comes to rest), at most once every few seconds (a constant in `src/core/config.h`) |
+| While a restore lasts | The changes are not written: the file stays as the login found it, so a window that has not come back is not lost from it, and the first write after the restore ends takes the restored canvas. An ending, a log out or a shutdown, takes no snapshot either: it freezes the state and writes only its switch into that file, and Save now answers that the session is being restored |
 | Log out, the quit chord's asking path, `quit` | Before any window is asked to close ([../platform/ipc.md](../platform/ipc.md)) |
 | A shutdown or restart from anywhere: the power panel, `systemctl`, the power button | On logind's `PrepareForShutdown(true)`: the state is saved and frozen, and logind is let go on as soon as the file is written. The compositor holds a delay lock for the shutdown from the start of the login, so the save is made while every client is still alive |
 | A shutdown called off (`PrepareForShutdown(false)`) | Nothing at once: the compositor takes the delay lock again and the freeze lifts, so the state is kept current again, the changes made since the shutdown began included |
+| A log out whose windows stay open until the hint over them lapses | Nothing at once: the session runs on, the freeze lifts and the state is kept current again, the switch the log out gave dropped from the file with the first write |
 | SIGTERM or SIGINT to the compositor | Nothing new: the state freezes as the last write left it, because a system stopping the session signals the clients with the compositor, and a snapshot taken then would record windows already gone |
 | Save now | The saved session alone |
 
@@ -131,12 +181,16 @@ the places still unclaimed are then dropped.
 
 | File | Holds |
 |---|---|
-| `$XDG_STATE_HOME/wayland-canvas/session.json` | The state the last session ended with, kept current while it runs, and the next login's switch when the logout gave one, used once and then dropped (`$XDG_STATE_HOME` is `~/.local/state` when unset) |
+| `$XDG_STATE_HOME/wayland-canvas/session.json` | The state the last session ended with, kept current while it runs, and the next login's switch when the logout gave one, used once and then dropped (`$XDG_STATE_HOME` is `~/.local/state` when it is unset or not an absolute path) |
 | `$XDG_STATE_HOME/wayland-canvas/saved-session.json` | The session saved with Save now |
-| `$XDG_STATE_HOME/wayland-canvas/app-sessions.json` | The protocol's sessions: each app's session id, its windows' names and places, kept across logins up to a bound (a constant in `src/core/config.h`), the oldest dropped first |
+| `$XDG_STATE_HOME/wayland-canvas/app-sessions.json` | The protocol's sessions: each app's session id, its windows' names and the state kept under each, the least recently used session dropped first once a bound is passed and in each session the least recently set name (constants in `src/core/config.h`) |
 
 Each is written whole and renamed into place, so a crash mid-write leaves the
-last good file.
+last good file. The ending's writes (session.json, and app-sessions.json when
+a name changed since its last write) and Save now are also synced to the
+disk, the file and its directory, before the save is called done; the writes that
+keep the state current are not, so a power cut loses only the last few
+seconds.
 
 ## Error states, corner cases
 
@@ -147,13 +201,19 @@ last good file.
   windows.
 - **A screen not plugged in**: its view is skipped; the desktops and windows
   it showed stay on the canvas where they were.
-- **A file that cannot be read**: it is set aside beside itself, a log line
-  names it, and nothing is reopened from it.
-- **A window that maps after the restore ended**: a new window.
+- **A file that cannot be read, or lists no desktop**: it is set aside beside
+  itself, a log line names it, and nothing is reopened from it.
+- **A window that maps after the restore ended**: a new window; one that took
+  its place before and maps only now is put back as the others were, a
+  fullscreen one on a desktop of its own.
 - **An app started by hand while the restore lasts**: its window takes a
   remaining place of its app, as a reopened one would.
 - **Two clients asking for one protocol session**: the newer takes it, and
   the older one's session is replaced.
+- **A window name the session does not know**: `restore_toplevel` is then
+  `add_toplevel`: no `restored`, and the window is placed by the usual rules.
+- **A named window with no place waiting**: during a restore or not, it gets
+  the size and state its name holds and opens as a new window.
 - **A login without logind's help at a shutdown**: with no system bus, no
   logind session or a build without logind, a shutdown saves nothing new and
   the state is as the last write left it. A delay lock logind refuses leaves

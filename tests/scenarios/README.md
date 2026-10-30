@@ -334,7 +334,10 @@ Three things every run does for the one debugging it:
   the compositor starts: Desktop 1 and three windows of two apps (the windows
   client under an app id of its own, two windows, and foot, one), one at a
   saved box with the focus, one maximized, one minimized. The apps are
-  reopened through their entries and each window takes its saved place,
+  reopened through their entries, which note the environment they start in:
+  the run's XDG_CURRENT_DESKTOP is another desktop's when the compositor
+  starts, and every app must have been started with `wayland-canvas:wlroots`
+  and the compositor's display. Each window takes its saved place,
   proven on the canvas, by the window list over the control socket and in a
   screenshot; once the restore is over the state is kept current again. With
   `saved` (`restorewindows-saved`): `restore = saved` in canvas.conf brings

@@ -41,15 +41,18 @@ public:
 	// run, which neither saves nor restores.
 	bool keeps() const;
 
-	// Windows, desktops or outputs changed (Server::changed): a write of the
-	// state is scheduled, at most once in config::session_keep_interval_ms.
+	// Windows, desktops, outputs or a screen's view changed (Server::changed):
+	// a write of the state is scheduled, at most once in
+	// config::session_keep_interval_ms.
 	void changed(Change what);
 
 	// The session is ending: saves its state before any window is asked to
 	// close, with the next login's switch when the logout gave one, and from
-	// then on freezes it. A second ending changes nothing. True when this
-	// call took the ending, false when the state was already ending or this
-	// run keeps no files.
+	// then on freezes it. While a restore is putting the canvas back the
+	// snapshot would lack the windows not yet back, so none is taken: only
+	// the switch is written, into the file as the login found it. A second
+	// ending changes nothing. True when this call took the ending, false when
+	// the state was already ending or this run keeps no files.
 	bool end(std::optional<bool> reopen = std::nullopt);
 	// An ending that was called off, a shutdown that did not happen: the
 	// state is kept current again, the changes made since the ending included.
@@ -67,7 +70,8 @@ public:
 	void release();
 
 	// Save now: saves the live canvas as the saved session and returns its
-	// time; an error when this run owns no files or the session is ending.
+	// time; an error when this run owns no files, the session is ending or a
+	// restore is putting the canvas back.
 	std::expected<int64_t, std::string> save_now();
 	// When the saved session was saved; nullopt when there is none.
 	std::optional<int64_t> saved_at() const;

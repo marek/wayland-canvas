@@ -22,8 +22,15 @@ std::optional<std::string> read_text_file(const std::string &path,
 // The file as a JSON document; null when it cannot be read or does not parse.
 JsonParserPtr read_json_file(const std::string &path);
 
+// Whether a write is on the disk when it returns or left to the kernel to flush.
+enum class Flush { later, now };
+
 // Writes `text` to a temporary file beside `path` and renames it over `path`, so a reader
-// never sees half a file. False, with `path` untouched, when any step fails.
-bool write_text_atomic(const std::string &path, std::string_view text);
+// never sees half a file. With Flush::now the file's data is on the disk before the rename
+// and the directory's entry after it, so a power cut keeps the write. False, with `path`
+// untouched, when any step before the rename fails; false too when the directory cannot be
+// synced after it, the file then in place.
+bool write_text_atomic(const std::string &path, std::string_view text,
+	Flush flush = Flush::later);
 
 } // namespace fs

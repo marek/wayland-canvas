@@ -361,6 +361,8 @@ void View::handle_map() {
 	if (restored.has_value()) {
 		// The restore gives the focus when every window is back.
 		server.window_restore.mapped(*this);
+	} else if (opens_minimized) {
+		set_minimized(true);
 	} else if (launched_for.has_value() && !shown_anywhere(*this)) {
 		// Launched for a spot no output shows (the overview closed
 		// or moved on before it appeared): it opens there without taking the
@@ -369,6 +371,7 @@ void View::handle_map() {
 	} else {
 		server.focus.focus_view(this);
 	}
+	opens_minimized = false;
 	launched_for.reset();
 	visibility_changed();
 	server.changed(Change::windows);
@@ -389,6 +392,7 @@ void View::handle_unmap() {
 	tiled = false;
 	board_seat.reset();
 	restored.reset();
+	opens_minimized = false;
 	settle_pending = false;
 	saved = wlr_box{0, 0, 0, 0};
 	drop_resize();
@@ -404,8 +408,11 @@ void View::handle_first_commit() {
 	deco.handle_initial_commit();
 	launched_for = server.launches.spot_for(client_pid());
 	// The window of a restore at login that takes a saved place opens as
-	// saved.
-	restored = server.window_restore.claim(*this);
+	// saved. The state its app's own name for it gave back goes first: the
+	// toplevel's session is told it is being restored before the first
+	// configure goes out.
+	std::optional<restore::SavedWindow> named = server.xdg_sessions.first_commit(*this);
+	restored = server.window_restore.claim(*this, named);
 	if (restored.has_value()) {
 		open_restored();
 		return;
@@ -414,6 +421,10 @@ void View::handle_first_commit() {
 	// to start maximized or fullscreen, sent before this commit or after
 	// it (foot asks after), fills the area around that spot.
 	place(*this);
+	if (named.has_value()) {
+		open_named(*named);
+		return;
+	}
 	if (wants_fullscreen()) {
 		set_fullscreen(true);
 	} else if (wants_maximized()) {
@@ -437,6 +448,19 @@ void View::open_restored() {
 	y = box.y + box.height / 2;
 	set_mode(restored->window.mode);
 	saved = box;
+}
+
+void View::open_named(const restore::SavedWindow &window) {
+	const wlr_box &box = window.box;
+	opens_minimized = window.minimized;
+	if (window.mode == WindowMode::normal) {
+		configure_size(box.width, box.height);
+		return;
+	}
+	// Leaving the mode gives the size back, where the window opens.
+	wlr_box restores_to{x, y, box.width, box.height};
+	set_mode(window.mode);
+	saved = restores_to;
 }
 
 void View::handle_kind_change() {

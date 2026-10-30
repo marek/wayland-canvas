@@ -1,7 +1,8 @@
 // Unit tests for src/restore/: the saved session's JSON round trip and the
-// checks on reading it back, a file that cannot be read set aside, the freeze
-// at an ending and its lifting, and what a login brings back by the choice and
-// the switch.
+// checks on reading it back, the names of a window's modes, a file that cannot
+// be read set aside, the freeze at an ending and its lifting, the switch
+// written alone into the file as found, what a login brings back by the choice
+// and the switch, and where the files live.
 // Files live under $CANVAS_TMP/unit/session-store. Run via `meson test`
 // (test 'session-store').
 
@@ -105,9 +106,11 @@ void test_round_trip() {
 	read = restore::from_json(restore::to_json(session));
 	check(read.has_value() && !read->reopen.has_value(), "no switch reads back as none");
 
-	SavedSession empty;
-	read = restore::from_json(restore::to_json(empty));
-	check(read.has_value() && *read == empty, "a session with nothing in it reads back too");
+	SavedSession bare;
+	bare.desktops = {SavedDesktop{.number = 1, .frame = {0, 0, 1920, 1080}, .scale = 1,
+		.tiling = false}};
+	read = restore::from_json(restore::to_json(bare));
+	check(read.has_value() && *read == bare, "a session with only its desktop reads back too");
 
 	std::string time = restore::iso_time(1'700'000'000);
 	check(time.size() == 25 && time[10] == 'T' && time[19] != ':' && time[22] == ':',
@@ -159,6 +162,73 @@ void test_fields_are_checked() {
 	check(fault_of(altered(good, "\"focused\" : false", "\"focused\" : true"))
 			.find("focused") != std::string::npos,
 		"two windows with the focus is named");
+
+	// A session with no desktops would leave a restore with none to put the windows on.
+	SavedSession none = example(1'700'000'000);
+	none.desktops.clear();
+	check(fault_of(restore::to_json(none)).find("desktops") != std::string::npos,
+		"a session with no desktops is named");
+}
+
+void test_mode_names() {
+	check(window_mode_name(WindowMode::normal) == "normal"
+			&& window_mode_name(WindowMode::maximized) == "maximized"
+			&& window_mode_name(WindowMode::fullscreen) == "fullscreen",
+		"each mode is spelled as the file spells it");
+	for (WindowMode mode : {WindowMode::normal, WindowMode::maximized, WindowMode::fullscreen}) {
+		check(window_mode_named(window_mode_name(mode)) == std::optional<WindowMode>{mode},
+			std::format("'{}' names its mode back", window_mode_name(mode)));
+	}
+	check(!window_mode_named("tiny").has_value() && !window_mode_named("").has_value(),
+		"a text that is no mode's name is no mode");
+
+	std::string why = fault_of(altered(restore::to_json(example(kept_at)),
+		"\"mode\" : \"maximized\"", "\"mode\" : \"tiny\""));
+	check(why.find("must be normal, maximized or fullscreen") != std::string::npos,
+		std::format("a wrong mode says which ones there are ('{}')", why));
+}
+
+void set_env(const char *name, const char *value) {
+	if (value != nullptr) {
+		setenv(name, value, 1);
+	} else {
+		unsetenv(name);
+	}
+}
+
+// $XDG_STATE_HOME when it is an absolute path, else $HOME/.local/state when
+// $HOME is one; the files have no place when neither is.
+void test_state_directory() {
+	auto saved = [](const char *name) {
+		const char *value = std::getenv(name);
+		return value != nullptr ? std::optional<std::string>{value} : std::nullopt;
+	};
+	std::optional<std::string> xdg = saved("XDG_STATE_HOME");
+	std::optional<std::string> home = saved("HOME");
+
+	struct Case {
+		const char *xdg, *home;
+		std::string expected;
+		const char *what;
+	};
+	for (const Case &each : {
+		Case{"/state", "/home/me", "/state/wayland-canvas", "an absolute $XDG_STATE_HOME is used"},
+		Case{nullptr, "/home/me", "/home/me/.local/state/wayland-canvas",
+			"an unset $XDG_STATE_HOME falls back to $HOME's .local/state"},
+		Case{"state", "/home/me", "/home/me/.local/state/wayland-canvas",
+			"a relative $XDG_STATE_HOME falls back as well"},
+		Case{"", "/home/me", "/home/me/.local/state/wayland-canvas",
+			"an empty $XDG_STATE_HOME falls back as well"},
+		Case{nullptr, "home", "", "a relative $HOME has no place"},
+		Case{nullptr, nullptr, "", "no $HOME has no place"},
+	}) {
+		set_env("XDG_STATE_HOME", each.xdg);
+		set_env("HOME", each.home);
+		check(restore::state_directory() == each.expected, each.what);
+	}
+
+	set_env("XDG_STATE_HOME", xdg.has_value() ? xdg->c_str() : nullptr);
+	set_env("HOME", home.has_value() ? home->c_str() : nullptr);
 }
 
 void test_unreadable_file_is_set_aside() {
@@ -190,6 +260,15 @@ void test_unreadable_file_is_set_aside() {
 	check(!back.has_value() && !exists(saved) && exists(saved + config::set_aside_suffix),
 		"a saved session with a field wrong is set aside as well");
 	check(!again.saved_at().has_value(), "and it has no time");
+
+	// No desktops: the same.
+	SavedSession no_desktops = example(kept_at);
+	no_desktops.desktops.clear();
+	fs::write_text_atomic(current, restore::to_json(no_desktops));
+	SessionStore third(dir);
+	back = third.login(RestoreChoice::logout);
+	check(!back.has_value() && !exists(current) && exists(current + config::set_aside_suffix),
+		"a session with no desktops is set aside as well");
 }
 
 void test_write_whole() {
@@ -286,6 +365,41 @@ void test_thaw() {
 		"a later ending is taken, as the first was");
 }
 
+// An ending while a restore has not put the canvas back writes no snapshot:
+// the file stays as the login found it, with the switch alone changed.
+void test_switch_alone() {
+	std::string dir = fresh_directory();
+	SessionStore store(dir);
+	std::string current = dir + "/" + config::session_file;
+	check(!store.set_switch(true) && !exists(dir),
+		"with no file there is nothing to put the switch in, and none is made");
+
+	check(store.keep(example(kept_at)), "the state is kept");
+	std::optional<std::string> found = fs::read_text_file(current);
+	store.freeze();
+	check(store.set_switch(true), "the switch is written into the file");
+	check(store.frozen(), "the state stays frozen");
+	std::expected<SavedSession, std::string> read =
+		restore::from_json(fs::read_text_file(current).value_or(""));
+	SavedSession expected = example(kept_at);
+	expected.reopen = true;
+	check(read.has_value() && *read == expected, "the file holds the state as found and the switch");
+	check(!store.keep(example(kept_at + 1)), "a later write is still refused");
+
+	check(store.set_switch(false), "the switch is changed");
+	read = restore::from_json(fs::read_text_file(current).value_or(""));
+	check(read.has_value() && read->reopen == std::optional<bool>{false} && read->windows
+			== expected.windows, "to false, the rest as found");
+	store.thaw();
+	check(store.set_switch(std::nullopt), "a shutdown called off takes it out again");
+	check(fs::read_text_file(current) == found, "and the file is byte for byte as it was found");
+
+	fs::write_text_atomic(current, "{\"version\": 1, \"savedAt\": ");
+	check(!store.set_switch(true), "a file that cannot be read gets no switch");
+	check(!exists(current) && exists(current + config::set_aside_suffix),
+		"it is set aside, as at a login");
+}
+
 // What the next login brings back, as the time it was saved says: kept_at for
 // session.json, saved_on_purpose_at for saved-session.json.
 std::optional<int64_t> login_brings(RestoreChoice choice, std::optional<bool> reopen,
@@ -361,11 +475,14 @@ int main() {
 
 	test_round_trip();
 	test_fields_are_checked();
+	test_mode_names();
+	test_state_directory();
 	test_unreadable_file_is_set_aside();
 	test_write_whole();
 	test_freeze();
 	test_freeze_without_writing();
 	test_thaw();
+	test_switch_alone();
 	test_decision();
 
 	std::filesystem::remove_all(root, ec);

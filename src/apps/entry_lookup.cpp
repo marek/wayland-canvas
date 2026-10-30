@@ -2,8 +2,10 @@
 
 #include <array>
 #include <string_view>
+#include <utility>
 
 #include "core/text.h"
+#include "core/wlr.h"
 
 namespace {
 
@@ -60,10 +62,45 @@ const App *find_entry(std::span<const App> entries, std::string_view app_id) {
 	return nullptr;
 }
 
-void EntryLookup::refresh() {
-	if (apps_.stale()) {
-		apps_.load();
+void EntryLookup::init(wl_event_loop *loop, std::function<void()> reloaded) {
+	loop_ = loop;
+	reloaded_ = std::move(reloaded);
+}
+
+void EntryLookup::finish() {
+	if (idle_ != nullptr) {
+		wl_event_source_remove(idle_);
+		idle_ = nullptr;
 	}
+}
+
+void EntryLookup::load() {
+	apps_.load();
+	loaded_ = true;
+}
+
+void EntryLookup::refresh() {
+	if (!loaded_ || apps_.stale()) {
+		load();
+	}
+}
+
+void EntryLookup::refresh_later() {
+	if (!loaded_) {
+		load();
+		return;
+	}
+	if (idle_ != nullptr || !apps_.stale()) {
+		return;
+	}
+	idle_ = wl_event_loop_add_idle(loop_,
+		[](void *data) { static_cast<EntryLookup *>(data)->reload(); }, this);
+}
+
+void EntryLookup::reload() {
+	idle_ = nullptr; // an idle source goes once it has run
+	refresh();
+	reloaded_();
 }
 
 const App *EntryLookup::find(std::string_view app_id) const {

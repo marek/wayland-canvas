@@ -9,9 +9,11 @@
 #include "core/changes.h"
 #include "core/conf_store.h"
 #include "core/quit.h"
+#include "restore/app_session_keeper.h"
 #include "restore/canvas_restore.h"
 #include "restore/session_keeper.h"
 #include "restore/window_restore.h"
+#include "restore/xdg_sessions.h"
 #include "platform/canvas_surfaces.h"
 #include "platform/ipc_events.h"
 #include "platform/ipc_server.h"
@@ -95,8 +97,11 @@ public:
 	wlr_xcursor_manager *xcursor_mgr = nullptr;
 	Options options;
 
-	// Before every member whose construction may call changed().
+	// Before every member whose construction may call changed(); the keeper
+	// forwards what the protocol's sessions need to know.
 	SessionKeeper session_keeper;
+	XdgSessions xdg_sessions;
+	AppSessionKeeper app_session_keeper;
 
 	// Declared before everything that holds a texture of it, so it outlives them.
 	TextCache text_cache;

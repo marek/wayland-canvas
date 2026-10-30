@@ -72,8 +72,8 @@ itself ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)).
 |---|---|
 | Directories | `$XDG_CONFIG_HOME/autostart` (default `~/.config/autostart`) and every `$XDG_CONFIG_DIRS/autostart` (default `/etc/xdg/autostart`), the `.desktop` files directly in them |
 | Precedence | the first copy of a file name wins, the user's over the system's; the copy that wins decides even when it is left out below, so a user's hidden copy hides the system's |
-| Left out | `Hidden=true`; `X-GNOME-Autostart-enabled=false`; a TryExec binary that is missing; `OnlyShowIn` naming no element of `$XDG_CURRENT_DESKTOP`; `NotShowIn` naming one |
-| This desktop | `$XDG_CURRENT_DESKTOP`, `wayland-canvas:wlroots` in a session of this compositor: the names `wayland-canvas` and `wlroots`, compared exactly |
+| Left out | `Hidden=true`; `X-GNOME-Autostart-enabled=false`; a TryExec binary that is missing; `OnlyShowIn` naming none of this desktop's names; `NotShowIn` naming one |
+| This desktop | the names `wayland-canvas` and `wlroots`, the `XDG_CURRENT_DESKTOP` every client of this compositor sees (`wayland-canvas:wlroots`), compared exactly. They are the compositor's own: what the environment held when it started does not change them |
 | An app is autostarted | when the entry its app id names has the id of an entry that is not left out, or when the app id names one of those entries by the rule above |
 
 ## Design considerations
@@ -92,7 +92,11 @@ itself ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)).
   so the app bar's names and icons and the apps a restore reopens
   cannot disagree about an app. The window list answers at every
   change of a window, so the compositor reads the entries again when
-  one of the directories changes, not on a timer and not per answer.
+  one of the directories changes, not on a timer and not per answer:
+  the answer that sees the change is given from the entries the
+  compositor has, they are read again when the event loop is idle, and
+  the window list is announced again if it names other entries then. Only
+  the first answer reads them in the answer, having none to give.
 - **A restore never starts an app twice.** An app counts as autostarted by
   the entry rule over the same entries the login starts, so an autostart
   entry that names the app's entry, or the app itself, is enough to leave it

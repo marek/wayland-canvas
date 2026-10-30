@@ -181,6 +181,10 @@ public:
 	// off until the restore ends (restore/window_restore.h). Dropped when the
 	// restore has ended and the window has mapped, and on unmap.
 	std::optional<restore::Place> restored;
+	// A window that asked its app's session for its state back on an ordinary
+	// launch opens minimized when it was: it goes to the shelf at its map, and
+	// takes no focus. Dropped at the map and on unmap.
+	bool opens_minimized = false;
 	// Stable id for the IPC world (capture picks and sharing), assigned in
 	// the constructor.
 	uint64_t session_id = 0;
@@ -219,6 +223,10 @@ private:
 	// size in the first configure, maximized or fullscreen through their own
 	// paths.
 	void open_restored();
+	// The first commit of a window that asked for its state back and took no
+	// place (an ordinary launch): the size and mode it had, opened where a new
+	// window opens; the place from another session would put it out of sight.
+	void open_named(const restore::SavedWindow &window);
 
 	// Created on map, closed on unmap.
 	ForeignToplevel foreign_;

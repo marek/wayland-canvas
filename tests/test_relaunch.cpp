@@ -227,7 +227,8 @@ int main() {
 	setenv("XDG_DATA_DIRS", (root + "/system").c_str(), 1);
 	setenv("XDG_CONFIG_HOME", (root + "/config").c_str(), 1);
 	setenv("XDG_CONFIG_DIRS", (root + "/etc").c_str(), 1);
-	setenv("XDG_CURRENT_DESKTOP", "wayland-canvas:wlroots", 1);
+	// what a login manager left: the desktop an autostart entry is read against is ours
+	setenv("XDG_CURRENT_DESKTOP", "GNOME", 1);
 	write_entries();
 
 	Apps apps;

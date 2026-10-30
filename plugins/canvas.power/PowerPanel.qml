@@ -2,6 +2,7 @@ import Quickshell.Services.UPower
 import QtQuick
 import WaylandCanvas.Ui
 import "."
+import "logoutChoice.js" as LogoutChoice
 
 // The power panel: the battery (level, state, time left), the power profile
 // where the system offers one, and the session actions — the power menu
@@ -21,14 +22,12 @@ PanelCard {
 		? [PowerProfile.PowerSaver, PowerProfile.Balanced, PowerProfile.Performance]
 		: [PowerProfile.PowerSaver, PowerProfile.Balanced]
 
-	// The next login's switch, under the Log out question: whether it
-	// reopens these windows. It starts, each time the question opens, on
-	// when the settings' restore choice reopens at logout
-	// (docs/intents/workspace/restore-at-login.md).
-	property bool reopen: false
+	// The next login's switch, under the Log out question
+	// (docs/intents/workspace/restore-at-login.md; logoutChoice.js).
 	property var settings: null // the settings.get answer, kept by the settings event
-	readonly property bool reopensAtLogout: settings != null
-		&& settings.session !== undefined && settings.session.restore === "logout"
+	property var chosen: null // the switch as the user last turned it; null until then
+	readonly property bool settingsKnown: LogoutChoice.known(settings)
+	readonly property bool reopen: LogoutChoice.reopen(settings, chosen)
 
 	function readSettings() {
 		api.compositor.call("settings.get", undefined, function(result, error) {
@@ -55,7 +54,7 @@ PanelCard {
 		target: logoutRow
 		function onAskingChanged() {
 			if (logoutRow.asking) {
-				root.reopen = root.reopensAtLogout
+				root.chosen = null
 			}
 		}
 	}
@@ -176,13 +175,13 @@ PanelCard {
 		question: "Log out?"
 		verb: "Log out"
 		method: "logout"
-		params: ({reopen: root.reopen})
+		params: LogoutChoice.params(root.settings, root.chosen)
 	}
 
 	PanelSwitchRow {
-		visible: logoutRow.asking
+		visible: logoutRow.asking && root.settingsKnown
 		label: "Reopen these windows next time"
 		checked: root.reopen
-		onToggled: root.reopen = !root.reopen
+		onToggled: root.chosen = !root.reopen
 	}
 }

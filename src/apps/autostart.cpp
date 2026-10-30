@@ -38,11 +38,9 @@ std::vector<std::filesystem::path> autostart_dirs() {
 	return dirs;
 }
 
-// The desktops this login is: $XDG_CURRENT_DESKTOP, the compositor's own names when unset.
+// The desktops this login is: the names every client sees as XDG_CURRENT_DESKTOP.
 std::vector<std::string> current_desktops() {
-	const char *current = std::getenv("XDG_CURRENT_DESKTOP");
-	return text::split_list(
-		current != nullptr && *current != '\0' ? current : config::desktop_names, ':');
+	return text::split_list(config::desktop_names, ':');
 }
 
 // True when `list`, desktop names separated by ';', names one of `desktops`.

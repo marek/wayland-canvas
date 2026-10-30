@@ -220,8 +220,7 @@ inline constexpr double restore_launch_trace_ms = 60000.0;
 
 // The desktop name every client sees, XDG_CURRENT_DESKTOP; "wlroots" lets the
 // portal pick its wlroots backend where our portals config is not installed.
-// An autostart entry's OnlyShowIn and NotShowIn are read against it when the
-// variable is unset.
+// An autostart entry's OnlyShowIn and NotShowIn are read against it.
 inline constexpr const char *desktop_names = "wayland-canvas:wlroots";
 // A desktop entry larger than this is read as an empty one.
 inline constexpr std::size_t desktop_entry_max_bytes = 256 * 1024;
@@ -336,5 +335,14 @@ inline constexpr int session_keep_interval_ms = 5000;
 // that have not come back; the ones still unclaimed are then dropped. As long
 // as its launches are traced (restore_launch_trace_ms), so the last app
 // launched still finds its windows' places.
-inline constexpr int restore_wait_ms = 60 * 1000;
+inline constexpr int restore_wait_ms = static_cast<int>(restore_launch_trace_ms);
+// The protocol's sessions (xdg-session-management-v1) in app_sessions_file:
+// at most app_sessions_max are kept across logins, the least recently used
+// dropped first, and each holds at most app_session_toplevels_max window
+// names, the least recently set dropped first. A session id or a window name
+// is at most app_session_text_max_bytes of UTF-8.
+inline constexpr const char *app_sessions_file = "app-sessions.json";
+inline constexpr std::size_t app_sessions_max = 64;
+inline constexpr std::size_t app_session_toplevels_max = 32;
+inline constexpr std::size_t app_session_text_max_bytes = 512;
 } // namespace config

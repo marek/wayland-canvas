@@ -1,5 +1,6 @@
 #include "core/fs.h"
 
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -52,20 +53,42 @@ JsonParserPtr read_json_file(const std::string &path) {
 	return text.has_value() ? parse_json(*text) : nullptr;
 }
 
-bool write_text_atomic(const std::string &path, std::string_view text) {
+namespace {
+
+// The directory entry of `path` on disk: what makes a rename survive a power cut.
+bool sync_directory_of(const std::string &path) {
+	const std::size_t slash = path.rfind('/');
+	const std::string directory = slash == std::string::npos ? "."
+		: slash == 0 ? "/" : path.substr(0, slash);
+	const int fd = open(directory.c_str(), O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+	if (fd < 0) {
+		return false;
+	}
+	// EINVAL: a filesystem with no directory to sync
+	const bool synced = fsync(fd) == 0 || errno == EINVAL;
+	close(fd);
+	return synced;
+}
+
+} // namespace
+
+bool write_text_atomic(const std::string &path, std::string_view text, Flush flush) {
 	const std::string tmp = std::format("{}.tmp-{}", path, getpid());
 	std::FILE *file = std::fopen(tmp.c_str(), "wb");
 	if (file == nullptr) {
 		return false;
 	}
 	bool ok = text.empty() || std::fwrite(text.data(), 1, text.size(), file) == text.size();
+	if (flush == Flush::now) {
+		ok = ok && std::fflush(file) == 0 && fsync(fileno(file)) == 0;
+	}
 	// fclose flushes: its result is the write's last chance to report an error
 	ok = std::fclose(file) == 0 && ok;
 	if (!ok || std::rename(tmp.c_str(), path.c_str()) != 0) {
 		unlink(tmp.c_str());
 		return false;
 	}
-	return true;
+	return flush == Flush::later || sync_directory_of(path);
 }
 
 } // namespace fs

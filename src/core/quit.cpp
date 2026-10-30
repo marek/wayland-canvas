@@ -45,7 +45,7 @@ void Quit::logout(std::optional<bool> reopen) {
 void Quit::close_windows(std::string_view chord, std::optional<bool> reopen) {
 	// The state is saved before any window is asked, and frozen from here on:
 	// the windows closing are not what the session ended with.
-	server_.session_keeper.end(reopen);
+	took_ending_ = server_.session_keeper.end(reopen);
 	chord_.assign(chord);
 	if (open_windows(nullptr) == 0) {
 		quit_now();
@@ -103,6 +103,12 @@ void Quit::arm(int ms) {
 						quit->windows_stayed();
 					}
 				} else {
+					// A log out that did not complete ends nothing: the state
+					// is kept current again.
+					if (quit->state_ == State::stuck && quit->took_ending_) {
+						quit->took_ending_ = false;
+						quit->server_.session_keeper.resume();
+					}
 					quit->state_ = State::idle;
 				}
 				return 0;

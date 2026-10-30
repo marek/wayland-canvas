@@ -165,14 +165,31 @@ void write_entry(const std::string &directory, const char *app_id, std::string_v
 		std::format("[Desktop Entry]\nType=Application\nName={}\nExec={}\n", app_id, exec));
 }
 
+// Where an app's entry, through the script below, notes the environment the
+// app was started in.
+std::string env_file(const char *app_id) {
+	return std::format("{}/{}.env", scratch(), app_id);
+}
+
+std::string recording_env(const char *app_id, std::string_view command) {
+	return std::format("{}/record-env {} {}", scratch(), env_file(app_id), command);
+}
+
 void write_files() {
+	write_script(scratch() + "/record-env",
+		"#!/bin/sh\nout=$1\nshift\n"
+		"printf '%s\\n%s\\n' \"$XDG_CURRENT_DESKTOP\" \"$WAYLAND_DISPLAY\" > \"$out\"\n"
+		"exec \"$@\"\n");
 	std::string applications = std::string(std::getenv("XDG_DATA_HOME")) + "/applications";
 	mkdir_p(applications);
 	write_entry(applications, boxes_app,
-		std::format("{} --count={} --prefix=boxes --app-id={}", std::getenv("CANVAS_WINDOWS_CLIENT"),
-			choice == Choice::places ? boxes_in_places : 2, boxes_app));
+		recording_env(boxes_app,
+			std::format("{} --count={} --prefix=boxes --app-id={}",
+				std::getenv("CANVAS_WINDOWS_CLIENT"),
+				choice == Choice::places ? boxes_in_places : 2, boxes_app)));
 	write_entry(applications, foot_app,
-		std::format("foot --app-id={} -T {} sleep 600", foot_app, shelved_title));
+		recording_env(foot_app,
+			std::format("foot --app-id={} -T {} sleep 600", foot_app, shelved_title)));
 	if (choice == Choice::places) {
 		write_entry(applications, x11_app,
 			std::format("{} --size={}x{} --title={}", std::getenv("CANVAS_X11_CLIENT"),
@@ -269,11 +286,27 @@ void check_one_desktop(std::string_view when) {
 		std::format("{}: Desktop 1 alone, as saved", when));
 }
 
+// Each reopened app was started in the session's environment: the desktop
+// name every client sees and this compositor's display.
+void check_started_in_the_session() {
+	const char *display = std::getenv("WAYLAND_DISPLAY");
+	const std::string want = std::format("{}\n{}\n", config::desktop_names,
+		display != nullptr ? display : "");
+	for (const char *app : {boxes_app, foot_app}) {
+		std::string got = read_text(env_file(app));
+		const bool same = got == want;
+		std::ranges::replace(got, '\n', ' ');
+		check(same, std::format("{} started with this session's XDG_CURRENT_DESKTOP and "
+			"WAYLAND_DISPLAY (got \"{}\")", app, got));
+	}
+}
+
 Result the_windows_come_back() {
 	if (auto wait = wait_for(all_back(), {.budget_ms = 30'000})) {
 		return *wait;
 	}
 	check_one_desktop("after the restore");
+	check_started_in_the_session();
 	View *placed = titled(placed_title);
 	View *maximized = titled(maximized_title);
 	View *shelved = titled(shelved_title);
@@ -629,7 +662,9 @@ int main(int argc, char **argv) {
 		return 2;
 	}
 	// Before the server starts: it reads the entries, the files and the
-	// choice at start-up.
+	// choice at start-up. The desktop name is one a login manager may have
+	// left; the session's own replaces it.
+	setenv("XDG_CURRENT_DESKTOP", "left-by-the-login-manager", 1);
 	scratch_env("XDG_DATA_HOME", "xdg-data");
 	write_files();
 	Options options;

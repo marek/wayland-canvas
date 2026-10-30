@@ -35,6 +35,8 @@ wlr_box own_box(const View &view) {
 	return view.saved;
 }
 
+} // namespace
+
 std::optional<SavedWindow> saved_window(Server &server, const View &view) {
 	wlr_box box = own_box(view);
 	if (view.kind() != ViewKind::normal || wlr_box_empty(&box)) {
@@ -54,8 +56,6 @@ std::optional<SavedWindow> saved_window(Server &server, const View &view) {
 	window.focused = server.focus.focused_view() == &view;
 	return window;
 }
-
-} // namespace
 
 SavedSession snapshot(Server &server) {
 	SavedSession session;

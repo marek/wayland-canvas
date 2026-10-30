@@ -4,6 +4,7 @@
 #include <optional>
 #include <string>
 
+#include "core/fs.h"
 #include "core/settings.h"
 #include "restore/saved_session.h"
 
@@ -31,12 +32,13 @@ public:
 	// and brings nothing.
 	std::optional<SavedSession> login(settings::RestoreChoice choice);
 
-	// Writes session.json: the state of the session as it runs. False when
-	// the state is frozen or the write failed.
+	// Writes session.json: the state of the session as it runs, left to the
+	// kernel to flush. False when the state is frozen or the write failed.
 	bool keep(SavedSession state);
 	// The session ends: writes session.json with the switch the logout gave
-	// (none for an ending that asks no question), and from then on freezes
-	// the state. False when the write failed; the state is frozen either way.
+	// (none for an ending that asks no question) and has it on the disk, and
+	// from then on freezes the state. False when the write failed; the state
+	// is frozen either way.
 	bool end(SavedSession state, std::optional<bool> reopen);
 	// Once frozen, keep and save change nothing: windows closing and clients
 	// dying while the session ends are not what it ended with.
@@ -48,9 +50,15 @@ public:
 	// Lifts the freeze: a shutdown that was called off, the session going on.
 	// keep and save write again.
 	void thaw();
-
-	// Writes saved-session.json: Save now. False when the state is frozen or
+	// Rewrites session.json as it stands with `reopen` as its switch (none
+	// drops it) and nothing else changed: the ending of a session whose
+	// restore has not yet put the canvas back, whose snapshot would lack the
+	// windows the file still holds. False when no readable file is there or
 	// the write failed.
+	bool set_switch(std::optional<bool> reopen);
+
+	// Writes saved-session.json, on the disk when it returns: Save now. False
+	// when the state is frozen or the write failed.
 	bool save(SavedSession state);
 	// When the saved session was saved: nullopt when there is none.
 	std::optional<int64_t> saved_at() const;
@@ -62,8 +70,7 @@ private:
 	// The session `path` holds; nullopt when there is no such file, or when
 	// it cannot be read, in which case it is set aside beside itself.
 	std::optional<SavedSession> read(const std::string &path);
-	void set_aside(const std::string &path, const std::string &why);
-	bool write(const char *file, const SavedSession &state);
+	bool write(const char *file, const SavedSession &state, fs::Flush flush = fs::Flush::later);
 
 	std::string directory_;
 	bool frozen_ = false;

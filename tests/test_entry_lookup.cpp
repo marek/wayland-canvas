@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <wayland-server-core.h>
 
 #include "apps/apps.h"
 #include "apps/entry_lookup.h"
@@ -153,25 +154,29 @@ void no_match_and_the_launchers_entries(const Apps &apps) {
 	check(named(apps, "plain") == "plain", "an entry with no class is found by its id");
 }
 
+// The scanned directories' times set well in the past, so a change after the
+// read moves them whatever the clock's granularity.
+void age_directories() {
+	const auto past = fs::file_time_type::clock::now() - std::chrono::hours(1);
+	for (const std::string &dir : {user_apps, system_apps, extra_apps}) {
+		fs::last_write_time(dir, past);
+	}
+}
+
 void the_lookup_follows_the_directories() {
 	EntryLookup lookup;
 	lookup.refresh();
 	check(lookup.find("foo") != nullptr, "the first refresh reads the entries");
 	check(lookup.find("late") == nullptr, "an entry not yet written is not there");
 
-	// the scanned directories' times set well in the past, so a change after the read
-	// moves them whatever the clock's granularity
-	const auto past = fs::file_time_type::clock::now() - std::chrono::hours(1);
-	for (const std::string &dir : {user_apps, system_apps, extra_apps}) {
-		fs::last_write_time(dir, past);
-	}
+	age_directories();
 	lookup.refresh();
 
 	entry(user_apps, "late.desktop", "Late");
 	lookup.refresh();
 	check(lookup.find("late") != nullptr, "an entry dropped into a directory is found");
 
-	fs::last_write_time(user_apps, past);
+	age_directories();
 	lookup.refresh();
 	fs::remove(fs::path(user_apps) / "late.desktop");
 	lookup.refresh();
@@ -184,6 +189,55 @@ void the_lookup_follows_the_directories() {
 	entry(extra_apps, "extra.desktop", "Extra");
 	lookup.refresh();
 	check(lookup.find("extra") != nullptr, "a directory made later is read");
+}
+
+void a_change_is_read_when_the_loop_is_idle() {
+	age_directories();
+	wl_event_loop *loop = wl_event_loop_create();
+	int reloads = 0;
+	EntryLookup lookup;
+	lookup.init(loop, [&reloads] { reloads++; });
+
+	lookup.refresh_later();
+	check(lookup.find("foo") != nullptr && reloads == 0,
+		"the first ask reads the entries at once: there are none to answer from");
+
+	entry(user_apps, "later.desktop", "Later");
+	lookup.refresh_later();
+	lookup.refresh_later();
+	check(lookup.find("later") == nullptr && lookup.find("foo") != nullptr,
+		"a changed directory is not read inside the ask: the entries it has answer");
+	check(reloads == 0, "and nothing is told yet");
+	wl_event_loop_dispatch(loop, 0);
+	check(lookup.find("later") != nullptr && lookup.find("foo") != nullptr,
+		"the loop's next idle step reads the entries again");
+	check(reloads == 1, "once, however often it was asked, and it tells");
+
+	lookup.refresh_later();
+	wl_event_loop_dispatch(loop, 0);
+	check(reloads == 1, "no directory changed since: nothing is read, nothing told");
+
+	// a refresh() before the idle step has read them already: the step still tells
+	age_directories();
+	lookup.refresh();
+	entry(user_apps, "sooner.desktop", "Sooner");
+	lookup.refresh_later();
+	lookup.refresh();
+	check(lookup.find("sooner") != nullptr, "a refresh() reads at once");
+	wl_event_loop_dispatch(loop, 0);
+	check(reloads == 2, "the step that was waiting tells it");
+
+	// the display goes before the step: it never runs
+	age_directories();
+	lookup.refresh();
+	fs::remove(fs::path(user_apps) / "sooner.desktop");
+	lookup.refresh_later();
+	lookup.finish();
+	wl_event_loop_dispatch(loop, 0);
+	check(reloads == 2 && lookup.find("sooner") != nullptr,
+		"a reload waiting for the loop is dropped by finish()");
+
+	wl_event_loop_destroy(loop);
 }
 
 } // namespace
@@ -208,6 +262,7 @@ int main() {
 	hidden_and_no_display(apps);
 	no_match_and_the_launchers_entries(apps);
 	the_lookup_follows_the_directories();
+	a_change_is_read_when_the_loop_is_idle();
 
 	fs::remove_all(root, ec);
 	return unit::summary();
