@@ -161,6 +161,18 @@ session_management_code = custom_target(
 	command: [wayland_scanner_prog, 'private-code', '@INPUT@', '@OUTPUT@'],
 )
 
+# The session protocol's interface code refers to xdg-shell's interfaces, which
+# the compositor otherwise takes from wlroots. A shared wlroots (a system one)
+# keeps its protocol symbols hidden, so the compositor carries the code itself:
+# libwayland matches interfaces by name. The static wlroots has the same
+# definitions in an archive member the link then never pulls in.
+xdg_shell_code = custom_target(
+	'xdg_shell_interfaces_c',
+	input: wl_protocol_dir / 'stable/xdg-shell/xdg-shell.xml',
+	output: 'xdg-shell-interfaces.c',
+	command: [wayland_scanner_prog, 'private-code', '@INPUT@', '@OUTPUT@'],
+)
+
 # Includes are written from src/ ("canvas/desktop.h").
 src_inc = include_directories('src')
 
@@ -403,6 +415,7 @@ core_lib = static_library(
 		'src/windows/xwm.cpp',
 	),
 	session_management_code,
+	xdg_shell_code,
 	protocol_headers,
 	include_directories: src_inc,
 	link_with: [geometry_lib, desktop_entry_lib, theme_prefs_lib, session_bus_lib,
