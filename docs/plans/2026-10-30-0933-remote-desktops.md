@@ -167,8 +167,24 @@ Each, once made, is written into the intent.
 
 ## A Mac to measure
 
-- [ ] A Mac to test against: Screen Sharing and Remote Login on, an account allowed to share its screen, this machine's SSH key in its authorized keys (the user)
-- [ ] That Mac measured over SSH with its built-in tools, the findings written into the intent: whether a plain SSH session reads the window list, and if only the GUI session does, whether a built-in command reaches that session from SSH; titles with and without Screen Recording; raising a window and its app through Accessibility and through activation, the grant each needs and the time until the screen shows it; the layers of menus, tooltips, the menu bar and the Dock; the framebuffer's size and what an RFB 3.8 client gets of several displays; the encodings offered; the modifier keysyms; cut text both ways beside `pbcopy`
+- [x] A Mac to test against: Screen Sharing and Remote Login on, an account allowed to share its screen, this machine's SSH key in its authorized keys (the user)
+- [x] The read-only pass over a plain SSH session, nothing granted and nothing changed on the Mac (findings below)
+- [ ] Screen Recording and Accessibility granted to Remote Login on the test Mac (the user)
+- [ ] With those grants: titles; raising a window and its app through Accessibility and through activation, and the time until the screen shows it; the layers of menus and tooltips while one is open; the findings written into the intent
+- [ ] With a login (the account's password): the framebuffer's size, the encodings the Mac sends, cut text both ways beside `pbcopy`, the modifier keysyms; with a second display attached, what an RFB 3.8 client gets of both
+
+The test Mac and what the read-only pass found:
+
+| Subject | Found |
+|---|---|
+| The Mac | Intel (x86_64), macOS 15.7.7, one display of 1680×1050 points at 2x; Screen Sharing limited to the test account, which is an admin |
+| Screen Sharing | Answers `RFB 003.889`; to an RFB 3.8 client and to a 3.889 one alike it offers login types 30, 33, 36 and 35, so Apple's login (30) is the way in and no VNC password is set |
+| The window list | A plain SSH session reads it: 35 windows on screen, and the displays with their density through `NSScreen`; the desktop session through `sudo` is not needed on this Mac |
+| Titles | One window in 35 has a title without Screen Recording; the app's name stands in |
+| Accessibility | Not granted to the SSH side (`AXIsProcessTrusted` is false) |
+| Layers | 0 the 11 ordinary windows, 24 the menu bar (owned by the Window Server), 25 its status items (23, one app each); the Dock is not on the list |
+| Clipboard, icons | `pbpaste` and `sips` run over SSH |
+| Bonjour | The Mac announces Remote Login and Screen Sharing, but its `.local` name resolves to its loopback addresses; its IP works |
 
 ## Intents
 
@@ -237,7 +253,7 @@ it. Each box keeps RFB 3.8 working where the revision is refused.
 - [ ] The encrypted record layer (SetEncryption and the rekey), so a direct connection is encrypted too; the intent's direct row says so
 - [ ] The Mac's pasteboard through Screen Sharing itself (AutoPasteboard and its archives), text both ways, so a direct account shares the clipboard without Remote Login
 - [ ] The display layout: each of the Mac's displays as a window of its own with one screen, and SetDisplay to pick one
-- [ ] A virtual display sized to the window, on an Apple silicon Mac that offers it (SetDisplayConfiguration), behind a switch of its own since Apple's viewer never asks for it outside High Performance: the screen as one window then fills a screen here at its own size and density
+- [ ] A virtual display sized to the window, on an Apple silicon Mac that offers it (SetDisplayConfiguration), behind a switch of its own since Apple's viewer never asks for it outside High Performance: the screen as one window then fills a screen here at its own size and density; the test Mac is Intel, so proving it needs an Apple silicon Mac
 
 ## Windows
 
