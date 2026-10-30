@@ -286,3 +286,18 @@ it. Each box keeps RFB 3.8 working where the revision is refused.
 ## Found along the way
 
 - [ ] A press on another client's window that dismisses a popup moves the keyboard there too: today the grab ends and the keyboard stays until a second press (the remotewindow scenario clicks twice for it)
+- [ ] The Secret Service stand-in, named `secrets.py`, shadowed Python's own `secrets` module, so the stand-in Mac logged nobody in: it is `secret_service.py`
+- [ ] Nix's shared wlroots hides `xdg_toplevel_interface`, which the session protocol's code needs: the compositor carries xdg-shell's interface code
+
+## Review findings
+
+The review of the first wave found these; each is fixed with a test that would have caught it.
+
+- [ ] Apple's login block is 128 bytes, the user at 0 and the password at 64, each at most 63 bytes; the client and the stand-in Mac sent and took 256, so every real Mac would refuse every login. A longer user or password is refused before anything is sent, on the page and in the session
+- [ ] A client's icon name was opened as a file path (a FIFO froze Alt+Tab): a name a client chose is a name only
+- [ ] The RFB screen cap let a hostile server make the session hold about a gigabyte: the cap and every buffer are bounded, and the comment says the true worst case
+- [ ] The icon sizes advertised are the sizes the switcher and the app bar draw, at 1x and 2x
+- [ ] The icon PNG is written off the event loop, and the icon folder and the IPC socket share one path rule, the folder 0700
+- [ ] Tests that would not catch a plausible regression: buffers in an order where largest and first differ, a 2x output, an unmap without destroy, the folder emptied at start-up, opaque XRGB; going from one contributed page to another and their order; a page without a label, a page that cannot be made; a 4096-bit login group
+- [ ] The settings card stays on the screen however many pages plugins contribute
+- [ ] The stand-in Mac exits 2 on a missing world, as its README says
