@@ -164,6 +164,7 @@ Each, once made, is written into the intent.
 - [x] Where a session's windows open (decided: as any new window, where the user is looking, cascading)
 - [x] The Mac's menu bar and Dock with windows one by one (decided: the menu bar as a window of its own; the Dock left out)
 - [x] Remote apps in the app bar and the switcher (decided: the Mac's own icons, through xdg-toplevel-icon-v1 in the compositor)
+- [ ] What the app bar calls a remote app: each Mac app is an app of its own here, `wayland-canvas-remote.<account>.<bundle id>`, with no desktop entry, and an app without one is named by its app id. Proposed: the app bar names an app without a desktop entry by its first window's app name as the session gives it, "Finder on Mac mini", through a name the session sets on its windows (the user to decide)
 
 ## A Mac to measure
 
