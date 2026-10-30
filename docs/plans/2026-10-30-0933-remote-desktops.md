@@ -1,0 +1,222 @@
+# Remote desktops on the canvas
+
+Date: 2026-10-30 09:33 EDT
+
+## Context
+
+The canvas gains other machines' windows. When this plan is done:
+
+- The settings window has a Remote page, contributed by a `canvas.remote`
+  plugin, that keeps remote desktop accounts: each machine is added, edited,
+  removed, tested and connected there, and its row says whether it is
+  connected and, when a session ended, why.
+- A connected Mac's windows are windows on the canvas, one by one: each moves,
+  tiles, minimizes and sits on desktops like a local one. An account can
+  instead show the Mac's screen as one window, fullscreen on a desktop of its
+  own, and a session that cannot read the Mac's window list shows it that way.
+- A Windows machine follows, over RDP through FreeRDP, its RemoteApp windows
+  one by one, through the same page and the same window handling.
+
+Requirements:
+
+- A Mac needs only what macOS ships: Screen Sharing (its VNC server) and
+  Remote Login (its SSH server). Nothing is installed on it.
+- A remote window is an ordinary window: the compositor gains no path of its
+  own for remote windows, and every window rule applies to them unchanged.
+- Passwords are kept by the keyring (the Secret Service), never in a file, on
+  a command line or in the environment.
+- A session survives a shell reload.
+- Every behaviour is proven against a stand-in Mac in the scenarios, and on a
+  real Mac on screen.
+
+Settled:
+
+- macOS is built first, over Screen Sharing; Windows comes after, on FreeRDP.
+- Windows one by one is the aim; the machine's screen as one window on a
+  desktop of its own is the fallback, and an account's choice.
+
+Out of this plan: sound, file transfer, drag and drop between the machines,
+printers, waking a sleeping machine, Apple's High Performance screen sharing,
+and Linux machines as remotes.
+
+The contract lives in
+[apps/remote-desktops.md](../intents/apps/remote-desktops.md); the settings
+window and the plugin model it extends are
+[shell/settings.md](../intents/shell/settings.md) and
+[shell/plugins.md](../intents/shell/plugins.md).
+
+## Design
+
+### What VNC gives, and what windows one by one need besides
+
+Screen Sharing speaks RFB (VNC): one picture of the Mac's composed screen,
+pointer and key events back, and Apple's own login (security type 30: the Mac
+account's name and password). RFB has no notion of a window, and Apple's
+extensions to it add displays, not windows. Windows one by one therefore need
+the Mac's own window list, and the built-in way to read it from outside is
+Remote Login:
+
+| Need | Source, built into macOS |
+|---|---|
+| The picture, the pointer, the keys | Screen Sharing over RFB; a Retina screen arrives at its pixel size, twice its points |
+| Each window's id, app, title, bounds and place in the stack; the displays | `CGWindowListCopyWindowInfo` through `osascript -l JavaScript` over Remote Login; titles need Screen Recording granted to the SSH side, else the app's name stands in |
+| Bringing a window to the front, resizing and closing it | Accessibility (System Events) over Remote Login, granted to the SSH side once |
+| The clipboard | `pbcopy` and `pbpaste` over Remote Login; RFB's cut text is uneven against macOS |
+| Encryption | After Apple's login RFB 3.8 travels in the clear; the SSH connection carries it (`ssh -W`) |
+
+The session cuts each window out of the screen at its bounds. The screen shows
+a window only where nothing covers it, so a covered part keeps what it last
+showed, and the session brings a window to the front on the Mac before a
+click or the keyboard goes to it. That is the ceiling of the built-ins: a
+window that stays whole and live while covered needs a capture agent installed
+on the Mac (ScreenCaptureKit captures one window whole, covered or not), which
+is a decision below and not part of this build.
+
+Whether a plain SSH session may read the window list at all is the first thing
+a real Mac must answer: Apple documents that the call returns nothing outside
+a GUI session. If it does, the session writes a LaunchAgent over SSH that runs
+the same script inside the Mac's GUI session: a script and a plist, nothing
+compiled.
+
+### The pieces
+
+```
+ settings window ─ Remote page (canvas.remote)
+      │   accounts.json in the plugin's storage, passwords in the keyring
+      │   Connect: Quickshell.execDetached, one process per account
+      ▼
+ wayland-canvas-remote <account>             an ordinary Wayland client
+      ├─ macOS: RFB (Screen Sharing) + one ssh connection carrying
+      │         the RFB tunnel, the window-list script and the clipboard
+      ├─ Windows: FreeRDP 3, RemoteApp for one by one
+      └─ windows: one xdg toplevel per remote window, or one for the screen
+      ▼
+ compositor: windows like any other (placement, desktops, tiling,
+             the switcher, the app bar, capture)
+```
+
+| Piece | Is |
+|---|---|
+| `settingsPages` | A new contribution kind in the plugin model: a page of the settings window, shown as a tab and given its own plugin's `api`; the window knows nothing of the plugin, as with declared settings |
+| `canvas.remote` | The Remote page, the accounts file in the plugin's storage, the `connect` action, the Test button |
+| `wayland-canvas-remote` | A program of its own in `src/remote/`, C++26 like the compositor, on a glib main loop that carries the RFB library, libsecret and the Wayland socket together |
+| A session's state | Written by the session to `$XDG_RUNTIME_DIR/wayland-canvas-remote/<account>.json` (state, reason, pid) and removed at its end; the page reads it as it opens and follows it while open, so a shell reload loses nothing. A session that fails also says why in a notification |
+
+A program of its own, because its windows are xdg-shell toplevels and every
+window rule holds for them with no remote-only code in the compositor; because
+the RFB and RDP decoders, fed by the network, then run in neither the
+compositor nor the shell; and because a shell reload re-creates every plugin
+object, every `Process` with it, while a detached session keeps running.
+
+### The Remote page
+
+```
+ ┌ Shortcuts  Gestures  Session  Toolbar  Bar  Input  Remote  Plugins ┐
+ │ Remote desktops                                          [ Add ]   │
+ │ ┌────────────────────────────────────────────────────────────────┐ │
+ │ │ Mac mini   macOS · mini.local        Connected    [Disconnect] │ │
+ │ │ Studio     macOS · 10.0.0.7          Login refused   [Connect] │ │
+ │ └────────────────────────────────────────────────────────────────┘ │
+ │ Name [Mac mini     ]  System [macOS ▾]  Address [mini.local     ]  │
+ │ User [marek        ]  Password [•••••••]                           │
+ │ Windows (●) One by one ( ) One screen        Clipboard [on]         │
+ │ Keys [Alt is Command ▾]                 [Test] [Remove] [Save]      │
+ └────────────────────────────────────────────────────────────────────┘
+```
+
+### Keys
+
+Every canvas shortcut includes Super, and Super+C and Super+V copy and paste
+by sending Ctrl+Insert and Shift+Insert. A remote window turns those two into
+Command+C and Command+V on the Mac, so the copy and paste chords work there as
+in any window. Which local keys type the Mac's Command, Option and Control is
+an account option, its default a decision below. Screen Sharing has been
+measured reading the keysyms `Super_L` and `Alt_L` as Command and `Meta_L` as
+Option; the measurement below confirms it on a current macOS.
+
+## Decisions for the user
+
+Each, once made, is written into the intent.
+
+- [ ] The RFB library: gvnc from gtk-vnc (LGPL-2.1+, Apple's login, connects over a socket it is handed so SSH can carry it; Debian ships it apart from GTK, Arch's `gtk-vnc` brings GTK 3), libvncclient (GPL-2.0+, which puts the session program's binary under the GPL), or an RFB client of our own (Apache-2.0, the most work, and the way to Apple's own revision 3.889 later: its encrypted sessions, its pasteboard, its display choice, and on Apple silicon a virtual display sized to the window) — proposed gvnc (the user to decide)
+- [ ] How a Mac is reached: always through SSH, so the whole session is encrypted and Remote Login is needed even for one screen, or SSH by default with a direct connection allowed per account on a trusted network, where keys and picture travel in the clear after the login — proposed always SSH (the user to decide)
+- [ ] The default for typing the Mac's modifiers: as a Mac keyboard lies (Ctrl is Control, Alt is Command, Right Alt is Option, Super stays the compositor's), by habit (Ctrl is Command, Alt is Option, Right Ctrl is Control), or everything to the Mac (Super is Command, with the compositor's shortcuts held back while a remote window has the keyboard, VT switching aside) — proposed the first (the user to decide)
+- [ ] A capture agent installed on the Mac so a covered window stays whole and live (ScreenCaptureKit per window, input through Quartz events), as a plan of its own after this one, or none — proposed none until the built-ins have been used (the user to decide)
+- [ ] Where a session's windows open: as any new window, where the user is looking and cascading (no compositor change), or together on a desktop of their own in the Mac's arrangement (a way for a client to ask for a desktop and positions, which the compositor does not offer) — proposed as any new window (the user to decide)
+- [ ] The Mac's menu bar and Dock with windows one by one: the menu bar as a window of its own so every app's menus stay reachable and the Dock left out (apps open with Command+Space), both as windows, or neither — proposed the menu bar alone (the user to decide)
+- [ ] Remote apps in the app bar and the switcher: named after the remote app with the generic glyph (nothing new in the compositor), or with the Mac's own icons through xdg-toplevel-icon-v1, a protocol the compositor would add — proposed the name and glyph (the user to decide)
+
+## A Mac to measure
+
+- [ ] A Mac to test against: Screen Sharing and Remote Login on, an account allowed to share its screen, this machine's SSH key in its authorized keys (the user)
+- [ ] That Mac measured over SSH with its built-in tools, the findings written into the intent: whether a plain SSH session reads the window list or only the GUI session does; titles with and without Screen Recording; raising a window and its app through Accessibility and through activation, the grant each needs and the time until the screen shows it; the layers of menus, tooltips, the menu bar and the Dock; the framebuffer's size and what an RFB 3.8 client gets of several displays; the encodings offered; the modifier keysyms; cut text both ways beside `pbcopy`
+
+## Intents
+
+- [ ] `apps/remote-desktops.md`: accounts, the Remote page, a session's life, windows one by one and one screen, the keys, the clipboard, passwords, how a Mac and a Windows machine are reached, error states; its index row, its reading path and the glossary's terms
+- [ ] `shell/plugins.md` and `shell/settings.md`: the `settingsPages` contribution, contributed pages as tabs, the `canvas.remote` row, written with the code that adds them
+- [ ] `platform/cpp-standards.md`: the `src/remote/` folder, written with its first code
+
+## The settings page
+
+- [ ] `settingsPages` in the plugin model: the manifest kind, compiled and staged with the rest of its plugin so a plugin still loads whole or not at all, offered to the settings window as `api.shell.settingsPages`
+- [ ] The settings window shows each contributed page as a tab after Input, built with its own plugin's `api` and the list height the card leaves; the tab row keeps every label on one row
+- [ ] `canvas.remote`: the manifest, the accounts in `accounts.json` in its storage (a hand edit shows while the page is open), the list, add, edit and remove
+- [ ] Passwords stored and cleared through the Secret Service (`secret-tool`, the password on stdin); a missing or locked keyring said on the page, and no password kept anywhere else
+- [ ] Connect and Disconnect on each row, and the `connect` action with the account's id; one session per account; each row's state read from its session's state file, again after a shell reload
+- [ ] Test: `wayland-canvas-remote check` run for the account, each line shown with what to change on the machine when it fails
+
+## The session program
+
+- [ ] `wayland-canvas-remote`: the meson target in `src/remote/`, built on the wlroots-free core helpers and installed beside the compositor; a glib main loop carrying the Wayland socket; one process per account, its state file, and its end when its last window closes, on Disconnect or when the compositor goes
+- [ ] Windows: one xdg toplevel per remote window, double-buffered shm with only the damage copied, the remote screen's density as the buffer scale so a Retina Mac is sharp at 1:1 on a 2x screen, the viewport scaling it otherwise; no decoration negotiated for a window the remote drew, server-side for the screen as one window
+- [ ] The pointer: motion, buttons and scrolling, touchpad scrolling gathered into wheel steps, at the remote point under it
+- [ ] Keys: xkbcommon keysyms to the remote, the account's modifier option, Ctrl+Insert and Shift+Insert as Command+C and Command+V
+- [ ] The remote cursor's shape as the pointer's image over a remote window
+- [ ] Text on the clipboard both ways while a remote window has the keyboard
+- [ ] The password read from the Secret Service through libsecret; a failure said in the state file and in a notification
+
+## macOS: the screen as one window
+
+- [ ] RFB through the chosen library: Apple's login with the account's name and password, framebuffer updates and desktop size changes, over the SSH connection
+- [ ] One SSH connection per session (`BatchMode`, the user's own keys and config) carrying the RFB tunnel, the window-list script and the clipboard
+- [ ] The Mac's screen as one window with the compositor's title bar, opening fullscreen (on a desktop of its own when its desktop holds other windows), scaled to fit and keeping its shape
+- [ ] `check`: the address reached, the login, Remote Login, the window list, titles, raising a window, each with what to change on the Mac when it fails
+- [ ] Ending and failing: a refused login (a wrong password, or an account Screen Sharing or Remote Management does not let in), an unreachable address, SSH refused, the connection dropping; each named on the page and in a notification, no process left behind
+
+## macOS: windows one by one
+
+- [ ] The window-list script over SSH: the Mac's displays and on-screen windows (id, app, title, bounds, layer, order) as one JSON line on each change, in a plain SSH session or through a LaunchAgent, as the measurement found
+- [ ] Which remote windows become windows, which become popups of which window (menus, tooltips) and which are left out; the menu bar and the Dock as decided
+- [ ] Cutting: each window from the screen at its bounds and its display's density; a covered part keeps its last pixels
+- [ ] Bringing to the front: a click or the keyboard on a window raises it on the Mac first, by the means the measurement found, and the input goes once the screen shows it in front
+- [ ] Following the Mac: windows opening, closing, resizing and retitled there do the same here; a move on the canvas moves nothing on the Mac
+- [ ] From the canvas: closing a window closes it on the Mac; a resize resizes the Mac's window where Accessibility allows it, else the window keeps the Mac's size
+- [ ] Menus and tooltips as xdg popups of their window, exactly where the Mac put them, under the grab of the press that opened them
+- [ ] A window that leaves the Mac's screen (minimized to the Dock, its app hidden, on another Space) and comes back
+- [ ] The Mac locked or at its login window: its screen as one window until it is unlocked, then the windows one by one again
+- [ ] No window list (Remote Login refused, the list unreadable): the screen as one window, the reason on the page
+
+## Windows
+
+- [ ] RDP through FreeRDP 3: the login (NLA), the desktop as one window sized to it (display control), the pointer, the keys, the clipboard (cliprdr)
+- [ ] RemoteApp (RAIL): each remote window a window on the canvas through the same windows code, with its popups and states; what the Windows machine must allow
+- [ ] Windows offered as a system on the Remote page, with Test lines of its own
+
+## Packaging and the guide
+
+- [ ] Both packages and the flake: the new program, the RFB library, libsecret and openssh, and FreeRDP with the Windows phase
+- [ ] The guide: a Remote desktops page (Screen Sharing and Remote Login on the Mac, who may share the screen, the SSH key, the grants for the SSH side, the keys, what windows one by one can and cannot show); the settings page and the index rows
+
+## Verification
+
+- [ ] Unit: Apple's login against fixed vectors (the Diffie-Hellman exchange, MD5 of the secret, AES-128-ECB of the credential block), the window-list parser, the classification, cutting and the covered-part bookkeeping, the key mapping, the accounts file
+- [ ] A stand-in Mac: an RFB server with Apple's login serving a drawn screen of windows and logging the input it gets, an `ssh` stand-in first on PATH that tunnels to it and serves its window list and pasteboard, and a Secret Service stand-in on the private bus, never the user's keyring
+- [ ] Scenario: the Remote page adds, edits and removes an account by pointer and keys; the file and the keyring stand-in hold what they should; the screenshot shows it
+- [ ] Scenario: the screen as one window: connect, the Mac's screen on a desktop of its own in the screenshot, a click and typed keys reaching the stand-in at the right point and as the right keysyms, Super+V pasting as Command+V
+- [ ] Scenario: windows one by one: two stand-in windows as two windows with their own pixels, a click on the covered one raising it first, a window opening and closing on the stand-in opening and closing here, a menu as a popup, on a second output too
+- [ ] Scenario: a refused login, an unreachable address and SSH refused each say why on the page, and no process is left behind
+- [ ] Scenario: a shell reload with a session connected leaves it connected, and its row says so
+- [ ] Sanitizers over the session program: the buffers handed between the RFB library and the Wayland side
+- [ ] On screen with a real Mac, nested and on the TTY: both ways of showing it, typing, scrolling, menus and the clipboard, at 2x (the user)
+- [ ] Warning-free build, every suite green, `tools/check.sh` clean
