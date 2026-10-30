@@ -281,3 +281,7 @@ it. Each box keeps RFB 3.8 working where the revision is refused.
 - [ ] Sanitizers over the session program: the buffers handed between the RFB decoders and the Wayland side
 - [ ] On screen with a real Mac, nested and on the TTY: both ways of showing it, typing, scrolling, menus and the clipboard, at 2x (the user)
 - [ ] Warning-free build, every suite green, `tools/check.sh` clean
+
+## Found along the way
+
+- [ ] A press on another client's window that dismisses a popup moves the keyboard there too: today the grab ends and the keyboard stays until a second press (the remotewindow scenario clicks twice for it)
