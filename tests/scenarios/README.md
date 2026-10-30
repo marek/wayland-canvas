@@ -350,6 +350,16 @@ Three things every run does for the one debugging it:
   from the X11 client) is matched and placed by the same rules; the saved
   stacking order holds across all five and the saved focus is given when the
   restore ends, shown by the window list and by screenshots of both desktops.
+  With `late` (`restorewindows-late`, about 70 s: it outlasts the 60 s the
+  restore waits for windows): a window saved fullscreen over the window of
+  another app, whose client (`tests/clients/windows-client.c`, `--hold-map`)
+  sends its first commit at once, so the restore claims it, and its first
+  buffer only after the wait has lapsed. The restore ends with the window
+  unmapped (the saved focus is given, and no desktop is made), and when the
+  window maps it still goes fullscreen on a desktop of its own while the
+  screen keeps looking at Desktop 1: seen on the canvas, in the control
+  socket's window and desktop lists, and in screenshots of Desktop 1 and of
+  the new desktop, which the window fills.
 
 - **`xwayland.cpp`** — X11 applications, driven by an xcb client of the
   scenarios' own (`tests/clients/x11-client.c`, built with the tests

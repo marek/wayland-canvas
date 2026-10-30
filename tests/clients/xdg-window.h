@@ -20,6 +20,13 @@ struct window {
 	uint32_t colour;
 	int mapped; // a buffer has been committed
 	int closed; // the compositor asked it to close, and it is gone
+	// Set before window_open to hold the window's first buffer back: the
+	// initial commit goes out at once, so the compositor knows the window
+	// and configures it, the configure is acknowledged, and no buffer
+	// follows, as from a client slow to draw its first frame, until
+	// window_release().
+	int hold_first_buffer;
+	int held; // a configure came while the buffer was held back
 	// Set before the first commit when not NULL; NULL leaves the window with
 	// no app id.
 	const char *app_id;
@@ -40,16 +47,36 @@ static void window_draw(struct window *window) {
 		window->colour);
 }
 
-static void window_surface_configure(void *data, struct xdg_surface *xdg,
-		uint32_t serial) {
-	struct window *window = data;
-	xdg_surface_ack_configure(xdg, serial);
+// Draws the window and, the first time, tells the client it has mapped.
+static void window_show(struct window *window) {
 	window_draw(window);
 	if (!window->mapped) {
 		window->mapped = 1;
 		if (window->on_map != NULL) {
 			window->on_map(window);
 		}
+	}
+}
+
+static void window_surface_configure(void *data, struct xdg_surface *xdg,
+		uint32_t serial) {
+	struct window *window = data;
+	xdg_surface_ack_configure(xdg, serial);
+	if (window->hold_first_buffer && !window->mapped) {
+		window->held = 1;
+		return;
+	}
+	window_show(window);
+}
+
+// Ends the hold of the first buffer: a window whose configure came while it
+// was held draws now and maps, one not yet configured draws with its
+// configure.
+static inline void window_release(struct window *window) {
+	window->hold_first_buffer = 0;
+	if (window->held) {
+		window->held = 0;
+		window_show(window);
 	}
 }
 

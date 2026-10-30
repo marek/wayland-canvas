@@ -3,14 +3,19 @@
 // small solid xdg toplevels (default 1) titled <prefix>-1 ... <prefix>-<n>
 // (--prefix=<text>, default "win"), --size=<w>x<h> (160x100), each of
 // --colour=<hex>, and with --app-id=<text> named by that app id (none by
-// default). Prints "MAPPED <k>" as the k-th window maps. SIGTERM ends it.
+// default). Prints "MAPPED <k>" as the k-th window maps. With --hold-map=<ms>
+// every window sends its initial commit at once, so the compositor knows it,
+// but gets no buffer, and so does not map, until <ms> after the client
+// started (0, the default: no hold). SIGTERM ends it.
 #define _GNU_SOURCE
 #include <poll.h>
 #include <signal.h>
+#include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 #include <wayland-client.h>
 #include "client-common.h"
@@ -24,6 +29,12 @@ static struct xdg_wm_base *wm_base;
 static struct zxdg_decoration_manager_v1 *decorations;
 static int mapped_count;
 static volatile sig_atomic_t quit_now;
+
+static long monotonic_ms(void) {
+	struct timespec now;
+	clock_gettime(CLOCK_MONOTONIC, &now);
+	return now.tv_sec * 1000L + now.tv_nsec / 1000000L;
+}
 
 static void window_mapped(struct window *window) {
 	say("MAPPED %d\n", ++mapped_count);
@@ -57,7 +68,9 @@ static void handle_sigterm(int signal) {
 }
 
 int main(int argc, char **argv) {
+	const long started = monotonic_ms();
 	int count = 1, width = 160, height = 100;
+	long hold_ms = 0;
 	const char *prefix = "win";
 	const char *app_id = NULL;
 	uint32_t colour = 0xff3366cc;
@@ -72,6 +85,8 @@ int main(int argc, char **argv) {
 			colour = (uint32_t)strtoul(argv[i] + 9, NULL, 16) | 0xff000000;
 		} else if (strncmp(argv[i], "--app-id=", 9) == 0) {
 			app_id = argv[i] + 9;
+		} else if (strncmp(argv[i], "--hold-map=", 11) == 0) {
+			hold_ms = atol(argv[i] + 11);
 		}
 	}
 	struct wl_display *display = wl_display_connect(NULL);
@@ -95,6 +110,7 @@ int main(int argc, char **argv) {
 		snprintf(title, sizeof title, "%s-%d", prefix, i + 1);
 		windows[i].on_map = window_mapped;
 		windows[i].app_id = app_id;
+		windows[i].hold_first_buffer = hold_ms > 0;
 		window_open(&windows[i], compositor, wm_base, shm, decorations, title, width,
 			height, colour);
 	}
@@ -102,7 +118,14 @@ int main(int argc, char **argv) {
 
 	signal(SIGTERM, handle_sigterm);
 	struct pollfd pfd = {.fd = wl_display_get_fd(display), .events = POLLIN};
+	bool held = hold_ms > 0;
 	while (!quit_now) {
+		if (held && monotonic_ms() - started >= hold_ms) {
+			held = false;
+			for (int i = 0; i < count; i++) {
+				window_release(&windows[i]);
+			}
+		}
 		wl_display_flush(display);
 		if (poll(&pfd, 1, 100) > 0 && (pfd.revents & POLLIN)) {
 			if (wl_display_dispatch(display) == -1) {

@@ -15,6 +15,12 @@
 //                  over the others of Desktop 1, which takes a desktop of its
 //                  own; an X11 window (the class its entry goes by) among
 //                  them; the stacking order and the focus saved.
+//   late           a window saved fullscreen over another one, whose client
+//                  sends its first commit at once and its first buffer only
+//                  after the restore's wait (config::restore_wait_ms) has
+//                  lapsed: the restore ends with the window claimed and
+//                  unmapped, and the window still takes a desktop of its own
+//                  when it maps. Runs past that wait, about 70 s.
 // Each window comes back where it was saved, proven by the canvas, by the
 // window list over the control socket and by a screenshot; and once the
 // restore has ended the state is kept current again.
@@ -25,6 +31,7 @@
 #include <expected>
 #include <format>
 #include <json-glib/json-glib.h>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -50,7 +57,7 @@ using namespace harness;
 
 namespace {
 
-enum class Choice { logout, saved, off, places };
+enum class Choice { logout, saved, off, places, late };
 
 constexpr const char *screen = "HEADLESS-1";
 constexpr int screen_width = 1280, screen_height = 720;
@@ -86,6 +93,17 @@ constexpr wlr_box fullscreen_box{150, 500, 400, 180};
 constexpr wlr_box left_box{1500, 40, 300, 200};
 constexpr wlr_box right_box{1900, 300, 300, 200};
 constexpr uint32_t x11_rgb = 0xc04040; // x11-client's default window colour
+
+// The late variant: the windows client's window of the boxes app, at its
+// saved box with the focus, and a window of an app of its own saved
+// fullscreen over it, whose first buffer comes late.
+constexpr const char *late_app = "canvas.test.restore-late";
+constexpr const char *late_title = "late-1";
+constexpr uint32_t late_rgb = 0xcc6633;
+// How long after the client's start its first buffer is held back: past the
+// restore's wait, which starts with the compositor, by a margin the
+// scenario's own steps read the restore's end in.
+constexpr int late_hold_ms = config::restore_wait_ms + 5'000;
 
 Choice choice = Choice::logout;
 
@@ -155,6 +173,17 @@ restore::SavedSession places_session() {
 	return session;
 }
 
+// Topmost first; the first window has the focus, the fullscreen one is the
+// window the restore does not wait out.
+restore::SavedSession late_session() {
+	restore::SavedSession session = empty_session();
+	session.windows = {
+		saved_window(late_app, late_title, fullscreen_box, WindowMode::fullscreen, false, false),
+		saved_window(boxes_app, placed_title, placed_box, WindowMode::normal, false, true),
+	};
+	return session;
+}
+
 void write_state(const char *name, const restore::SavedSession &session) {
 	mkdir_p(std::format("{}/{}", std::getenv("XDG_STATE_HOME"), config::session_state_dir));
 	write_file(state_file(name), restore::to_json(session));
@@ -186,7 +215,8 @@ void write_files() {
 		recording_env(boxes_app,
 			std::format("{} --count={} --prefix=boxes --app-id={}",
 				std::getenv("CANVAS_WINDOWS_CLIENT"),
-				choice == Choice::places ? boxes_in_places : 2, boxes_app)));
+				choice == Choice::places ? boxes_in_places : choice == Choice::late ? 1 : 2,
+				boxes_app)));
 	write_entry(applications, foot_app,
 		recording_env(foot_app,
 			std::format("foot --app-id={} -T {} sleep 600", foot_app, shelved_title)));
@@ -194,6 +224,12 @@ void write_files() {
 		write_entry(applications, x11_app,
 			std::format("{} --size={}x{} --title={}", std::getenv("CANVAS_X11_CLIENT"),
 				x11_box.width, x11_box.height, x11_title));
+	}
+	if (choice == Choice::late) {
+		write_entry(applications, late_app,
+			recording_env(late_app,
+				std::format("{} --prefix=late --colour={:06x} --app-id={} --hold-map={}",
+					std::getenv("CANVAS_WINDOWS_CLIENT"), late_rgb, late_app, late_hold_ms)));
 	}
 	switch (choice) {
 	case Choice::logout:
@@ -209,6 +245,9 @@ void write_files() {
 		break;
 	case Choice::places:
 		write_state(config::session_file, places_session());
+		break;
+	case Choice::late:
+		write_state(config::session_file, late_session());
 		break;
 	}
 	if (choice == Choice::saved || choice == Choice::off) {
@@ -642,6 +681,190 @@ Result the_places_are_kept_again() {
 	return finish();
 }
 
+// The toplevel titled `title`, mapped or not.
+View *toplevel_titled(std::string_view title) {
+	for (const std::unique_ptr<View> &view : server->toplevels) {
+		if (view->shell_title() != nullptr && view->shell_title() == title) {
+			return view.get();
+		}
+	}
+	return nullptr;
+}
+
+// A window that took a place of the restore at its first commit and has no
+// buffer yet.
+bool claimed_and_unmapped(const View *view) {
+	return view != nullptr && view->restored.has_value() && !view->mapped;
+}
+
+// The first window is up and the late one has claimed its place with its first
+// commit: the restore waits for it, and gives no focus yet.
+Result the_restore_waits_for_the_late_window() {
+	if (auto wait = wait_for(titled(placed_title) != nullptr
+			&& claimed_and_unmapped(toplevel_titled(late_title)), {.budget_ms = 30'000})) {
+		return *wait;
+	}
+	check(titled(placed_title) != nullptr, "the first window is up");
+	check(claimed_and_unmapped(toplevel_titled(late_title)),
+		"the late window has claimed its place and has no buffer");
+	check(mapped_windows() == 1 && server->focus.focused_view() == nullptr,
+		"the restore waits for it: one window up, and no focus given yet");
+	return after(100);
+}
+
+// The restore's wait lapses and the restore ends, with the late window still
+// without a buffer: only its end gives the focus to the window that had it.
+Result the_restore_ends_without_it() {
+	View *placed = titled(placed_title);
+	if (auto wait = wait_for(placed != nullptr && server->focus.focused_view() == placed,
+			{.budget_ms = config::restore_wait_ms + 15'000})) {
+		return *wait;
+	}
+	check(placed != nullptr && server->focus.focused_view() == placed,
+		"the restore ended: the first window has the focus");
+	check(claimed_and_unmapped(toplevel_titled(late_title)) && mapped_windows() == 1,
+		"and the late window still has no buffer");
+	check_one_desktop("when the restore ends");
+	return after(100);
+}
+
+// The late window gets its buffer and maps, over a restore that has ended:
+// it goes fullscreen on a desktop of its own, the screen staying on Desktop 1.
+Result the_late_window_comes_back() {
+	if (auto wait = wait_for(titled(late_title) != nullptr, {.budget_ms = 30'000})) {
+		return *wait;
+	}
+	View *placed = titled(placed_title);
+	View *late = titled(late_title);
+	Desktop *first = server->canvas.desktops.by_number(1);
+	check(placed != nullptr && late != nullptr && first != nullptr,
+		"both windows and Desktop 1 are there");
+	if (placed == nullptr || late == nullptr || first == nullptr) {
+		return finish();
+	}
+	const Desktop *own = server->canvas.fullscreen_desktops.own_desktop(*late);
+	check(server->canvas.desktops.size() == 2 && own != nullptr && own != first,
+		std::format("the late window holds a desktop of its own, a second ({} desktops)",
+			server->canvas.desktops.size()));
+	if (own != nullptr) {
+		check(!overlap(own->frame(), first->frame()), "which does not overlap Desktop 1");
+		check(server->canvas.desktop_of(*late) == own && late->mode == WindowMode::fullscreen
+				&& late->content_box() == own->frame(),
+			"and the window fills it fullscreen");
+	}
+	check(late->saved == fullscreen_box, "leaving fullscreen goes back to the saved box");
+	check(server->canvas.desktop_of(*placed) == first && placed->content_box() == placed_box,
+		"the first window stays at its saved box on Desktop 1");
+	check(server->focus.focused_view() == placed, "the focus stays on the window that had it");
+	Camera camera = output().camera.destination();
+	check(std::abs(camera.cx - screen_width / 2.0) < 1 && std::abs(camera.cy - screen_height / 2.0) < 1
+			&& camera.zoom == 1,
+		std::format("the screen still looks at Desktop 1 as saved ({:.0f},{:.0f} at {})",
+			camera.cx, camera.cy, camera.zoom));
+	run_msg("state", "", "state-windows");
+	return after(300);
+}
+
+struct DesktopRow {
+	long long id = 0, number = 0;
+};
+
+std::vector<DesktopRow> desktop_rows(std::string_view text) {
+	std::vector<DesktopRow> rows;
+	JsonAnswer answer(text);
+	JsonObject *state = answer.object();
+	JsonArray *desktops = state != nullptr ? json_object_get_array_member(state, "desktops")
+		: nullptr;
+	for (guint i = 0; desktops != nullptr && i < json_array_get_length(desktops); i++) {
+		JsonObject *row = json_array_get_object_element(desktops, i);
+		rows.push_back({.id = member_int(row, "id").value_or(0),
+			.number = member_int(row, "number").value_or(0)});
+	}
+	return rows;
+}
+
+// The control socket's window list has no mode of its own: the late window
+// is fullscreen where it is listed on a desktop that is not one of the saved
+// ones, which the state's desktops list as a second.
+Result the_late_window_list() {
+	if (auto wait = wait_for(command_done("state-windows"))) {
+		return *wait;
+	}
+	check(command_code("state-windows") == 0, "`msg state` answered");
+	const std::string text = command_out("state-windows");
+	std::vector<WindowRow> rows = window_rows(text);
+	std::vector<DesktopRow> desktops = desktop_rows(text);
+	check(rows.size() == 2, std::format("the window list has two windows ({})", rows.size()));
+	const WindowRow *placed = row_titled(rows, placed_title);
+	const WindowRow *late = row_titled(rows, late_title);
+	if (placed == nullptr || late == nullptr) {
+		check(false, "each window is listed by its title");
+		return finish();
+	}
+	check(late->app_id == late_app && late->entry == late_app
+			&& placed->app_id == boxes_app && placed->entry == boxes_app,
+		"each is of the app it was saved for, named by its desktop entry");
+	check(placed->focused && !late->focused, "the focus is on the first window");
+	auto first = std::ranges::find(desktops, 1LL, &DesktopRow::number);
+	auto own = std::ranges::find(desktops, late->desktop.value_or(-1), &DesktopRow::id);
+	check(desktops.size() == 2 && first != desktops.end() && own != desktops.end()
+			&& own->number != 1,
+		std::format("the state lists Desktop 1 and a second desktop ({} desktops)",
+			desktops.size()));
+	check(first != desktops.end() && placed->desktop == std::optional<long long>{first->id},
+		"the first window is listed on Desktop 1");
+	check(own != desktops.end() && late->desktop != placed->desktop,
+		"the late window is listed on the second one, its own");
+	return after(200);
+}
+
+Result the_screen_shows_desktop_one_without_it() {
+	View *placed = titled(placed_title);
+	if (placed == nullptr) {
+		return finish();
+	}
+	Point in_placed = on_screen(*placed, placed_box.width / 2.0, placed_box.height / 2.0);
+	// Where the fullscreen window would cover Desktop 1 had it stayed there.
+	Point left_behind = output().canvas_to_local(fullscreen_box.x + fullscreen_box.width / 2.0,
+		fullscreen_box.y + fullscreen_box.height / 2.0);
+	if (auto wait = shot_until("late-desktop-1", [&](const Image &picture) {
+			return is_client_colour(picture, in_placed)
+				&& !is_colour(picture, left_behind, late_rgb);
+		})) {
+		return *wait;
+	}
+	std::optional<Image> picture = read_shot("late-desktop-1");
+	check(picture.has_value(), "the screenshot was taken");
+	if (picture.has_value()) {
+		check(is_client_colour(*picture, in_placed), "the first window is on the screen at its box");
+		check(!is_colour(*picture, left_behind, late_rgb),
+			"and the late window is not over Desktop 1: it is on its own desktop");
+	}
+	View *late = titled(late_title);
+	Desktop *own = late != nullptr ? server->canvas.fullscreen_desktops.own_desktop(*late) : nullptr;
+	if (own == nullptr) {
+		return finish();
+	}
+	output().goto_desktop(*own);
+	return after(200);
+}
+
+bool fills_with_late_colour(const Image &picture) {
+	return picture.share_of(0xff000000 | late_rgb) > 0.99;
+}
+
+Result the_late_window_fills_the_screen() {
+	if (auto wait = shot_until("late-fullscreen", [](const Image &picture) {
+			return settled(output()) && fills_with_late_colour(picture);
+		})) {
+		return *wait;
+	}
+	std::optional<Image> picture = read_shot("late-fullscreen");
+	check(picture.has_value() && fills_with_late_colour(*picture),
+		"on its own desktop the late window fills the screen");
+	return finish();
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -651,10 +874,13 @@ int main(int argc, char **argv) {
 		choice = Choice::off;
 	} else if (argc > 1 && std::strcmp(argv[1], "places") == 0) {
 		choice = Choice::places;
+	} else if (argc > 1 && std::strcmp(argv[1], "late") == 0) {
+		choice = Choice::late;
 	}
 	const char *name = choice == Choice::saved ? "restorewindows-saved"
 		: choice == Choice::off ? "restorewindows-off"
-		: choice == Choice::places ? "restorewindows-places" : "restorewindows";
+		: choice == Choice::places ? "restorewindows-places"
+		: choice == Choice::late ? "restorewindows-late" : "restorewindows";
 	bool ready = choice == Choice::places
 		? begin(name, {"CANVAS_WINDOWS_CLIENT", "CANVAS_X11_CLIENT"})
 		: begin(name, {"CANVAS_WINDOWS_CLIENT"});
@@ -680,6 +906,15 @@ int main(int argc, char **argv) {
 		steps.push_back({"the screen shows desktop one", the_screen_shows_desktop_one});
 		steps.push_back({"the screen shows desktop two", the_screen_shows_desktop_two});
 		steps.push_back({"the places are kept again", the_places_are_kept_again});
+	} else if (choice == Choice::late) {
+		steps.push_back({"the restore waits for the late window",
+			the_restore_waits_for_the_late_window});
+		steps.push_back({"the restore ends without it", the_restore_ends_without_it});
+		steps.push_back({"the late window comes back", the_late_window_comes_back});
+		steps.push_back({"the late window list", the_late_window_list});
+		steps.push_back({"the screen shows desktop one without it",
+			the_screen_shows_desktop_one_without_it});
+		steps.push_back({"the late window fills the screen", the_late_window_fills_the_screen});
 	} else {
 		steps.push_back({"the windows come back", the_windows_come_back});
 		steps.push_back({"the window list shows them", the_window_list_shows_them});

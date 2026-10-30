@@ -1035,9 +1035,10 @@ if runnable.length() > 0
 			# (a session.json), with the saved one (restore = saved and a
 			# saved-session.json), with restore = off, and with what the rest
 			# of a restore places (a tiled desktop, a fullscreen window, an X11
-			# window)
+			# window), and with a fullscreen window whose first buffer comes
+			# after the restore's wait has lapsed (about 70 s)
 			if scenario == 'restorewindows'
-				foreach variant : ['saved', 'off', 'places']
+				foreach variant : ['saved', 'off', 'places', 'late']
 					test('restorewindows-' + variant, exe, args: [variant], suite: 'scenarios',
 						timeout: 180, env: scenario_env)
 				endforeach
