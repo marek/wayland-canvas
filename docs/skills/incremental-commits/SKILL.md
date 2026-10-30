@@ -47,6 +47,13 @@ moved past that base, a soft reset onto it commits the branch's tree,
 which silently reverts whatever landed on `main` in between. Against
 the merge base, a moved `main` shows up as a fast-forward that fails.
 
+An agent given a worktree (`tmp/wt/<name>`, a branch of its own) gives
+every read, edit and write that worktree's absolute path and runs its
+commands from it. The tools resolve a relative path against the
+session's directory, the main checkout: a relative edit lands
+uncommitted in `main`'s tree, untested on its branch, where the next
+commit there can sweep it up. A brief that hands out a worktree says so.
+
 ## The phases
 
 1. **Plan** — the dated file in `docs/plans/` (see
