@@ -46,6 +46,11 @@ Settled:
   open as any new window; with windows one by one the Mac's menu bar is a
   window of its own and the Dock is left out; remote apps show the Mac's own
   icons.
+- Decided: the RFB client is our own (Apache-2.0, on this machine alone),
+  and Apple's own extensions to Screen Sharing come in a phase after the first
+  build; the test Mac's Remote Login is granted Screen Recording and
+  Accessibility; reaching the Mac's desktop session through `sudo` is a
+  per-account switch, off by default.
 
 Out of this plan: sound, file transfer, drag and drop between the machines,
 printers, waking a sleeping machine, Apple's High Performance screen sharing,
@@ -112,7 +117,7 @@ shows as one screen.
 |---|---|
 | `settingsPages` | A new contribution kind in the plugin model: a page of the settings window, shown as a tab and given its own plugin's `api`; the window knows nothing of the plugin, as with declared settings |
 | `canvas.remote` | The Remote page, the accounts file in the plugin's storage, the `connect` action, the Test button |
-| `wayland-canvas-remote` | A program of its own in `src/remote/`, C++26 like the compositor, on a glib main loop that carries the RFB library, libsecret and the Wayland socket together |
+| `wayland-canvas-remote` | A program of its own in `src/remote/`, C++26 like the compositor, on a glib main loop that carries the RFB connection, libsecret and the Wayland socket together; its RFB client is its own code, on OpenSSL's libcrypto and zlib |
 | A session's state | Written by the session to `$XDG_RUNTIME_DIR/wayland-canvas-remote/<account>.json` (state, reason, pid) and removed at its end; the page reads it as it opens and follows it while open, so a shell reload loses nothing. A session that fails also says why in a notification |
 
 A program of its own, because its windows are xdg-shell toplevels and every
@@ -152,7 +157,7 @@ and `Meta_L` as Option; the measurement below confirms it on a current macOS.
 
 Each, once made, is written into the intent.
 
-- [ ] The RFB library, all three of which run on this machine alone inside the session program (nothing runs on the Mac with any of them): gvnc from gtk-vnc (LGPL-2.1+, Apple's login, connects over a socket it is handed so SSH can carry it; Debian ships it apart from GTK, Arch's `gtk-vnc` brings GTK 3), libvncclient (GPL-2.0+, which puts the session program's binary under the GPL), or an RFB client of our own (Apache-2.0, the most work, and the way to the extensions the Mac's own Screen Sharing speaks: its encrypted sessions, its pasteboard, its display choice, and on Apple silicon a virtual display sized to the window) — proposed gvnc (the user to decide)
+- [x] The RFB library (decided: an RFB client of our own, Apache-2.0, on this machine alone; Apple's own extensions to Screen Sharing in a phase of their own)
 - [x] How a Mac is reached (decided: through SSH by default; an account may connect directly on a trusted network, where keys and picture travel in the clear after the login)
 - [x] The default for typing the Mac's modifiers (decided: as a Mac keyboard lies: Ctrl is Control, Alt is Command, Right Alt is Option; Super stays the compositor's)
 - [x] A capture agent installed on the Mac so a covered window stays whole and live (decided: no; only the Mac's built-in services serve a session, and nothing of ours is installed or left running there)
@@ -193,7 +198,9 @@ Each, once made, is written into the intent.
 
 ## macOS: the screen as one window
 
-- [ ] RFB through the chosen library: Apple's login with the account's name and password, framebuffer updates and desktop size changes, over the SSH connection or directly, as the account says
+- [ ] Our RFB 3.8 client in `src/remote/rfb/`: the version and security handshake, Apple's login (type 30: Diffie-Hellman on the group the Mac sends, MD5 of the shared secret as the AES-128 key, the credential block under AES-128-ECB) on OpenSSL's libcrypto, ServerInit, the pixel format and encodings, framebuffer update requests and desktop size changes; over the SSH connection or directly, as the account says
+- [ ] The decoders: Raw, CopyRect, zlib and ZRLE (zlib and ZRLE are what the Mac sends at full quality), and the cursor pseudo-encoding; a rectangle in any other encoding ends the session with its name, never a wrong picture
+- [ ] Input and cut text: pointer events with the wheel as buttons, key events by keysym, ClientCutText and ServerCutText
 - [ ] One SSH connection per session (`BatchMode`, the user's own keys and config) carrying the RFB tunnel unless the account connects directly, the window-list script and the clipboard
 - [ ] A direct connection, for an account set to it: RFB straight to Screen Sharing's port, the page saying that keys and picture travel in the clear after the login; the window list and the clipboard still over Remote Login where it is on, else the screen as one window
 - [ ] The Mac's screen as one window with the compositor's title bar, opening fullscreen (on a desktop of its own when its desktop holds other windows), scaled to fit and keeping its shape
@@ -203,6 +210,7 @@ Each, once made, is written into the intent.
 ## macOS: windows one by one
 
 - [ ] The window-list script over SSH: the Mac's displays and on-screen windows (id, app, title, bounds, layer, order) as one JSON line on each change, in a plain SSH session or by the built-in way the measurement found, running only while the session lasts
+- [ ] The desktop session through `sudo`, where the measurement needs it: a per-account switch, off by default, letting the session run the window-list script in the Mac's desktop session with `sudo launchctl asuser` and the account's password from the keyring; the page says what it allows
 - [ ] Which remote windows become windows, which become popups of which window (menus, tooltips) and which are left out: the Mac's menu bar as a window of its own, the Dock left out
 - [ ] Cutting: each window from the screen at its bounds and its display's density; a covered part keeps its last pixels
 - [ ] Bringing to the front: a click or the keyboard on a window raises it on the Mac first, by the means the measurement found, and the input goes once the screen shows it in front
@@ -218,6 +226,18 @@ Each, once made, is written into the intent.
 - [ ] xdg-toplevel-icon-v1 in the compositor, on wlroots' helper: a window's own icon, drawn by the switcher and handed to the app bar through the window list; its rows in the protocols and Globals tables, and `shell/app-bar.md` and `windows/switcher.md` saying where an icon comes from
 - [ ] The Mac apps' icons: each remote app's icon read over Remote Login with the tools macOS ships (`sips` makes a PNG of an app's icon), kept per account, and set on its windows
 
+## Apple's own revision of RFB (3.889)
+
+The Mac's Screen Sharing speaks an undocumented revision of RFB to Apple's
+own viewer; zDesk's measurements describe it, and a macOS update may change
+it. Each box keeps RFB 3.8 working where the revision is refused.
+
+- [ ] RFB 003.889 with Apple's extended ServerInit and its capability bitmap, its measured behaviour re-measured on the test Mac and kept as unit fixtures
+- [ ] The encrypted record layer (SetEncryption and the rekey), so a direct connection is encrypted too; the intent's direct row says so
+- [ ] The Mac's pasteboard through Screen Sharing itself (AutoPasteboard and its archives), text both ways, so a direct account shares the clipboard without Remote Login
+- [ ] The display layout: each of the Mac's displays as a window of its own with one screen, and SetDisplay to pick one
+- [ ] A virtual display sized to the window, on an Apple silicon Mac that offers it (SetDisplayConfiguration), behind a switch of its own since Apple's viewer never asks for it outside High Performance: the screen as one window then fills a screen here at its own size and density
+
 ## Windows
 
 - [ ] RDP through FreeRDP 3: the login (NLA), the desktop as one window sized to it (display control), the pointer, the keys, the clipboard (cliprdr)
@@ -226,18 +246,18 @@ Each, once made, is written into the intent.
 
 ## Packaging and the guide
 
-- [ ] Both packages and the flake: the new program, the RFB library, libsecret and openssh, and FreeRDP with the Windows phase
+- [ ] Both packages and the flake: the new program, OpenSSL's libcrypto, zlib, libsecret and openssh, and FreeRDP with the Windows phase
 - [ ] The guide: a Remote desktops page (Screen Sharing and Remote Login on the Mac, who may share the screen, the SSH key, the grants for the SSH side, the keys, what windows one by one can and cannot show); the settings page and the index rows
 
 ## Verification
 
-- [ ] Unit: Apple's login against fixed vectors (the Diffie-Hellman exchange, MD5 of the secret, AES-128-ECB of the credential block), the window-list parser, the classification, cutting and the covered-part bookkeeping, the key mapping, the accounts file
+- [ ] Unit: Apple's login against fixed vectors (the Diffie-Hellman exchange, MD5 of the secret, AES-128-ECB of the credential block), the RFB decoders against captured rectangles, the window-list parser, the classification, cutting and the covered-part bookkeeping, the key mapping, the accounts file
 - [ ] A stand-in Mac: an RFB server with Apple's login serving a drawn screen of windows and logging the input it gets, an `ssh` stand-in first on PATH that tunnels to it and serves its window list and pasteboard, and a Secret Service stand-in on the private bus, never the user's keyring
 - [ ] Scenario: the Remote page adds, edits and removes an account by pointer and keys; the file and the keyring stand-in hold what they should; the screenshot shows it
 - [ ] Scenario: the screen as one window: connect, the Mac's screen on a desktop of its own in the screenshot, a click and typed keys reaching the stand-in at the right point and as the right keysyms, Super+V pasting as Command+V
 - [ ] Scenario: windows one by one: two stand-in windows as two windows with their own pixels, a click on the covered one raising it first, a window opening and closing on the stand-in opening and closing here, a menu as a popup, on a second output too
 - [ ] Scenario: a refused login, an unreachable address and SSH refused each say why on the page, and no process is left behind
 - [ ] Scenario: a shell reload with a session connected leaves it connected, and its row says so
-- [ ] Sanitizers over the session program: the buffers handed between the RFB library and the Wayland side
+- [ ] Sanitizers over the session program: the buffers handed between the RFB decoders and the Wayland side
 - [ ] On screen with a real Mac, nested and on the TTY: both ways of showing it, typing, scrolling, menus and the clipboard, at 2x (the user)
 - [ ] Warning-free build, every suite green, `tools/check.sh` clean

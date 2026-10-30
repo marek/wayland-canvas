@@ -170,7 +170,9 @@ the clipboard here.
 - **An unreachable machine**: the row names the address and what failed.
 - **No window list** (Remote Login refused, off for a direct account, or the
   list unreadable): a session set to one by one shows the screen as one
-  window, and the row says why.
+  window, and the row says why. Where only the Mac's desktop session can
+  read the list, an account whose switch allows it (off by default) reads it
+  there through `sudo` with the account's password.
 - **No keyring** (no Secret Service, or one that refuses): the page keeps no
   password and says so.
 - **The Mac locked or at its login window**: there are no windows to list; the

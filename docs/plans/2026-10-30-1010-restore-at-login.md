@@ -41,7 +41,8 @@ Settled:
 - Decided: reopening what was open at logout is the default; the state is
   kept current while the session runs, so a crash or a power cut loses
   little; an app with no desktop entry is not relaunched; reopening nothing
-  gives a fresh canvas; no list of apps never reopened in this build.
+  gives a fresh canvas; no list of apps never reopened in this build; the
+  power panel's Log out question carries a switch for the next login.
 - This plan is built before
   [2026-10-30-0933-remote-desktops.md](2026-10-30-0933-remote-desktops.md);
   a remote session takes part through a box of that plan.
@@ -125,6 +126,19 @@ sight.
 one settings table, so the parser, the first-run file, `settings.get`'s
 fields and the page read it from one place.
 
+The power panel's Log out question, the row that turns into Cancel and Log
+out for a few seconds, gains a switch for the next login alone:
+
+```
+ Log out?   Reopen these windows next time [●]    [Cancel] [Log out]
+```
+
+It starts on when the choice reopens at logout. On, the next login brings
+back the state at this logout whatever the choice; off, it brings back the
+saved session when that is the choice, and nothing otherwise. The logins
+after it follow the choice again. The quit chord has no question to carry a
+switch and leaves the choice to decide.
+
 ### Files
 
 | File | Holds |
@@ -139,7 +153,7 @@ Each is written whole to a temporary file and renamed through `fs::` in
 ## Decisions for the user
 
 - [x] The default for `restore` (decided: reopen what was open at logout)
-- [ ] A switch in the power panel's inline Log out question (its Cancel and Log out row, no popup), as macOS asks to reopen windows when logging back in, beside the setting, or the setting alone; the quit chord's second press has nowhere to carry one — proposed the setting alone (the user to decide)
+- [x] A switch on the Log out confirmation (decided: yes, in the power panel's inline Log out question, deciding the next login alone; the quit chord has none)
 - [x] After a crash or a power cut (decided: the state kept current while the session runs, written after each change at most once every few seconds)
 - [x] Apps with no desktop entry (decided: not relaunched; a window of one that opens while the restore lasts still takes its place)
 - [x] Desktops and views when nothing is reopened (decided: a fresh canvas, desktop 1 alone, as today)
@@ -178,6 +192,8 @@ Each is written whole to a temporary file and renamed through `fs::` in
 
 - [ ] `restore` in `[session]` through the one settings table: the parser, the first-run file, `settings.get`'s fields and `settings.set`
 - [ ] The Session page: the three choices, and Save now with the time of the last save
+- [ ] The next login's switch: `logout` carries the power panel's answer, kept with the saved state; the next login follows it once, then the choice again
+- [ ] The power panel's Log out question with its "Reopen these windows next time" switch, on when the choice reopens at logout; `shell/bar.md`'s power row says so
 - [ ] The guide: the session page and the configuration page
 
 ## Verification

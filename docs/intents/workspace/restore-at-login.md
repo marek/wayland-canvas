@@ -63,6 +63,15 @@ saved one and the time of the last save
 ([../shell/settings.md](../shell/settings.md),
 [../input/config-file.md](../input/config-file.md)).
 
+Log out from the power panel asks first, and the question carries a switch,
+"Reopen these windows next time", on when the choice is `logout`. It decides
+the next login alone: on, that login brings back the state at this logout
+whatever the choice; off, it brings back the saved session when the choice
+is `saved`, and reopens no app otherwise. The logins after it follow the
+choice again. A logout that asks no question, the quit chord's or a
+script's, leaves the choice to decide
+([../shell/bar.md](../shell/bar.md), [../platform/ipc.md](../platform/ipc.md)).
+
 ### What a saved session holds
 
 | Part | Holds | Comes back |
