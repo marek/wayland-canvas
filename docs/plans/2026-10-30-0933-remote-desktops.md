@@ -164,6 +164,7 @@ Each, once made, is written into the intent.
 - [x] Where a session's windows open (decided: as any new window, where the user is looking, cascading)
 - [x] The Mac's menu bar and Dock with windows one by one (decided: the menu bar as a window of its own; the Dock left out)
 - [x] Remote apps in the app bar and the switcher (decided: the Mac's own icons, through xdg-toplevel-icon-v1 in the compositor)
+- [x] Where the window list comes from, given the SSH setup it costs (decided: Remote Login stays; a time-boxed search found no window list in Screen Sharing's own protocol, so nothing changes)
 - [ ] What the app bar calls a remote app: each Mac app is an app of its own here, `wayland-canvas-remote.<account>.<bundle id>`, with no desktop entry, and an app without one is named by its app id. Proposed: the app bar names an app without a desktop entry by its first window's app name as the session gives it, "Finder on Mac mini", through a name the session sets on its windows (the user to decide)
 
 ## A Mac to measure
@@ -189,6 +190,7 @@ The test Mac and what the two passes found:
 | Layers | 0 the 11 ordinary windows, 24 the menu bar (owned by the Window Server), 25 its status items (23, one app each); the Dock is not on the list |
 | Clipboard, icons | `pbpaste` and `sips` run over SSH |
 | Bonjour | The Mac announces Remote Login and Screen Sharing, but its `.local` name resolves to its loopback addresses; its IP works |
+| Screen Sharing's own protocol | No window list for a viewer: zDesk's measured notes of Apple's revision name none, the viewer's App Windows button is App Exposé, the server captures displays, and its one window-level path is SharePlay's ShareWindow, chosen on the Mac itself. From the Mac's screensharingd, ScreensharingAgent, AppleVNCServer and Screen Sharing, read and not run |
 
 ## Intents
 
