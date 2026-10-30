@@ -205,6 +205,7 @@ Each, once made, is written into the intent.
 - [ ] A direct connection, for an account set to it: RFB straight to Screen Sharing's port, the page saying that keys and picture travel in the clear after the login; the window list and the clipboard still over Remote Login where it is on, else the screen as one window
 - [ ] The Mac's screen as one window with the compositor's title bar, opening fullscreen (on a desktop of its own when its desktop holds other windows), scaled to fit and keeping its shape
 - [ ] `check`: the address reached, the login, Remote Login, the window list, titles, raising a window, each with what to change on the Mac when it fails
+- [ ] An address that resolves to this machine, as a Mac announcing its loopback addresses over Bonjour makes its `.local` name do (127.0.0.1 and fe80::1, seen on the test Mac), named as such by `check` and on connect, never taken for the Mac
 - [ ] Ending and failing: a refused login (a wrong password, or an account Screen Sharing or Remote Management does not let in), an unreachable address, SSH refused, the connection dropping; each named on the page and in a notification, no process left behind
 
 ## macOS: windows one by one
