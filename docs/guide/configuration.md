@@ -101,8 +101,9 @@ like any other bad line, and the keyboard keeps the layout it had.
 
 The gear button in the overview toolbar, or Super+I, opens the settings
 window, a panel of tabs (Plugins shows only while a plugin declares
-settings). It edits the same `canvas.conf`, so the two never disagree, and
-records a new shortcut by pressing it:
+settings, and a plugin may add a tab of its own after Input). It edits the
+same `canvas.conf`, so the two never disagree, and records a new shortcut by
+pressing it:
 
 | Tab | Sets | Written to |
 |---|---|---|
@@ -112,6 +113,7 @@ records a new shortcut by pressing it:
 | Toolbar | The edge the overview toolbar sits on: right, left, top or bottom | `shell.json` |
 | Bar | Which bar widgets show, every one by section with a switch | `shell.json` |
 | Input | The keyboard's layouts, variants, model and options, and the key repeat; the touchpad's tapping, click method, typing pause, speed and acceleration; the mouse's speed and acceleration; left-handed buttons. A line the file refuses shows under its row | `canvas.conf` |
+| A plugin's own | A tab a plugin adds after Input, with whatever that plugin lets you set; Remote is one, the remote desktop accounts ([Remote desktops](remote-desktops.md)) | Where that plugin keeps it |
 | Plugins | The settings each plugin declares, plugin by plugin | `shell.json` |
 
 A change applies at once and is written to the file that holds it; a hand

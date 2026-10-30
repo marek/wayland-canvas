@@ -14,8 +14,15 @@
 
 typedef struct _JsonObject JsonObject;
 
-// The control socket of the compositor `display` names — a socket name under
-// `runtime_dir`, or an absolute path as $WAYLAND_DISPLAY allows:
+// Where the compositor `display` names keeps its files: the directory and the
+// name in it. A socket name sits under `runtime_dir`; an absolute path, as
+// $WAYLAND_DISPLAY allows, names its own directory.
+struct DisplayPlace {
+	std::string dir, name;
+};
+// Nullopt when either part is missing.
+std::optional<DisplayPlace> display_place(const char *runtime_dir, const char *display);
+// The control socket of the compositor `display` names:
 // <dir>/wayland-canvas-<name>.sock. Empty when either part is missing.
 std::string ipc_socket_path(const char *runtime_dir, const char *display);
 // Fills `addr` with `path`. False when the path does not fit.

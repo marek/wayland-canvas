@@ -16,6 +16,14 @@ sudo pacman -U wayland-canvas-*.pkg.tar.zst   # Arch and Arch-based
 sudo apt install ./wayland-canvas_*.deb       # Debian and Ubuntu
 ```
 
+The package brings what the compositor runs: ffmpeg, which encodes every
+recording, and for [remote desktops](remote-desktops.md) the SSH client that
+reaches a Mac through Remote Login and libsecret's `secret-tool`, which keeps
+the passwords (`openssh-client` and `libsecret-tools` on Debian). It suggests,
+as optional dependencies on Arch and recommended packages on Debian,
+Quickshell for the top bar, Xwayland for X11 applications and
+xdg-desktop-portal-wlr for screen sharing.
+
 Then pick wayland-canvas at the login screen, or make it the default
 session (below).
 
@@ -55,8 +63,8 @@ greetd's automatic login (`[initial_session]`) starts `wayland-canvas`.
 Needs clang (LLVM) — the compositor is C++26 and the wlroots subproject builds
 with it too — meson ≥ 1.3, ninja, and the wlroots 0.20 dependencies
 (wayland, wayland-protocols, libdrm, gbm/EGL/GLES2, libinput, libseat, xkbcommon,
-pixman, libdisplay-info, hwdata) plus cairo, pango, librsvg, glib, json-glib and
-sqlite3.
+pixman, libdisplay-info, hwdata) plus cairo, pango, librsvg, glib, json-glib,
+sqlite3, OpenSSL's libcrypto, zlib and libsecret.
 
 ```sh
 tools/build.sh             # configures with toolchain/llvm.ini, then compiles

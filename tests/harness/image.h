@@ -61,6 +61,10 @@ public:
 	uint32_t pixel(int x, int y) const;
 	// The share of the pixels that are the colour `argb`, alpha ignored.
 	double share_of(uint32_t argb) const;
+	// How many pixels in a line through (x, y), horizontal or vertical, are within `tolerance`
+	// of the colour `argb` in every channel without a break: the width or height of a solid
+	// square drawn there. 0 when (x, y) is not that colour.
+	int run_through(int x, int y, uint32_t argb, bool horizontal, int tolerance = 2) const;
 	// The mean red, green and blue, 0 to 1 each.
 	std::array<double, 3> average_rgb() const;
 

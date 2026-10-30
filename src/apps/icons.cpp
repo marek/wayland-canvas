@@ -334,6 +334,9 @@ CairoSurfacePtr Icons::find_theme_icon(std::string_view name, int size) {
 CairoSurfacePtr Icons::load_icon(std::string_view icon, int size) {
 	if (!icon.empty() && icon.front() == '/')
 		return load_file_icon(icon, size);
+	// the name is joined into theme paths below: it must not leave them
+	if (!is_name(icon))
+		return nullptr;
 
 	// theme icon: drop a known extension from the name
 	std::string_view name = icon;
@@ -363,6 +366,15 @@ CairoSurfacePtr Icons::load_icon(std::string_view icon, int size) {
 				return s;
 	}
 	return nullptr;
+}
+
+bool Icons::is_name(std::string_view text) {
+	return !text.empty() && text.find('/') == std::string_view::npos
+		&& text.find("..") == std::string_view::npos;
+}
+
+cairo_surface_t *Icons::lookup_name(std::string_view name, int size) {
+	return is_name(name) ? lookup(name, size) : nullptr;
 }
 
 cairo_surface_t *Icons::lookup(std::string_view icon, int size) {

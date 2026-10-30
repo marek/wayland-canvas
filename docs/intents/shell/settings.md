@@ -26,6 +26,11 @@ holds it, and a hand edit of that file shows in the window while it is open.
   plugin declares what it can be asked ([plugins.md](plugins.md)) and the
   window renders it; nothing here knows any plugin by name, so a new
   plugin's choices arrive in settings with the plugin.
+- **A plugin may add a page of its own.** What a switch, a choice, a number
+  or a text field cannot say (accounts a plugin keeps, a connection it
+  tests) is a page the plugin contributes ([plugins.md](plugins.md)). The
+  window shows it as a tab and builds it with that plugin's own `api`,
+  never another's; it names no plugin and draws nothing for one.
 - **The window is a plugin**, `canvas.settings`, like the rest of the shell
   ([plugins.md](plugins.md)): it changes the compositor only through the
   control socket and the shell only through the host.
@@ -38,7 +43,7 @@ holds it, and a hand edit of that file shows in the window while it is open.
 |---|---|
 | Opening | The gear button in the overview toolbar ([toolbar.md](toolbar.md)); the window is a panel beside it, through the common trigger. The `settings` action (Super+I, which reaches the overview too) opens it in either view, hanging from the top centre of the output the cursor is on, and closes it when it is open |
 | Closing | As any panel: a click outside, Escape, a second click of the gear, leaving the overview. Closing while a shortcut is being recorded cancels the recording |
-| Pages | Tabs: Shortcuts, Gestures, Session, Toolbar, Bar, Input, and Plugins while any plugin declares settings; a footer names the two files |
+| Pages | Tabs: Shortcuts, Gestures, Session, Toolbar, Bar, Input, a tab for each page a plugin contributes (in the pages' `order`, then name), and Plugins while any plugin declares settings; a footer names the two files. The card is as wide as its tabs need, so every label stays on the one row, but never wider than the room the output leaves it: beside the toolbar's strip, between the output's margin and the gap to the strip; from the top centre, between the two margins. Past that the tabs' shares narrow together, equally, and a label longer than its share ends in an ellipsis; the card never reaches the strip or leaves the output, and every tab still takes its click |
 | Where a setting lives | What two surfaces must agree on — the edges the overview's strips take — is the shell config's own (`toolbar.position`, `appbar.*`) and sits on the Toolbar page; what one plugin alone reads is that plugin's, declared in its manifest and rendered from it |
 
 | Page | Holds | Writes |
@@ -49,6 +54,7 @@ holds it, and a hand edit of that file shows in the window while it is open.
 | Toolbar | The toolbar's edge: right, left, top or bottom; then the app bar's switch and its own edge, left by default ([app-bar.md](app-bar.md)) | `shell.json`: `toolbar.position`, `appbar.enabled`, `appbar.position` |
 | Bar | Every bar widget by section, in bar order, with a switch; a widget that hides itself without a source says when it shows | `shell.json`: `bar.hidden` |
 | Input | The keyboard: a text field each for the layouts, the variants, the model and the options (Enter or leaving the field saves it), and the key repeat's rate and delay as numbers. The touchpad: tap to click, the click method (by fingers or by area), pausing while typing, the pointer speed on a slider and the acceleration (adaptive or flat). The mouse: its speed and acceleration the same way. Left-handed. A line the file or a write refused (keyboard names xkbcommon cannot compile, a number out of range) shows under its row ([../input/config-file.md](../input/config-file.md)). The list scrolls | `canvas.conf`: `[input]` |
+| A plugin's page | Whatever the plugin draws: the tab's label is the plugin's, the page is made when its tab is chosen with the plugin's own `api` and the list height the card leaves, and a list longer than that scrolls inside the card | What the plugin writes; the window writes nothing for it |
 | Plugins | Every plugin's declared settings, plugin by plugin and group by group in declaration order, a header naming each: a switch, a choice, a number or a text field per entry, with its label and description ([plugins.md](plugins.md)). The window names no plugin of its own; one page holds them all, so a new plugin's settings cost the window nothing | `shell.json`: `plugins.<id>.settings` |
 
 ### Recording a shortcut
@@ -68,6 +74,9 @@ holds it, and a hand edit of that file shows in the window while it is open.
   new state at once, its errors included.
 - **The file unwritable**: the change fails on its row with the reason.
 - **Save now refused**: the login choice's rows say why.
+- **A page that cannot be made** (a component that needs more than `api` and
+  `maxHeight`): its tab is empty and the shell logs it; the other tabs are
+  not affected.
 
 ## Cross-links
 

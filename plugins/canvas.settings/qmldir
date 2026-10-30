@@ -15,4 +15,5 @@ SpeedRow SpeedRow.qml
 ToolbarTab ToolbarTab.qml
 BarTab BarTab.qml
 PluginsTab PluginsTab.qml
+ContributedPage ContributedPage.qml
 singleton SettingsAnchors SettingsAnchors.qml

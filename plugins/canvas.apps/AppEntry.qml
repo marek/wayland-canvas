@@ -1,11 +1,11 @@
 import QtQuick
 import WaylandCanvas.Ui
 
-// One app of the app bar: its desktop entry's icon (the app id's first letter
-// when it names none) with a dot per window up to two, dimmed while all its
-// windows are minimized and accented while it holds the focus. A click goes to
-// its window, or unfolds the list of them when it has several
-// (docs/intents/shell/app-bar.md).
+// One app of the app bar: the icon its first window set for itself, else its
+// desktop entry's (the app id's first letter when neither gives one) with a
+// dot per window up to two, dimmed while all its windows are minimized and
+// accented while it holds the focus. A click goes to its window, or unfolds
+// the list of them when it has several (docs/intents/shell/app-bar.md).
 Item {
 	id: root
 
@@ -21,6 +21,9 @@ Item {
 	readonly property bool dim: app != null && app.minimized
 	readonly property bool open: surface != null && app != null
 		&& surface.flyoutKey === app.key
+	// config::app_bar_icon: the logical size the compositor advertises, at one
+	// and two times the scale, for a window's own icon.
+	readonly property int iconSize: 24
 
 	Rectangle {
 		anchors.fill: parent
@@ -29,14 +32,14 @@ Item {
 		color: root.open ? UiTheme.selected : UiTheme.hover
 	}
 
-	// The icon the desktop entry names; the letter stands in for an app
+	// The icon the app's list entry carries; the letter stands in for an app
 	// without one (or whose icon the theme does not hold).
 	Image {
 		anchors.centerIn: parent
-		width: 24
-		height: 24
-		sourceSize.width: 24
-		sourceSize.height: 24
+		width: root.iconSize
+		height: root.iconSize
+		sourceSize.width: root.iconSize
+		sourceSize.height: root.iconSize
 		fillMode: Image.PreserveAspectFit
 		smooth: true
 		opacity: root.dim ? 0.55 : 1

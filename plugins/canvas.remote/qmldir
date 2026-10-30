@@ -1,0 +1,13 @@
+# The components this plugin's own files reference by name. The host
+# compiles each manifest entry with Qt.createComponent from outside this
+# folder, so the implicit same-directory lookup is off: a file that uses
+# a sibling names it here and imports "."
+AccountsFile AccountsFile.qml
+AccountRow AccountRow.qml
+CheckPartRow CheckPartRow.qml
+CheckRun CheckRun.qml
+FormChoice FormChoice.qml
+FormField FormField.qml
+FormSwitch FormSwitch.qml
+Keyring Keyring.qml
+RemoteSession RemoteSession.qml

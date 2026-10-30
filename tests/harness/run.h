@@ -61,6 +61,10 @@ bool driving();
 // monitor is plugged in; null when the backend is not headless.
 wlr_output *add_output(int width, int height);
 
+// Commits `scale` on `output`, the way a monitor's scale is changed, and puts its camera where
+// the canvas lines up with the layout again.
+void set_output_scale(Output &output, float scale);
+
 // The first output.
 Output &output();
 

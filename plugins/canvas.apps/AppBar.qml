@@ -25,8 +25,9 @@ EdgeStrip {
 	onDismissed: foldFlyout()
 
 	// One entry per app in the order its first window opened, with a stable
-	// key (the app id), its windows as the compositor lists them and the icon
-	// and name of the desktop entry the compositor names for them.
+	// key (the app id), its windows as the compositor lists them, the name of
+	// the desktop entry the compositor names for them and the icon of the
+	// first window.
 	readonly property var apps: groupWindows()
 
 	function groupWindows() {
@@ -42,7 +43,7 @@ EdgeStrip {
 					key: key,
 					appId: w.appId,
 					name: entryName(w),
-					icon: entryIcon(w),
+					icon: windowIcon(w),
 					windows: [],
 					minimized: true,
 					focused: false,
@@ -77,6 +78,23 @@ EdgeStrip {
 			return entry.name
 		}
 		return w.appId !== "" ? w.appId : w.title
+	}
+
+	// The icon the window set for itself, which the compositor lists as a
+	// theme name or a PNG it wrote (docs/intents/platform/ipc.md); the desktop
+	// entry's when it set none or the theme does not hold its name.
+	function windowIcon(w) {
+		var own = w.icon
+		if (own != null && own.file !== undefined) {
+			return own.file
+		}
+		if (own != null && own.name !== undefined) {
+			var named = Quickshell.iconPath(own.name, true)
+			if (named !== "") {
+				return named
+			}
+		}
+		return entryIcon(w)
 	}
 
 	function entryIcon(w) {

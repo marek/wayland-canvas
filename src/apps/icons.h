@@ -16,11 +16,19 @@ public:
 	Icons(const Icons &) = delete;
 	Icons &operator=(const Icons &) = delete;
 
-	// `icon` is an absolute path or a theme icon name; `size` in device pixels. Looks in the
-	// user's icon theme (gsettings/GTK settings), its Inherits chain, hicolor, then pixmaps;
-	// loads PNG (cairo) or SVG (librsvg) scaled to fit size x size. Cached per (icon, size):
-	// the cache owns the surface. nullptr if not found.
+	// `icon` is an absolute path or a theme icon name, as a desktop entry gives its Icon.
+	// `size` in device pixels. Looks in the user's icon theme (gsettings/GTK settings), its
+	// Inherits chain, hicolor, then pixmaps; loads PNG (cairo) or SVG (librsvg) scaled to fit
+	// size x size. Cached per (icon, size): the cache owns the surface. nullptr if not found.
+	// A name that is not a name (see is_name) finds nothing.
 	cairo_surface_t *lookup(std::string_view icon, int size);
+
+	// The same for a string a client chose (an icon name, an app id): a theme icon name and
+	// never a path, so no client reaches a file outside the theme.
+	cairo_surface_t *lookup_name(std::string_view name, int size);
+
+	// Whether `text` can only name an icon of a theme: not empty, no `/` and no `..`.
+	static bool is_name(std::string_view text);
 
 	// Drops every cached surface and the theme index.
 	void clear();

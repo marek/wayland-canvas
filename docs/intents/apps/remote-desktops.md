@@ -107,6 +107,9 @@ anywhere a plugin action runs, a chord in `[actions]` among them
 | Start | Connect on the page, or the action; the row says connecting until the first picture |
 | End | Disconnect, the last of its windows closed, the machine ending it, the connection dropping, or the compositor going: its windows close and the row says why |
 | Failure | A session that cannot connect, or loses its connection, says why on its row and in a notification |
+| Connection | A Mac is reached through one SSH connection, with the user's own keys and config and never a question asked, that carries the way to Screen Sharing and the commands the session runs; an account set to connect directly reaches Screen Sharing on its own and keeps Remote Login for the commands where it answers |
+| Quiet ends | Disconnect and closing the screen's window end a session without a notification: the row says it was disconnected, or that the window was closed |
+| Nothing left behind | However a session ends, the SSH connection and every command on it end with it |
 
 ### Windows one by one
 
@@ -114,7 +117,7 @@ anywhere a plugin action runs, a chord in `[actions]` among them
 |---|---|
 | Which | Each of the machine's ordinary windows is a window on the canvas, and its menus and tooltips open as popups of it; a Mac's menu bar is a window of its own, so every app's menus stay reachable, and its Dock is left out |
 | Title | The remote window's title, else its app's name |
-| Icon | The remote app's own icon, in the app bar and the switcher, read from the Mac over Remote Login |
+| Icon | The remote app's own icon, in the app bar and the switcher, read from the Mac over Remote Login, drawn by the Mac in memory with no file written there; an app is asked once per session, and what was read is kept per account so the next connect shows the icons it has without asking the Mac |
 | Opening | As any new window ([../windows/window-management.md](../windows/window-management.md)) |
 | Size | The remote window's, at the remote screen's density: a Retina Mac's windows are drawn one to one at 100 % on a 2x screen |
 | Following | A window that opens, closes, resizes or is retitled on the machine does the same on the canvas |
@@ -128,7 +131,7 @@ anywhere a plugin action runs, a chord in `[actions]` among them
 | Subject | Rule |
 |---|---|
 | Window | The machine's screen as one window, with the compositor's title bar |
-| Opening | Fullscreen: on a desktop of its own when the desktop it opens on holds other windows, in place when it is alone ([../windows/window-management.md](../windows/window-management.md)); leaving fullscreen leaves a window like any other |
+| Opening | The screen opens as a window and then goes fullscreen, so the compositor's rule for an open window going fullscreen applies ([../windows/window-management.md](../windows/window-management.md)): a desktop of its own when the desktop it opens on holds other windows, in place when it is alone; leaving fullscreen leaves a window like any other |
 | Size | The screen scaled to the window, keeping its shape; at the screen's own size and density it is drawn one to one |
 
 ### Keys
@@ -162,12 +165,41 @@ the clipboard here.
 | One by one | RemoteApp: Windows sends each window with its own frame; the machine must allow RemoteApp |
 | One screen | The Windows desktop, sized to the window it shows in |
 
+### The check
+
+`wayland-canvas-remote check <account id>` is what the page's Test runs. It
+tries the parts below in order, prints one line for each as it ends, and exits
+0 when every part passed. Each part that fails says what it found and exactly
+what to change on the machine. A part that needs one that failed is listed as
+not checked, naming that part.
+
+| Part | Passes when | When it fails, the fix is |
+|---|---|---|
+| Address | The address is a host that is not this machine and answers on Remote Login's port, or on Screen Sharing's for a direct account | Write the Mac's own IP address, or switch the Mac on, wake it and put it on this network, and turn the service on in System Settings > General > Sharing |
+| Login | Apple's login accepts the account's name and the keyring's password, through the SSH connection or directly | A refused login names both causes, a wrong password and an account Screen Sharing does not let in, with the steps for each; no password in the keyring, or no keyring, says what the keyring needs |
+| Remote Login | A command over the SSH connection answers with the macOS version | Turn on Remote Login, allow the user and install this machine's key; for a direct account it also says what is lost without it, the window list and the clipboard |
+| Window list | The Mac's window-list script prints a list; the line says how many windows it holds | A locked Mac, a refused script and a list that cannot be read each have their own text |
+| Titles | An ordinary window has a title | Grant Screen Recording to `/usr/libexec/sshd-keygen-wrapper` in Privacy & Security, with the steps to add it |
+| Raise | The frontmost window is brought to the front, which changes nothing on the Mac | Grant Accessibility to the same program |
+
+A Windows account's check says it covers macOS only. A check never disturbs
+a connected session of the account, and however it ends, it leaves no
+process and no SSH connection behind.
+
 ## Error states, corner cases
 
 - **A refused login**: a Mac gives no reason, so the row says the login was
   refused: a wrong password, or an account Screen Sharing (or Remote
   Management, where that is on) does not let in.
 - **An unreachable machine**: the row names the address and what failed.
+- **An address that is this machine**: a host whose every address is a
+  loopback or this machine's own is never taken for the Mac: the session
+  ends, the row names the address and says to use the Mac's IP address.
+- **Remote Login refused**: the row says so, with the words ssh gave. A
+  direct account still connects, with no clipboard, and its row says why once
+  it is connected.
+- **A connection that drops**: the row names the address and says the
+  connection dropped; a session that was never up says what failed instead.
 - **No window list** (Remote Login refused, off for a direct account, or the
   list unreadable): a session set to one by one shows the screen as one
   window, and the row says why. Where only the Mac's desktop session can

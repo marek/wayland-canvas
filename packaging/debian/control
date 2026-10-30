@@ -4,7 +4,7 @@ Section: x11
 Priority: optional
 Architecture: amd64
 Maintainer: Marek Kudlacz <marek@kudlacz.com>
-Depends: ${shlibs:Depends}, ffmpeg
+Depends: ${shlibs:Depends}, ffmpeg, openssh-client, libsecret-tools
 Recommends: quickshell, xdg-desktop-portal-wlr, xwayland
 Description: Infinite-canvas Wayland compositor with virtual desktops
  Windows live anywhere on an unbounded zoomable canvas; virtual desktops are

@@ -10,6 +10,7 @@
 #include "windows/launches.h"
 #include "windows/window_mode.h"
 #include "windows/view_kind.h"
+#include "windows/window_icon.h"
 #include "core/geometry.h"
 #include "core/util.h"
 
@@ -190,6 +191,9 @@ public:
 	uint64_t session_id = 0;
 
 	Decoration deco;
+	// The icon the window set for itself, drawn by the switcher and named in
+	// the window list.
+	WindowIcon icon;
 
 protected:
 	explicit View(Server &server);
@@ -213,6 +217,8 @@ protected:
 	void handle_request_move();
 	void handle_request_resize(uint32_t edges);
 	void handle_set_names(); // the title or the app id changed
+	// A commit of the window: the icon it asked for is in force.
+	void handle_icon_commit();
 
 private:
 	// Changes the mode and tells the client and the foreign toplevel handle:

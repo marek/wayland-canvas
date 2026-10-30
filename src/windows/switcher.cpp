@@ -7,6 +7,7 @@
 #include <cctype>
 #include <cmath>
 #include <string>
+#include <string_view>
 
 #include "canvas/overview_chrome.h"
 #include "core/config.h"
@@ -30,33 +31,65 @@ const char *title_of(const View &view) {
 	return app_id != nullptr && app_id[0] != '\0' ? app_id : "Window";
 }
 
-// The app's icon by its app id (the icon theme names most apps by it), else
-// a square with the title's first letter.
-void draw_window_icon(cairo_t *cr, Icons &icons, const View &view, double x, double y,
-		float scale, const config::Palette &pal) {
-	const char *app_id = view.shell_app_id();
-	int device = static_cast<int>(config::switcher_icon * scale + 0.5f);
-	cairo_surface_t *icon = nullptr;
-	if (app_id != nullptr && app_id[0] != '\0') {
-		icon = icons.lookup(app_id, device);
-		if (icon == nullptr) {
-			std::string lower = app_id;
-			std::ranges::transform(lower, lower.begin(),
-				[](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-			icon = icons.lookup(lower, device);
+// The icon a tile draws, and whether it is the window's own buffer, which is
+// scaled to the icon's square where a theme's icon is drawn as it is.
+struct TileIcon {
+	cairo_surface_t *surface = nullptr;
+	bool own_buffer = false;
+};
+
+// The first of these that gives one (docs/intents/windows/switcher.md): the
+// window's own icon, by its buffer nearest the drawn size or else by its name;
+// the desktop entry's icon; the theme's icon named by the app id, as written
+// or in lower case. What a client chose (its icon's name, its app id) is looked
+// up as a name only; the entry's icon may be a path, as its file gives it.
+TileIcon tile_icon(Icons &icons, const EntryLookup &entries, const View &view, int device) {
+	if (const ToplevelIcon *own = view.icon.get()) {
+		if (cairo_surface_t *buffer = own->nearest(device)) {
+			return {buffer, true};
+		}
+		if (cairo_surface_t *named = icons.lookup_name(own->name(), device)) {
+			return {named, false};
 		}
 	}
-	if (icon != nullptr) {
-		int dw = cairo_image_surface_get_width(icon);
-		int dh = cairo_image_surface_get_height(icon);
+	const char *app_id = view.shell_app_id();
+	if (app_id == nullptr || app_id[0] == '\0') {
+		return {};
+	}
+	if (const App *entry = entries.find(app_id)) {
+		if (cairo_surface_t *entry_icon = icons.lookup(entry->icon, device)) {
+			return {entry_icon, false};
+		}
+	}
+	if (cairo_surface_t *by_id = icons.lookup_name(app_id, device)) {
+		return {by_id, false};
+	}
+	std::string lower = app_id;
+	std::ranges::transform(lower, lower.begin(),
+		[](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+	return {icons.lookup_name(lower, device), false};
+}
+
+// The tile's icon, else a square with the title's first letter.
+void draw_window_icon(cairo_t *cr, Icons &icons, const EntryLookup &entries, const View &view,
+		double x, double y, float scale, const config::Palette &pal) {
+	int device = static_cast<int>(config::switcher_icon * scale + 0.5f);
+	TileIcon icon = tile_icon(icons, entries, view, device);
+	if (icon.surface != nullptr) {
+		int dw = cairo_image_surface_get_width(icon.surface);
+		int dh = cairo_image_surface_get_height(icon.surface);
 		if (dw > 0 && dh > 0) {
+			double square = config::switcher_icon * scale;
+			double zoom = icon.own_buffer ? square / std::max(dw, dh) : 1.0;
 			// The cr is scaled by `scale`; counter-scale so the icon's device
 			// pixels map 1:1, centred in the logical square.
 			cairo_save(cr);
 			cairo_translate(cr, x, y);
 			cairo_scale(cr, 1.0 / scale, 1.0 / scale);
-			cairo_set_source_surface(cr, icon, (config::switcher_icon * scale - dw) / 2.0,
-				(config::switcher_icon * scale - dh) / 2.0);
+			cairo_translate(cr, (square - dw * zoom) / 2.0, (square - dh * zoom) / 2.0);
+			cairo_scale(cr, zoom, zoom);
+			cairo_set_source_surface(cr, icon.surface, 0, 0);
+			cairo_pattern_set_filter(cairo_get_source(cr), CAIRO_FILTER_BEST);
 			cairo_paint(cr);
 			cairo_restore(cr);
 			return;
@@ -178,6 +211,12 @@ void Switcher::close() {
 	panel_.drop();
 	if (output != nullptr) {
 		output->damage();
+	}
+}
+
+void Switcher::window_changed(View &view) {
+	if (shown_ && std::ranges::contains(entries_, &view)) {
+		panel_.invalidate(*output_);
 	}
 }
 
@@ -344,7 +383,7 @@ TexturePtr Switcher::draw_panel(const Output &output, const SwitcherLayout &layo
 		}
 		double icon_x = tile.header.x + 8;
 		double icon_y = tile.header.y + (tile.header.height - config::switcher_icon) / 2.0;
-		draw_window_icon(cr, icons_, view, icon_x, icon_y, scale, pal);
+		draw_window_icon(cr, icons_, server_.desktop_entries, view, icon_x, icon_y, scale, pal);
 		double text_x = icon_x + config::switcher_icon + 8;
 		int avail = tile.header.x + tile.header.width - 8 - static_cast<int>(text_x);
 		paint_text(cr, title_of(view), config::ui_font,

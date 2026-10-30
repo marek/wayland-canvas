@@ -129,7 +129,7 @@ settings of [../input/config-file.md](../input/config-file.md):
 | `outputs` | `name`, `x`, `y`, `width`, `height` (layout px), `scale`, `view` (the canvas rectangle the output looks at: `x`, `y`, `width`, `height` in canvas px), `usable` (the canvas rectangle of that view the bars and the overview's toolbar and app bar leave free, in canvas px), `overview` (true while the output shows the overview) |
 | `cursor` | `x`, `y` (canvas px), `output` (the output the cursor is on); a read for the moment of the answer — no event carries it, so a client that needs it asks `state` |
 | `desktops` | `id`, `number`, `x`, `y`, `width`, `height` (canvas px) |
-| `windows` | `id` (the session id), `appId`, `entry` (the id of the desktop entry the app id names — the file name without `.desktop` — by the rule in [../apps/desktop-entries.md](../apps/desktop-entries.md), or null when none), `title`, `desktop` (its desktop's id, or null on free canvas), `minimized`, `focused`, in the order the windows opened. Where a window is on the canvas is the compositor's to act on, not a client's to read ([../shell/app-bar.md](../shell/app-bar.md)) |
+| `windows` | `id` (the session id), `appId`, `entry` (the id of the desktop entry the app id names — the file name without `.desktop` — by the rule in [../apps/desktop-entries.md](../apps/desktop-entries.md), or null when none), `icon` (the icon the window set for itself, [below](#window-icons)), `title`, `desktop` (its desktop's id, or null on free canvas), `minimized`, `focused`, in the order the windows opened. Where a window is on the canvas is the compositor's to act on, not a client's to read ([../shell/app-bar.md](../shell/app-bar.md)) |
 | `recording` | `null`, or `{"path": …}` while a recording runs |
 
 ### Events
@@ -139,7 +139,7 @@ settings of [../input/config-file.md](../input/config-file.md):
 | `overview` | `output`, `active` | An output enters or leaves the overview |
 | `outputs` | `outputs`, as in the state | An output appears, goes, or changes size or scale |
 | `desktops` | `desktops`, as in the state | A desktop is created, moved, combined or abandoned |
-| `windows` | `windows`, as in the state | A window opens, closes, is moved, retitled, minimized, restored or focused |
+| `windows` | `windows`, as in the state | A window opens, closes, is moved, retitled, given another icon, minimized, restored or focused |
 | `theme` | `mode` | The mode changes, by any client; the shell adopts it — [../shell/theme.md](../shell/theme.md) |
 | `action` | `name`, `args` | A client ran `action.run`; the host runs the named plugin action |
 | `capture.recording` | `active`, `path` | A recording started (the file it writes) or stopped |
@@ -147,6 +147,34 @@ settings of [../input/config-file.md](../input/config-file.md):
 
 Every event but `action` is told once per frame and carries the state at
 that frame: several changes of one fact between two frames make one event.
+
+### Window icons
+
+A window that sets its own icon (xdg-toplevel-icon-v1,
+[protocols.md](protocols.md)) has `icon` in the window list; one that sets
+none has null, and the client then takes the desktop entry's icon
+(`entry`).
+
+| `icon` | Meaning |
+|---|---|
+| `{"name": "<theme icon name>"}` | the icon was given as a name and no buffer: the client resolves it in its own icon theme. A name has no `/` and no `..`: a window that names a path has no name here |
+| `{"file": "<absolute path>"}` | the icon was given as buffers: a PNG of the largest, written by the compositor |
+| `null` | the window set no icon, or unset it |
+
+A window that gives both a name and buffers is listed by its buffers. The
+PNGs are in `$XDG_RUNTIME_DIR/wayland-canvas/icons/<wayland display>/`, a
+folder only the user can enter (mode 0700) and the compositor empties as it
+starts, one file per window, named by the window's id and a serial.
+
+The PNG is encoded and written off the compositor's event loop, so its file
+appears after the icon is set, not with it: the window list names a file only
+once it is written, and the `windows` event tells then. Until then the entry
+lists the icon's name, or null when it has none; an icon being replaced goes
+on listing the old file. A new icon is written under a new serial before the
+old file goes, so a client that caches by path never shows a stale picture.
+A file is removed when its icon is replaced or unset, when its window goes,
+and with the whole folder when the compositor ends; a write that its icon
+outlived leaves no file.
 
 ### Surfaces on the canvas
 

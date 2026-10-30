@@ -195,40 +195,40 @@ The test Mac and what the two passes found:
 ## Intents
 
 - [x] `apps/remote-desktops.md`: accounts, the Remote page, a session's life, windows one by one and one screen, the keys, the clipboard, passwords, how a Mac and a Windows machine are reached, error states; its index row, its reading path and the glossary's terms
-- [ ] `shell/plugins.md` and `shell/settings.md`: the `settingsPages` contribution, contributed pages as tabs, the `canvas.remote` row, written with the code that adds them
-- [ ] `platform/cpp-standards.md`: the `src/remote/` folder, written with its first code
+- [x] `shell/plugins.md` and `shell/settings.md`: the `settingsPages` contribution, contributed pages as tabs, the `canvas.remote` row, written with the code that adds them
+- [x] `platform/cpp-standards.md`: the `src/remote/` folder, written with its first code
 
 ## The settings page
 
-- [ ] `settingsPages` in the plugin model: the manifest kind, compiled and staged with the rest of its plugin so a plugin still loads whole or not at all, offered to the settings window as `api.shell.settingsPages`
-- [ ] The settings window shows each contributed page as a tab after Input, built with its own plugin's `api` and the list height the card leaves; the tab row keeps every label on one row
-- [ ] `canvas.remote`: the manifest, the accounts in `accounts.json` in its storage (a hand edit shows while the page is open), the list, add, edit and remove
-- [ ] Passwords stored and cleared through the Secret Service (`secret-tool`, the password on stdin); a missing or locked keyring said on the page, and no password kept anywhere else
-- [ ] Connect and Disconnect on each row, and the `connect` action with the account's id; one session per account; each row's state read from its session's state file, again after a shell reload
-- [ ] Test: `wayland-canvas-remote check` run for the account, each line shown with what to change on the machine when it fails
+- [x] `settingsPages` in the plugin model: the manifest kind, compiled and staged with the rest of its plugin so a plugin still loads whole or not at all, offered to the settings window as `api.shell.settingsPages`
+- [x] The settings window shows each contributed page as a tab after Input, built with its own plugin's `api` and the list height the card leaves; the tab row keeps every label on one row
+- [x] `canvas.remote`: the manifest, the accounts in `accounts.json` in its storage (a hand edit shows while the page is open), the list, add, edit and remove
+- [x] Passwords stored and cleared through the Secret Service (`secret-tool`, the password on stdin); a missing or locked keyring said on the page, and no password kept anywhere else
+- [x] Connect and Disconnect on each row, and the `connect` action with the account's id; one session per account; each row's state read from its session's state file, again after a shell reload
+- [x] Test: `wayland-canvas-remote check` run for the account, each line shown with what to change on the machine when it fails
 
 ## The session program
 
-- [ ] `wayland-canvas-remote`: the meson target in `src/remote/`, built on the wlroots-free core helpers and installed beside the compositor; a glib main loop carrying the Wayland socket; one process per account, its state file, and its end when its last window closes, on Disconnect or when the compositor goes
+- [x] `wayland-canvas-remote`: the meson target in `src/remote/`, built on the wlroots-free core helpers and installed beside the compositor; a glib main loop carrying the Wayland socket; one process per account, its state file, and its end when its last window closes, on Disconnect or when the compositor goes
 - [ ] Windows: one xdg toplevel per remote window, double-buffered shm with only the damage copied, the remote screen's density as the buffer scale so a Retina Mac is sharp at 1:1 on a 2x screen, the viewport scaling it otherwise; no decoration negotiated for a window the remote drew, server-side for the screen as one window
 - [ ] The pointer: motion, buttons and scrolling, touchpad scrolling gathered into wheel steps, at the remote point under it
-- [ ] Keys: xkbcommon keysyms to the remote, the account's modifier option, Ctrl+Insert and Shift+Insert as Command+C and Command+V
+- [x] Keys: xkbcommon keysyms to the remote, the account's modifier option, Ctrl+Insert and Shift+Insert as Command+C and Command+V
 - [ ] The remote cursor's shape as the pointer's image over a remote window
-- [ ] Text on the clipboard both ways while a remote window has the keyboard
-- [ ] The password read from the Secret Service through libsecret; a failure said in the state file and in a notification
+- [x] Text on the clipboard both ways while a remote window has the keyboard
+- [x] The password read from the Secret Service through libsecret; a failure said in the state file and in a notification
 - [ ] Restore at login ([2026-10-30-1010-restore-at-login.md](2026-10-30-1010-restore-at-login.md)): an account connected when the session was saved reconnects at login when the Session page's choice reopens it, its windows taking their saved places through xdg-session-management (a session per account, each window named by its remote window)
 
 ## macOS: the screen as one window
 
-- [ ] Our RFB 3.8 client in `src/remote/rfb/`: the version and security handshake, Apple's login (type 30: Diffie-Hellman on the group the Mac sends, MD5 of the shared secret as the AES-128 key, the credential block under AES-128-ECB) on OpenSSL's libcrypto, ServerInit, the pixel format and encodings, framebuffer update requests and desktop size changes; over the SSH connection or directly, as the account says
-- [ ] The decoders: Raw, CopyRect, zlib and ZRLE (zlib and ZRLE are what the Mac sends at full quality), and the cursor pseudo-encoding; a rectangle in any other encoding ends the session with its name, never a wrong picture
-- [ ] Input and cut text: pointer events with the wheel as buttons, key events by keysym, ClientCutText and ServerCutText
+- [x] Our RFB 3.8 client in `src/remote/rfb/`: the version and security handshake, Apple's login (type 30: Diffie-Hellman on the group the Mac sends, MD5 of the shared secret as the AES-128 key, the credential block under AES-128-ECB) on OpenSSL's libcrypto, ServerInit, the pixel format and encodings, framebuffer update requests and desktop size changes; over the SSH connection or directly, as the account says
+- [x] The decoders: Raw, CopyRect, zlib and ZRLE (zlib and ZRLE are what the Mac sends at full quality), and the cursor pseudo-encoding; a rectangle in any other encoding ends the session with its name, never a wrong picture
+- [x] Input and cut text: pointer events with the wheel as buttons, key events by keysym, ClientCutText and ServerCutText
 - [ ] One SSH connection per session (`BatchMode`, the user's own keys and config) carrying the RFB tunnel unless the account connects directly, the window-list script and the clipboard
-- [ ] A direct connection, for an account set to it: RFB straight to Screen Sharing's port, the page saying that keys and picture travel in the clear after the login; the window list and the clipboard still over Remote Login where it is on, else the screen as one window
-- [ ] The Mac's screen as one window with the compositor's title bar, opening fullscreen (on a desktop of its own when its desktop holds other windows), scaled to fit and keeping its shape
-- [ ] `check`: the address reached, the login, Remote Login, the window list, titles, raising a window, each with what to change on the Mac when it fails
-- [ ] An address that resolves to this machine, as a Mac announcing its loopback addresses over Bonjour makes its `.local` name do (127.0.0.1 and fe80::1, seen on the test Mac), named as such by `check` and on connect, never taken for the Mac
-- [ ] Ending and failing: a refused login (a wrong password, or an account Screen Sharing or Remote Management does not let in), an unreachable address, SSH refused, the connection dropping; each named on the page and in a notification, no process left behind
+- [x] A direct connection, for an account set to it: RFB straight to Screen Sharing's port, the page saying that keys and picture travel in the clear after the login; the window list and the clipboard still over Remote Login where it is on, else the screen as one window
+- [x] The Mac's screen as one window with the compositor's title bar, opening fullscreen (on a desktop of its own when its desktop holds other windows), scaled to fit and keeping its shape
+- [x] `check`: the address reached, the login, Remote Login, the window list, titles, raising a window, each with what to change on the Mac when it fails
+- [x] An address that resolves to this machine, as a Mac announcing its loopback addresses over Bonjour makes its `.local` name do (127.0.0.1 and fe80::1, seen on the test Mac), named as such by `check` and on connect, never taken for the Mac
+- [x] Ending and failing: a refused login (a wrong password, or an account Screen Sharing or Remote Management does not let in), an unreachable address, SSH refused, the connection dropping; each named on the page and in a notification, no process left behind
 
 ## macOS: windows one by one
 
@@ -246,7 +246,7 @@ The test Mac and what the two passes found:
 
 ## Icons
 
-- [ ] xdg-toplevel-icon-v1 in the compositor, on wlroots' helper: a window's own icon, drawn by the switcher and handed to the app bar through the window list; its rows in the protocols and Globals tables, and `shell/app-bar.md` and `windows/switcher.md` saying where an icon comes from
+- [x] xdg-toplevel-icon-v1 in the compositor, on wlroots' helper: a window's own icon, drawn by the switcher and handed to the app bar through the window list; its rows in the protocols and Globals tables, and `shell/app-bar.md` and `windows/switcher.md` saying where an icon comes from
 - [ ] The Mac apps' icons: each remote app's icon read over Remote Login with the tools macOS ships (`sips` makes a PNG of an app's icon), kept per account, and set on its windows
 
 ## Apple's own revision of RFB (3.889)
@@ -263,43 +263,43 @@ it. Each box keeps RFB 3.8 working where the revision is refused.
 
 ## Windows
 
-- [ ] RDP through FreeRDP 3: the login (NLA), the desktop as one window sized to it (display control), the pointer, the keys, the clipboard (cliprdr)
+- [ ] RDP through FreeRDP 3: the login (NLA), the desktop as one window sized to it (display control), the pointer, the keys, the clipboard (cliprdr); FreeRDP in both packages and the flake
 - [ ] RemoteApp (RAIL): each remote window a window on the canvas through the same windows code, with its popups and states; what the Windows machine must allow
 - [ ] Windows offered as a system on the Remote page, with Test lines of its own
 
 ## Packaging and the guide
 
-- [ ] Both packages and the flake: the new program, OpenSSL's libcrypto, zlib, libsecret and openssh, and FreeRDP with the Windows phase
+- [x] Both packages and the flake: the new program, OpenSSL's libcrypto, zlib, libsecret and openssh
 - [ ] The guide: a Remote desktops page (Screen Sharing and Remote Login on the Mac, who may share the screen, the SSH key, the grants for the SSH side, the keys, what windows one by one can and cannot show); the settings page and the index rows
 
 ## Verification
 
 - [ ] Unit: Apple's login against fixed vectors (the Diffie-Hellman exchange, MD5 of the secret, AES-128-ECB of the credential block), the RFB decoders against captured rectangles, the window-list parser, the classification, cutting and the covered-part bookkeeping, the key mapping, the accounts file
-- [ ] A stand-in Mac: an RFB server with Apple's login serving a drawn screen of windows and logging the input it gets, an `ssh` stand-in first on PATH that tunnels to it and serves its window list and pasteboard, and a Secret Service stand-in on the private bus, never the user's keyring
-- [ ] Scenario: the Remote page adds, edits and removes an account by pointer and keys; the file and the keyring stand-in hold what they should; the screenshot shows it
-- [ ] Scenario: the screen as one window: connect, the Mac's screen on a desktop of its own in the screenshot, a click and typed keys reaching the stand-in at the right point and as the right keysyms, Super+V pasting as Command+V
+- [x] A stand-in Mac: an RFB server with Apple's login serving a drawn screen of windows and logging the input it gets, an `ssh` stand-in first on PATH that tunnels to it and serves its window list and pasteboard, and a Secret Service stand-in on the private bus, never the user's keyring
+- [x] Scenario: the Remote page adds, edits and removes an account by pointer and keys; the file and the keyring stand-in hold what they should; the screenshot shows it
+- [x] Scenario: the screen as one window: connect, the Mac's screen on a desktop of its own in the screenshot, a click and typed keys reaching the stand-in at the right point and as the right keysyms, Super+V pasting as Command+V
 - [ ] Scenario: windows one by one: two stand-in windows as two windows with their own pixels, a click on the covered one raising it first, a window opening and closing on the stand-in opening and closing here, a menu as a popup, on a second output too
 - [ ] Scenario: a refused login, an unreachable address and SSH refused each say why on the page, and no process is left behind
 - [ ] Scenario: a shell reload with a session connected leaves it connected, and its row says so
-- [ ] Sanitizers over the session program: the buffers handed between the RFB decoders and the Wayland side
+- [x] Sanitizers over the session program: the buffers handed between the RFB decoders and the Wayland side
 - [ ] On screen with a real Mac, nested and on the TTY: both ways of showing it, typing, scrolling, menus and the clipboard, at 2x (the user)
 - [ ] Warning-free build, every suite green, `tools/check.sh` clean
 
 ## Found along the way
 
-- [ ] A press on another client's window that dismisses a popup moves the keyboard there too: today the grab ends and the keyboard stays until a second press (the remotewindow scenario clicks twice for it)
-- [ ] The Secret Service stand-in, named `secrets.py`, shadowed Python's own `secrets` module, so the stand-in Mac logged nobody in: it is `secret_service.py`
+- [x] A press on another client's window that dismisses a popup moves the keyboard there too: today the grab ends and the keyboard stays until a second press (the remotewindow scenario clicks twice for it)
+- [x] The Secret Service stand-in, named `secrets.py`, shadowed Python's own `secrets` module, so the stand-in Mac logged nobody in: it is `secret_service.py`
 - [x] Nix's shared wlroots hides `xdg_toplevel_interface`, which the session protocol's code needs: the compositor carries xdg-shell's interface code
 
 ## Review findings
 
 The review of the first wave found these; each is fixed with a test that would have caught it.
 
-- [ ] Apple's login block is 128 bytes, the user at 0 and the password at 64, each at most 63 bytes; the client and the stand-in Mac sent and took 256, so every real Mac would refuse every login. A longer user or password is refused before anything is sent, on the page and in the session
-- [ ] A client's icon name was opened as a file path (a FIFO froze Alt+Tab): a name a client chose is a name only
-- [ ] The RFB screen cap let a hostile server make the session hold about a gigabyte: the cap and every buffer are bounded, and the comment says the true worst case
-- [ ] The icon sizes advertised are the sizes the switcher and the app bar draw, at 1x and 2x
-- [ ] The icon PNG is written off the event loop, and the icon folder and the IPC socket share one path rule, the folder 0700
-- [ ] Tests that would not catch a plausible regression: buffers in an order where largest and first differ, a 2x output, an unmap without destroy, the folder emptied at start-up, opaque XRGB; going from one contributed page to another and their order; a page without a label, a page that cannot be made; a 4096-bit login group
-- [ ] The settings card stays on the screen however many pages plugins contribute
-- [ ] The stand-in Mac exits 2 on a missing world, as its README says
+- [x] Apple's login block is 128 bytes, the user at 0 and the password at 64, each at most 63 bytes; the client and the stand-in Mac sent and took 256, so every real Mac would refuse every login. A longer user or password is refused before anything is sent, on the page and in the session
+- [x] A client's icon name was opened as a file path (a FIFO froze Alt+Tab): a name a client chose is a name only
+- [x] The RFB screen cap let a hostile server make the session hold about a gigabyte: the cap and every buffer are bounded, and the comment says the true worst case
+- [x] The icon sizes advertised are the sizes the switcher and the app bar draw, at 1x and 2x
+- [x] The icon PNG is written off the event loop, and the icon folder and the IPC socket share one path rule, the folder 0700
+- [x] Tests that would not catch a plausible regression: buffers in an order where largest and first differ, a 2x output, an unmap without destroy, the folder emptied at start-up, opaque XRGB; going from one contributed page to another and their order; a page without a label, a page that cannot be made; a 4096-bit login group
+- [x] The settings card stays on the screen however many pages plugins contribute
+- [x] The stand-in Mac exits 2 on a missing world, as its README says

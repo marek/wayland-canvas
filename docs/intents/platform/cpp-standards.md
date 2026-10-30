@@ -91,6 +91,7 @@ stays at the root.
 | `src/platform/` | The outputs (`Outputs`: the list and the questions asked across it) and the layer-shell global (`LayerShell`), layer surfaces, the plugin surfaces on the plane (`CanvasSurfaces`: their places, their stacking order), the control socket, the session environment (the bus hand-over and the services a login starts and stops) |
 | `src/restore/` | Restore at login: the saved session and its JSON, the store that owns the session files, the snapshot of the live canvas and the keeper that keeps the state current and freezes it at an ending |
 | `src/apps/` | The launcher, installed applications, icons, desktop entries |
+| `src/remote/` | The remote session program, `wayland-canvas-remote`, one process per account: the account, the session's state file and lock, the keyring lookup, and the session itself; `rfb/` (the RFB client, sans-IO), `wayland/` (the Wayland client side) and `mac/` (what a Mac is asked over SSH) lie beneath it, and nothing of it links wlroots |
 | `src/shell/` | Helper programs the shell's plugins run as child processes (the agents panel's usage collector) |
 
 Input and rendering meet only at the drawing types: `src/input/` includes
@@ -153,8 +154,9 @@ non-obvious reason, never history.
   (an output unplug destroying its layer surfaces) walks a copy of the
   pointers.
 - **A worker thread owns what it is given and touches nothing else.** A
-  screenshot's PNG is encoded and written off the event loop, so the
-  animation keeps its frames; the thread gets the cairo surface and the
+  screenshot's PNG, and a window icon's, is encoded and written off the event
+  loop, so the animation keeps its frames; the thread gets the cairo surface
+  (a window icon's a copy, so the window's own may change meanwhile) and the
   path by move, never a wlroots, Wayland or `Server` object, and says it is
   done by writing a byte to a pipe the loop watches. The loop joins it
   there and only then uses the result; a destructor joins every thread

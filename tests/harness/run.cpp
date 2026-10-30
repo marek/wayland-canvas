@@ -139,6 +139,16 @@ wlr_output *add_output(int width, int height) {
 		static_cast<unsigned>(height));
 }
 
+void set_output_scale(Output &output, float scale) {
+	wlr_output_state state;
+	wlr_output_state_init(&state);
+	wlr_output_state_set_scale(&state, scale);
+	wlr_output_commit_state(output.wlr, &state);
+	wlr_output_state_finish(&state);
+	output.camera.jump(Camera{.cx = output.lx + output.width / 2.0,
+		.cy = output.ly + output.height / 2.0, .zoom = 1});
+}
+
 Output &output() {
 	return *server->outputs.front();
 }

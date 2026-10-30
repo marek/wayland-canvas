@@ -395,6 +395,7 @@ void View::handle_unmap() {
 	opens_minimized = false;
 	settle_pending = false;
 	saved = wlr_box{0, 0, 0, 0};
+	icon.drop(); // an unmapped xdg toplevel loses its attributes, the icon among them
 	drop_resize();
 	deco.set_hover(DecoPart::none);
 	deco.set_pressed(DecoPart::none);
@@ -524,4 +525,14 @@ void View::handle_set_names() {
 	foreign_.publish();
 	server.changed(Change::windows);
 	damage();
+}
+
+void View::handle_icon_commit() {
+	// the PNG is written off the loop: the window list names it once it is there
+	auto written = [this] { server.changed(Change::windows); };
+	if (!icon.apply(server.icon_folder, *server.loop, session_id, written)) {
+		return;
+	}
+	server.changed(Change::windows);
+	server.switcher.window_changed(*this);
 }

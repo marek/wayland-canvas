@@ -258,6 +258,20 @@ inline constexpr int switcher_gap = 12; // between tiles
 inline constexpr int switcher_pad = 20; // around the tiles
 inline constexpr int switcher_margin = 32; // kept clear on each side of the panel
 
+// A window's own icon (xdg-toplevel-icon-v1, docs/intents/platform/protocols.md).
+// The app bar draws it at `app_bar_icon` logical px (plugins/canvas.apps/AppEntry.qml).
+// The sizes advertised to clients, in px: what the switcher and the app bar draw,
+// each at one and at two times an output's scale. A buffer over
+// `toplevel_icon_max_px` is left out, and an icon keeps at most
+// `toplevel_icon_max_buffers`. The PNG of a buffer icon is written to
+// <icon_files_dir>/<wayland display>/ in $XDG_RUNTIME_DIR.
+inline constexpr int app_bar_icon = 24;
+inline constexpr int toplevel_icon_sizes[] = {switcher_icon, app_bar_icon,
+	2 * switcher_icon, 2 * app_bar_icon};
+inline constexpr int toplevel_icon_max_px = 512;
+inline constexpr std::size_t toplevel_icon_max_buffers = 16;
+inline constexpr const char *icon_files_dir = "wayland-canvas/icons";
+
 // Top bar: a Quickshell client autostarted by Server::start() when qs is on
 // PATH. Its config is found beside the compositor binary at one of the two
 // relative paths below (build tree, install prefix), or at

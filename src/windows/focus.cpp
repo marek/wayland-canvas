@@ -8,6 +8,17 @@
 #include "platform/output.h"
 #include "windows/view_kind.h"
 
+void Focus::init() {
+	keyboard_grab_end_.connect<&Focus::handle_keyboard_grab_end>(
+		server_.seat->events.keyboard_grab_end, this);
+}
+
+void Focus::finish() {
+	keyboard_grab_end_.disconnect();
+	target_destroy_.disconnect();
+	keyboard_target_ = nullptr;
+}
+
 std::optional<ViewHit> Focus::view_at(double cx, double cy, double zoom) const {
 	for (View *view : server_.views) {
 		if (!view->mapped || view->minimized) {
@@ -208,10 +219,13 @@ void Focus::forget(LayerSurface &layer) {
 }
 
 void Focus::focus_keyboard(wlr_surface *surface) {
+	keyboard_target_ = surface;
 	if (surface == nullptr) {
+		target_destroy_.disconnect();
 		wlr_seat_keyboard_notify_clear_focus(server_.seat);
 		return;
 	}
+	target_destroy_.connect<&Focus::handle_target_destroy>(surface->events.destroy, this);
 	// With no keyboard yet the focus is still recorded: wlroots enters the
 	// surface once its client binds the first keyboard that appears.
 	wlr_keyboard *keyboard = wlr_seat_get_keyboard(server_.seat);
@@ -221,6 +235,15 @@ void Focus::focus_keyboard(wlr_surface *surface) {
 	}
 	wlr_seat_keyboard_notify_enter(server_.seat, surface,
 		keyboard->keycodes, keyboard->num_keycodes, &keyboard->modifiers);
+}
+
+void Focus::handle_keyboard_grab_end() {
+	focus_keyboard(keyboard_target_);
+}
+
+void Focus::handle_target_destroy() {
+	keyboard_target_ = nullptr;
+	target_destroy_.disconnect();
 }
 
 void Focus::offer_keyboard(LayerSurface &layer, wlr_surface *surface) {

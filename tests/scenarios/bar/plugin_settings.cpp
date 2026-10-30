@@ -5,34 +5,6 @@ namespace bar {
 
 namespace {
 
-// The Plugins tab's column of content: what canvas.notifications declares —
-// the Popups group (three rows) and the History group (one)
-// (docs/intents/shell/plugins.md). Keep in sync with its manifest.
-int settings_plugins_column() {
-	return settings_section_height(0, 3)
-		+ settings_section_height(0, 1)
-		+ settings_gap;
-}
-
-// Every tab's label inside its own share, with a pixel of air each side: a
-// label that outgrew its cell would run into its neighbour's, and a long
-// name or one tab more must elide instead.
-bool settings_tab_labels_within_cells(cairo_surface_t *s, int card_y) {
-	for (int i = 0; i < settings_tabs; i++) {
-		auto [cx, cy] = settings_tab_point(i, card_y);
-		std::vector<Run> runs = bar_runs(s,
-			{int(cx - settings_tab_w / 2.0), int(cy - settings_row / 2.0),
-				settings_tab_w, settings_row});
-		if (runs.empty()) {
-			return false;
-		}
-		if (runs.front().x0 < 1 || runs.back().x1 > settings_tab_w - 1) {
-			return false;
-		}
-	}
-	return true;
-}
-
 // The popup cards a shot of the first output shows. An urgent card has a
 // one-pixel attention border (Popups.qml), so the rows of that colour down
 // a line inside the cards' left padding come two to a card. The line is

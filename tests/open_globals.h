@@ -19,6 +19,7 @@ inline constexpr std::string_view open_globals[] = {
 	"xdg_wm_dialog_v1",
 	"xdg_activation_v1",
 	"xdg_session_manager_v1",
+	"xdg_toplevel_icon_manager_v1",
 	"zxdg_output_manager_v1",
 	"zxdg_decoration_manager_v1",
 	"org_kde_kwin_server_decoration_manager",

@@ -108,6 +108,7 @@ foreach xml : [
 	wl_protocol_dir / 'stable/tablet/tablet-v2.xml',
 	wl_protocol_dir / 'unstable/pointer-gestures/pointer-gestures-unstable-v1.xml',
 	wl_protocol_dir / 'unstable/xdg-decoration/xdg-decoration-unstable-v1.xml',
+	wl_protocol_dir / 'stable/viewporter/viewporter.xml',
 	wl_protocol_dir / 'staging/ext-foreign-toplevel-list/ext-foreign-toplevel-list-v1.xml',
 	wl_protocol_dir / 'staging/ext-image-capture-source/ext-image-capture-source-v1.xml',
 	wl_protocol_dir / 'staging/ext-image-copy-capture/ext-image-copy-capture-v1.xml',
@@ -116,6 +117,7 @@ foreach xml : [
 	wl_protocol_dir / 'unstable/relative-pointer/relative-pointer-unstable-v1.xml',
 	wl_protocol_dir / 'staging/security-context/security-context-v1.xml',
 	wl_protocol_dir / 'unstable/text-input/text-input-unstable-v3.xml',
+	wl_protocol_dir / 'staging/xdg-toplevel-icon/xdg-toplevel-icon-v1.xml',
 	'protocols/input-method-unstable-v2.xml',
 	'protocols/wlr-foreign-toplevel-management-unstable-v1.xml',
 	'protocols/wlr-gamma-control-unstable-v1.xml',
@@ -317,6 +319,143 @@ restore_lib = static_library(
 	dependencies: core_deps,
 )
 
+# The remote session program (docs/intents/apps/remote-desktops.md).
+libsecret = dependency('libsecret-1', include_type: 'system')
+# What the session program's top level holds, free of wlroots: the accounts file, a
+# session's state file and lock, the keyring lookup, and what the session decides about
+# input and the clipboard: the keys the Mac gets, where the pointer lands, when text moves.
+remote_lib = static_library(
+	'canvas-remote',
+	'src/remote/account.cpp',
+	'src/remote/clipboard_sync.cpp',
+	'src/remote/key_mapper.cpp',
+	'src/remote/keyring.cpp',
+	'src/remote/pointer_mapper.cpp',
+	'src/remote/session_lock.cpp',
+	'src/remote/state_file.cpp',
+	include_directories: src_inc,
+	link_with: fs_lib,
+	dependencies: [glib, gio, json_glib, libsecret, xkbcommon],
+)
+
+# Its RFB client: bytes in, bytes out, with no socket and no main loop;
+# Apple's login on libcrypto and the zlib and ZRLE encodings on zlib.
+libcrypto = dependency('libcrypto', include_type: 'system')
+zlib = dependency('zlib', include_type: 'system')
+remote_rfb_lib = static_library(
+	'canvas-remote-rfb',
+	'src/remote/rfb/apple_login.cpp',
+	'src/remote/rfb/client.cpp',
+	'src/remote/rfb/decoders.cpp',
+	'src/remote/rfb/inflater.cpp',
+	'src/remote/rfb/latin1.cpp',
+	'src/remote/rfb/messages.cpp',
+	'src/remote/rfb/zrle.cpp',
+	include_directories: src_inc,
+	dependencies: [libcrypto, zlib],
+)
+
+# Its Wayland side: the display on the glib main loop, toplevels, popups, the
+# seat, the cursor and the clipboard, as one client of the compositor. It links
+# no wlroots; the client protocol code it speaks is generated into it.
+remote_wl_lib = static_library(
+	'canvas-remote-wayland',
+	'src/remote/wayland/clipboard.cpp',
+	'src/remote/wayland/cursor_image.cpp',
+	'src/remote/wayland/damage.cpp',
+	'src/remote/wayland/display.cpp',
+	'src/remote/wayland/keyboard.cpp',
+	'src/remote/wayland/layout.cpp',
+	'src/remote/wayland/picture.cpp',
+	'src/remote/wayland/pipe_transfer.cpp',
+	'src/remote/wayland/pointer.cpp',
+	'src/remote/wayland/popup.cpp',
+	'src/remote/wayland/scroll.cpp',
+	'src/remote/wayland/seat.cpp',
+	'src/remote/wayland/shm_buffer.cpp',
+	'src/remote/wayland/surface_route.cpp',
+	'src/remote/wayland/wayland_source.cpp',
+	'src/remote/wayland/window.cpp',
+	client_protocols,
+	include_directories: src_inc,
+	dependencies: [wayland_client, xkbcommon, glib],
+)
+
+# The Mac's side of a session: the five JXA scripts it runs over SSH, the window list the
+# first prints, which of those windows become windows here, and the apps' icons it reads and
+# keeps. The scripts are written into a header from src/remote/mac/scripts/.
+fs = import('fs')
+mac_script_text = configuration_data()
+foreach name : ['common', 'window-list', 'ax', 'raise', 'close', 'resize', 'app-icon']
+	mac_script_text.set(
+		name.underscorify().to_upper(),
+		fs.read('src/remote/mac/scripts' / name + '.js'),
+	)
+endforeach
+mac_scripts_header = configure_file(
+	input: 'src/remote/mac/scripts.h.in',
+	output: 'remote_mac_scripts.h',
+	configuration: mac_script_text,
+)
+remote_mac_lib = static_library(
+	'canvas-remote-mac',
+	'src/remote/mac/app_icon.cpp',
+	'src/remote/mac/app_icons.cpp',
+	'src/remote/mac/classification.cpp',
+	'src/remote/mac/icon_cache.cpp',
+	'src/remote/mac/scripts.cpp',
+	'src/remote/mac/window_list.cpp',
+	mac_scripts_header,
+	include_directories: src_inc,
+	link_with: [fs_lib, remote_lib, text_lib],
+	dependencies: [glib, gio, json_glib],
+)
+
+# The session's and the check's parts that touch glib and the network but no Wayland: the ssh they
+# run, its tunnel and commands, the Mac's address, the login and the window list as the check
+# reads them, the notification and the state file's keeper.
+remote_session_lib = static_library(
+	'canvas-remote-session',
+	'src/remote/address_check.cpp',
+	'src/remote/check.cpp',
+	'src/remote/check_text.cpp',
+	'src/remote/children.cpp',
+	'src/remote/line_command.cpp',
+	'src/remote/login_probe.cpp',
+	'src/remote/mac_shell.cpp',
+	'src/remote/notifier.cpp',
+	'src/remote/own_address.cpp',
+	'src/remote/port_probe.cpp',
+	'src/remote/rfb_link.cpp',
+	'src/remote/screen_link.cpp',
+	'src/remote/sentences.cpp',
+	'src/remote/socket_transport.cpp',
+	'src/remote/ssh_command.cpp',
+	'src/remote/ssh_master.cpp',
+	'src/remote/ssh_tunnel.cpp',
+	'src/remote/state_reporter.cpp',
+	'src/remote/stream_io.cpp',
+	'src/remote/window_list_probe.cpp',
+	include_directories: src_inc,
+	link_with: [remote_lib, remote_rfb_lib, remote_mac_lib],
+	dependencies: [glib, gio, json_glib],
+)
+
+# The session program, one process per account, installed beside the compositor. It links no
+# wlroots; the client protocol code its window speaks is compiled into it as the test clients do.
+wayland_canvas_remote = executable(
+	'wayland-canvas-remote',
+	'src/remote/clipboard_bridge.cpp',
+	'src/remote/main.cpp',
+	'src/remote/screen_window.cpp',
+	'src/remote/session.cpp',
+	client_protocols,
+	include_directories: src_inc,
+	link_with: [remote_session_lib, remote_wl_lib, remote_rfb_lib, remote_lib, fs_lib],
+	dependencies: [glib, gio, json_glib, libcrypto, libsecret, wayland_client, xkbcommon, zlib],
+	install: true,
+)
+
 core_lib = static_library(
 	'canvas-core',
 	files(
@@ -404,13 +543,16 @@ core_lib = static_library(
 		'src/windows/decoration.cpp',
 		'src/windows/focus.cpp',
 		'src/windows/foreign_toplevel.cpp',
+		'src/windows/icon_file.cpp',
 		'src/windows/launches.cpp',
 		'src/windows/placement.cpp',
 		'src/windows/popup.cpp',
 		'src/windows/switcher.cpp',
+		'src/windows/toplevel_icon.cpp',
 		'src/windows/view.cpp',
 		'src/windows/view_x11.cpp',
 		'src/windows/view_xdg.cpp',
+		'src/windows/window_icon.cpp',
 		'src/windows/xdg_shell.cpp',
 		'src/windows/xwm.cpp',
 	),
@@ -521,6 +663,16 @@ unit_tests = {
 		'link_with': core_lib,
 		'dependencies': core_deps,
 	},
+	'icons': {
+		'sources': protocol_headers,
+		'link_with': core_lib,
+		'dependencies': core_deps,
+	},
+	'icon-folder': {
+		'sources': protocol_headers,
+		'link_with': core_lib,
+		'dependencies': core_deps,
+	},
 	'autostart': {
 		'sources': protocol_headers,
 		'link_with': core_lib,
@@ -537,6 +689,32 @@ unit_tests = {
 	},
 	'fs-text': {
 		'link_with': [fs_lib, text_lib],
+		'dependencies': [glib, json_glib],
+	},
+	'remote-account': {
+		'link_with': remote_lib,
+		'dependencies': [glib, json_glib],
+	},
+	'remote-clipboard': {'link_with': remote_lib},
+	'remote-session-text': {
+		'link_with': remote_session_lib,
+		'dependencies': [glib, gio],
+	},
+	'remote-line-command': {
+		'link_with': remote_session_lib,
+		'dependencies': [glib, gio],
+	},
+	'remote-keys': {
+		'link_with': remote_lib,
+		'dependencies': [xkbcommon],
+	},
+	'remote-pointer': {'link_with': remote_lib},
+	'remote-session-lock': {
+		'link_with': remote_lib,
+		'dependencies': [glib, json_glib],
+	},
+	'remote-state-file': {
+		'link_with': remote_lib,
 		'dependencies': [glib, json_glib],
 	},
 	'theme-prefs': {
@@ -581,6 +759,19 @@ unit_tests = {
 		'link_with': restore_lib,
 		'dependencies': core_deps,
 	},
+	'remote-rfb': {
+		'link_with': remote_rfb_lib,
+		'dependencies': [libcrypto, zlib],
+	},
+	'remote-window-list': {
+		'link_with': remote_mac_lib,
+		'dependencies': [glib, json_glib],
+	},
+	'remote-app-icons': {
+		'link_with': remote_mac_lib,
+		'dependencies': [glib, gio, json_glib],
+	},
+	'remote-wayland': {'link_with': remote_wl_lib},
 }
 foreach name, unit : unit_tests
 	test(
@@ -626,8 +817,76 @@ harness_lib = static_library(
 # of this file registers it, so no run counts it as passed.
 skipped = {}
 
+# The remote session program's keyring lookup against its Secret Service stand-in
+# (tests/scenarios/remote-standins/secret_service.py) on a private session bus: it needs
+# dbus-daemon, secret-tool and the system python's dbus-python and PyGObject.
+remote_keyring_lacks = []
+foreach tool : ['dbus-daemon', 'secret-tool']
+	if not find_program(tool, required: false).found()
+		remote_keyring_lacks += tool + ' is not on PATH'
+	endif
+endforeach
+standin_python = find_program('/usr/bin/python3', required: false)
+if not standin_python.found()
+	remote_keyring_lacks += '/usr/bin/python3 is not installed'
+elif run_command(standin_python, '-c', 'import dbus, gi', check: false).returncode() != 0
+	remote_keyring_lacks += '/usr/bin/python3 has no dbus-python and PyGObject'
+endif
+if remote_keyring_lacks.length() > 0
+	skipped += {'remote-keyring': {'suite': 'unit', 'lack': '; '.join(remote_keyring_lacks)}}
+else
+	remote_keyring_env = environment(test_env_vars)
+	remote_keyring_env.set(
+		'CANVAS_SECRETS_STANDIN',
+		meson.project_source_root() / 'tests/scenarios/remote-standins/secret_service.py',
+	)
+	remote_keyring_env.set('CANVAS_STANDIN_PYTHON', standin_python.full_path())
+	test(
+		'remote-keyring',
+		executable(
+			'test-remote-keyring',
+			'tests/test_remote_keyring.cpp',
+			include_directories: [src_inc, harness_inc],
+			link_with: [remote_lib, harness_lib],
+			dependencies: [glib, gio, libsecret],
+		),
+		env: remote_keyring_env,
+		suite: 'unit',
+		timeout: 60,
+	)
+endif
+
+# The RFB client against the stand-in Mac (tests/scenarios/remote-standins/mac.py) over a real
+# socket: it needs the system python's cryptography.
+if not standin_python.found()
+	skipped += {'remote-mac-standin': {'suite': 'unit', 'lack': '/usr/bin/python3 is not installed'}}
+elif run_command(standin_python, '-c', 'import cryptography', check: false).returncode() != 0
+	skipped += {'remote-mac-standin': {'suite': 'unit', 'lack': '/usr/bin/python3 has no cryptography'}}
+else
+	remote_mac_standin_env = environment(test_env_vars)
+	remote_mac_standin_env.set(
+		'CANVAS_MAC_STANDIN',
+		meson.project_source_root() / 'tests/scenarios/remote-standins/mac.py',
+	)
+	remote_mac_standin_env.set('CANVAS_STANDIN_PYTHON', standin_python.full_path())
+	test(
+		'remote-mac-standin',
+		executable(
+			'test-remote-mac-standin',
+			'tests/test_remote_mac_standin.cpp',
+			include_directories: [src_inc, harness_inc],
+			link_with: [remote_rfb_lib, harness_lib],
+			dependencies: [libcrypto, zlib],
+		),
+		env: remote_mac_standin_env,
+		suite: 'unit',
+		timeout: 60,
+	)
+endif
+
 # QML under Qt 6's qmltestrunner (the plain `qmltestrunner` is often Qt 5's): the notes' file
-# format on a real TextEdit, and the power panel's Log out switch.
+# format on a real TextEdit, the power panel's Log out switch, and the Remote page's byte limit on
+# the login's user and password.
 qml_test_runner = find_program(
 	'qmltestrunner6',
 	'qmltestrunner-qt6',
@@ -638,6 +897,7 @@ qml_test_runner = find_program(
 qml_tests = {
 	'note-file': 'tests/test_note_file.qml',
 	'logout-choice': 'tests/test_logout_choice.qml',
+	'remote-login-limit': 'tests/test_remote_login_limit.qml',
 }
 if qml_test_runner.found()
 	qml_test_env = environment()
@@ -668,6 +928,7 @@ scenarios = ['gestures', 'input',
 	'launcher', 'ipc', 'capture', 'lock',
 	'nightlight', 'touch', 'viewgone', 'xwayland',
 	'switcher',
+	'toplevelicon',
 	'moves',
 	'boards', 'controls', 'dragdrop', 'twoscreens',
 	'outputs',
@@ -680,6 +941,9 @@ scenarios = ['gestures', 'input',
 	'restorecanvas',
 	'restorewindows',
 	'restoreprotocol',
+	'remotewindow',
+	'remotescreen',
+	'remotecheck',
 	# adds the capture core, the capture protocols and the portal; skips its
 	# portal phase itself when the tooling is missing
 	'sharing', 'foreign', 'bar', 'session']
@@ -688,6 +952,13 @@ shell_scenarios = {'bar': [], 'session': ['notify-send']}
 # Scenarios that run a private system bus of their own (the stand-in logind of
 # the lid and of the shutdown) need a dbus-daemon, not the shell.
 bus_scenarios = ['lid', 'shutdown']
+# The session program and its check against the stand-in Mac, Secret Service and notification
+# server: they need a dbus-daemon and what the stand-ins need of the system python.
+remote_scenarios = ['remotescreen', 'remotecheck']
+remote_scenario_lacks = remote_keyring_lacks
+if remote_scenario_lacks.length() == 0 and run_command(standin_python, '-c', 'import cryptography', check: false).returncode() != 0
+	remote_scenario_lacks += '/usr/bin/python3 has no cryptography'
+endif
 tools_found = {}
 standins_checked = false
 standins_py = ''
@@ -698,7 +969,7 @@ foreach scenario : scenarios
 	if shell_scenarios.has_key(scenario)
 		needs += shell_tools + shell_scenarios[scenario]
 	endif
-	if bus_scenarios.contains(scenario)
+	if bus_scenarios.contains(scenario) or remote_scenarios.contains(scenario)
 		needs += ['dbus-daemon']
 	endif
 	missing = []
@@ -716,6 +987,9 @@ foreach scenario : scenarios
 	endif
 	if bus_scenarios.contains(scenario) and not libsystemd.found()
 		lacks += 'libsystemd is not installed'
+	endif
+	if remote_scenarios.contains(scenario) and remote_scenario_lacks.length() > 0
+		lacks += '; '.join(remote_scenario_lacks)
 	endif
 	if lacks.length() == 0 and shell_scenarios.has_key(scenario)
 		if not standins_checked
@@ -878,6 +1152,18 @@ if runnable.length() > 0
 		dependencies: [wayland_client],
 	)
 	scenario_env.set('CANVAS_SESSION_CLIENT', session_client.full_path())
+	# A client of the remote session's Wayland library: a remote_drawn or a
+	# screen window with a known picture, popups, a cursor and the clipboard,
+	# reporting every input event on stdout.
+	remote_window_client = executable(
+		'remote-window-client',
+		'tests/clients/remote-window-client.cpp',
+		client_protocols,
+		include_directories: src_inc,
+		link_with: remote_wl_lib,
+		dependencies: [wayland_client, xkbcommon, glib],
+	)
+	scenario_env.set('CANVAS_REMOTE_WINDOW_CLIENT', remote_window_client.full_path())
 	# The two halves of a drag and drop between clients: one starts a drag
 	# with the serial of the press it was sent, the other takes the drop and
 	# writes down what it received.
@@ -951,6 +1237,32 @@ if runnable.length() > 0
 		dependencies: [wayland_client],
 	)
 	scenario_env.set('CANVAS_SECURITY_CLIENT', security_client.full_path())
+	# A client of xdg-toplevel-icon-v1: a window that gives itself an icon by
+	# buffers or by name and changes it on a signal, reporting the sizes the
+	# compositor draws.
+	icon_client = executable(
+		'icon-client',
+		'tests/clients/icon-client.c',
+		client_protocols,
+		c_args: ['-Wno-unused-parameter'],
+		dependencies: [wayland_client],
+	)
+	scenario_env.set('CANVAS_ICON_CLIENT', icon_client.full_path())
+	# The remote session program and the stand-ins it is run against.
+	scenario_env.set('CANVAS_REMOTE_SESSION', wayland_canvas_remote.full_path())
+	scenario_env.set('CANVAS_STANDIN_PYTHON', standin_python.full_path())
+	remote_standins = meson.project_source_root() / 'tests/scenarios/remote-standins'
+	scenario_env.set('CANVAS_MAC_STANDIN', remote_standins / 'mac.py')
+	scenario_env.set('CANVAS_SECRETS_STANDIN', remote_standins / 'secret_service.py')
+	scenario_env.set('CANVAS_NOTIFICATIONS_STANDIN', remote_standins / 'notifications.py')
+	scenario_env.set('CANVAS_SSH_STANDIN', remote_standins / 'bin/ssh')
+	# The check connects to the Mac's own address, which no scenario can listen on: preloaded
+	# into it, this library sends a connect to a documentation address to a stand-in's port.
+	connect_redirect = shared_library(
+		'canvas-connect-redirect',
+		'tests/scenarios/remote-standins/connect_redirect.c',
+	)
+	scenario_env.set('CANVAS_CONNECT_REDIRECT_SO', connect_redirect.full_path())
 	if standins_py != ''
 		scenario_env.set('CANVAS_BAR_STANDIN_PY', standins_py)
 		scenario_env.set(
@@ -985,10 +1297,12 @@ if runnable.length() > 0
 		'plugins',
 		'power',
 		'recording',
+		'remote_page',
 		'screenshots',
 		'settings',
 		'settings_helpers',
 		'settings_key',
+		'settings_pages',
 		'shared',
 		'socket',
 		'standins',
@@ -1020,21 +1334,29 @@ if runnable.length() > 0
 			scenario_sources,
 			protocol_headers,
 			include_directories: [src_inc, harness_inc],
-			link_with: [harness_lib, core_lib],
+			link_with: scenario == 'remotescreen' ? [harness_lib, core_lib, remote_lib] : [harness_lib, core_lib],
 			dependencies: core_deps,
 		)
 		# Scenarios run side by side: each has its own display, control
 		# socket, scratch folder and buses.
 		if scenario != 'bar'
+			# The remote scenarios run the session program and preload the connect shim, which
+			# the test names by path only, so they are built for the test.
+			needs_built = remote_scenarios.contains(scenario) ? [wayland_canvas_remote, connect_redirect] : []
 			# session waits for the wall clock's next minute (the lock's clock),
 			# so it gets the bar phases' time on a loaded machine
-			test(scenario, exe, suite: 'scenarios',
+			test(scenario, exe, suite: 'scenarios', depends: needs_built,
 				timeout: scenario == 'session' ? 300 : 180, env: scenario_env)
 			# savedstate also runs the way a nested or headless compositor
 			# does, which owns no session files
 			if scenario == 'savedstate'
 				test('savedstate-plain', exe, args: ['plain'], suite: 'scenarios',
 					timeout: 180, env: scenario_env)
+			endif
+			# remotescreen is the screen as one window; its variant is the ways a session fails
+			if scenario == 'remotescreen'
+				test('remotescreen-failures', exe, args: ['failures'], suite: 'scenarios',
+					depends: needs_built, timeout: 180, env: scenario_env)
 			endif
 			# restorecanvas runs with both screens, with one of them, and with
 			# no session file
@@ -1064,8 +1386,8 @@ if runnable.length() > 0
 		# when the runner has a phase this list lacks.
 		bar_phases = ['walk', 'plugins', 'overview', 'toolbar', 'theme', 'watcher',
 			'nightlight', 'wheel', 'notes', 'network', 'agents', 'recording', 'edges',
-			'barwrites', 'socket', 'settings', 'appbar', 'plugin_settings',
-			'appbar_hover', 'screenshots', 'shared', 'handover', 'media', 'settings_key', 'power']
+			'barwrites', 'socket', 'settings', 'appbar', 'plugin_settings', 'settings_pages',
+			'remote_page', 'appbar_hover', 'screenshots', 'shared', 'handover', 'media', 'settings_key', 'power']
 		test('bar-phases', exe, args: ['--phases', ','.join(bar_phases)],
 			suite: 'scenarios', env: scenario_env)
 		foreach phase : bar_phases

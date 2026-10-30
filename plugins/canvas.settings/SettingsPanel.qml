@@ -4,14 +4,26 @@ import "."
 
 // The settings panel: canvas.conf's shortcuts, commands, gestures, session and
 // input through the compositor's socket, the shell's own bar and toolbar
-// through api.shell, as one card of tabs. SettingsModel owns the socket and
-// the one write; each tab reads it.
+// through api.shell, and the pages plugins contribute (api.shell.settingsPages),
+// as one card of tabs. SettingsModel owns the socket and the one write; each
+// tab reads it.
 PanelCard {
 	id: root
 
-	// Wide enough for its tabs' names on one row: seven shares of 78 px hold
-	// the longest of them ("Shortcuts") without eliding.
-	panelWidth: 566
+	// Each tab's share of the row, at most 78 px: that holds the longest
+	// built-in name ("Shortcuts") without eliding. The card is as wide as its
+	// shown tabs need so every label stays on the one row, and no wider than
+	// the room the output leaves it (beside the toolbar's strip, or hanging
+	// from the top centre): past that the tabs' shares narrow together
+	// (PanelTabs divides the card equally) and a label longer than its share
+	// elides.
+	readonly property int tabShare: 78
+	readonly property real cardRoom: beside
+		? StripLayout.roomBeside(anchorItem.panelSpot.edge, anchorItem.panelSpot.box,
+			screenW, UiTheme.edgeMargin)
+		: screenW - 2 * UiTheme.edgeMargin
+	panelWidth: Math.floor(Math.min(shownTabs.length * tabShare + 2 * UiTheme.panelPadding,
+		cardRoom))
 
 	SettingsModel {
 		id: settingsModel
@@ -29,8 +41,9 @@ PanelCard {
 		- 2 * UiTheme.panelPadding - UiTheme.rowHeight - 3 * UiTheme.panelSpacing
 		- footerHeight - 1
 
-	// The tabs, in the order the row shows them. The Plugins tab is there
-	// while any plugin declares settings (docs/intents/shell/plugins.md).
+	// The tabs, in the order the row shows them: the built-in ones, a tab for
+	// each page a plugin contributes, then Plugins, which is there while any
+	// plugin declares settings (docs/intents/shell/plugins.md).
 	readonly property var tabs: [
 		{id: "shortcuts", label: "Shortcuts", component: shortcutsTab},
 		{id: "gestures", label: "Gestures", component: gesturesTab},
@@ -38,9 +51,13 @@ PanelCard {
 		{id: "toolbar", label: "Toolbar", component: toolbarTab},
 		{id: "bar", label: "Bar", component: barTab},
 		{id: "input", label: "Input", component: inputTab},
+	].concat(pageTabs, [
 		{id: "plugins", label: "Plugins", component: pluginsTab,
 			shown: api.shell.pluginSettingsPages.length > 0},
-	]
+	])
+	readonly property var pageTabs: api.shell.settingsPages.map(function(page) {
+		return {id: page.name, label: page.label, component: contributedTab, page: page}
+	})
 	readonly property var shownTabs: tabs.filter(function(each) {
 		return each.shown !== false
 	})
@@ -117,6 +134,15 @@ PanelCard {
 
 		PluginsTab {
 			shell: root.api.shell
+			maxHeight: root.listMaxHeight
+		}
+	}
+
+	Component {
+		id: contributedTab
+
+		ContributedPage {
+			page: root.currentTab.page
 			maxHeight: root.listMaxHeight
 		}
 	}

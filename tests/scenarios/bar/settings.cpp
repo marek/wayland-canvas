@@ -1223,7 +1223,7 @@ std::vector<harness::Step> settings_steps() {
 				return *wait;
 			}
 			check(chosen == settings_input_tab, "the Input tab is the one chosen");
-			check(centred, "all seven tab labels sit centred in their shares");
+			check(centred, "all eight tab labels sit centred in their shares");
 			check(labelled == 6, std::format("the Input tab lists the keyboard's six rows, "
 				"a label on each ({} of 6)", labelled));
 			check(tap_labelled && tap_on, "the Touchpad section starts with the Tap to "

@@ -1,0 +1,22 @@
+{
+	"id": "canvas.remote",
+	"name": "Remote",
+	"version": "1.0.0",
+	"apiVersion": 1,
+	"description": "The Remote page of the settings window: the remote desktop accounts, their passwords in the keyring, Connect, Disconnect and Test, and the connect action",
+	"contributes": {
+		"settingsPages": [
+			{
+				"id": "remote",
+				"entry": "RemotePage.qml",
+				"label": "Remote"
+			}
+		],
+		"actions": [
+			{
+				"id": "connect",
+				"entry": "ConnectAction.qml"
+			}
+		]
+	}
+}

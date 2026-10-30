@@ -105,6 +105,34 @@ double Image::share_of(uint32_t argb) const {
 	return pixels > 0 ? static_cast<double>(hits) / static_cast<double>(pixels) : -1;
 }
 
+int Image::run_through(int x, int y, uint32_t argb, bool horizontal, int tolerance) const {
+	auto matches = [&](int at_x, int at_y) {
+		if (at_x < 0 || at_y < 0 || at_x >= width() || at_y >= height()) {
+			return false;
+		}
+		uint32_t found = pixel(at_x, at_y);
+		for (int shift : {0, 8, 16}) {
+			if (std::abs(static_cast<int>((found >> shift) & 0xff)
+					- static_cast<int>((argb >> shift) & 0xff)) > tolerance) {
+				return false;
+			}
+		}
+		return true;
+	};
+	if (!matches(x, y)) {
+		return 0;
+	}
+	int dx = horizontal ? 1 : 0, dy = horizontal ? 0 : 1;
+	int run = 1;
+	for (int step = 1; matches(x + step * dx, y + step * dy); step++) {
+		run++;
+	}
+	for (int step = 1; matches(x - step * dx, y - step * dy); step++) {
+		run++;
+	}
+	return run;
+}
+
 std::array<double, 3> Image::average_rgb() const {
 	double sums[3] = {0, 0, 0};
 	for (int y = 0; y < height(); y++) {

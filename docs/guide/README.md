@@ -17,5 +17,6 @@ last page.
 | [The shell and its plugins](shell.md) | Bar, overview toolbar, sticky notes, light and dark, settings, plugins |
 | [Screenshots, recordings and screen sharing](capture.md) | The capture keys and files, recordings, the portal |
 | [The session](session.md) | Lock screen, notifications, night light, X11 apps, session services |
+| [Remote desktops](remote-desktops.md) | Adding a Mac, turning on Screen Sharing and Remote Login, the keys, what windows one by one can show |
 | [Protocols and limitations](compatibility.md) | What the compositor speaks, and what it does not do |
 | [Working on wayland-canvas](development.md) | Repo layout, building, testing, releases |

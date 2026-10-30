@@ -192,6 +192,9 @@ void collect_windows(Server &server, std::vector<WindowRow> &rows) {
 		row.app_id.assign(view->shell_app_id() != nullptr ? view->shell_app_id() : "");
 		const App *entry = server.desktop_entries.find(row.app_id);
 		row.entry.assign(entry != nullptr ? entry_id(*entry) : std::string_view{});
+		const ToplevelIcon *own = view->icon.get();
+		row.icon_file = view->icon.file();
+		row.icon_name.assign(own != nullptr ? std::string_view{own->name()} : std::string_view{});
 		row.title.assign(view->shell_title() != nullptr ? view->shell_title() : "");
 		row.desktop = id_of(desktop);
 		row.minimized = view->minimized;
@@ -215,6 +218,17 @@ void add_windows_array(JsonBuilder *builder, const std::vector<WindowRow> &rows)
 			json_builder_add_null_value(builder);
 		} else {
 			json_builder_add_string_value(builder, row.entry.c_str());
+		}
+		// null for a window that set no icon, else its PNG or its theme name
+		json_builder_set_member_name(builder, "icon");
+		if (row.icon_file.empty() && row.icon_name.empty()) {
+			json_builder_add_null_value(builder);
+		} else {
+			json_builder_begin_object(builder);
+			json_builder_set_member_name(builder, row.icon_file.empty() ? "name" : "file");
+			json_builder_add_string_value(builder,
+				(row.icon_file.empty() ? row.icon_name : row.icon_file).c_str());
+			json_builder_end_object(builder);
 		}
 		json_builder_set_member_name(builder, "title");
 		json_builder_add_string_value(builder, row.title.c_str());

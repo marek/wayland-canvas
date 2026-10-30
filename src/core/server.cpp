@@ -228,6 +228,7 @@ Server::~Server() {
 	// Release textures and foreign toplevel handles before the renderer and display go.
 	views.clear();
 	toplevels.clear();
+	focus.finish();
 	outputs.finish();
 	new_surface_.disconnect();
 	request_activate_.disconnect();
@@ -328,6 +329,7 @@ bool Server::init(const Options &options) {
 
 	outputs.init();
 	xdg_shell.init();
+	focus.init();
 	xdg_sessions.init();
 	layer_shell.init();
 	decorations.init();
@@ -355,6 +357,7 @@ bool Server::start() {
 		return false;
 	}
 	setenv("WAYLAND_DISPLAY", socket, true);
+	icon_folder.start(getenv("XDG_RUNTIME_DIR"), socket);
 	unsetenv("DISPLAY");
 	// Xwayland after the unset, so $DISPLAY names this session's X server
 	// and not the one the compositor was started from. It is created now

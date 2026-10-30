@@ -15,6 +15,12 @@ QtObject {
 	readonly property var barWidgets: _contributions.barWidgets
 	readonly property var toolbarButtons: _contributions.toolbarButtons
 
+	// The settings window's contributed pages, every plugin's, by `order`
+	// and then name: {name, label, order, component, api}. `name` is
+	// `<plugin id>/<page id>`; the window makes `component` with `api`, the
+	// api of the plugin the page belongs to.
+	readonly property var settingsPages: _contributions.settingsPages
+
 	// The toolbar's edge, live from the config; "right" when unset.
 	readonly property string toolbarPosition: {
 		var position = config.toolbar ? config.toolbar.position : undefined

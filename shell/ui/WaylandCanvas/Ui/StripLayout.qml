@@ -79,4 +79,19 @@ QtObject {
 		return Qt.point(clampInside(x, width, bounds.width),
 			clampInside(y, height, bounds.height))
 	}
+
+	// The most width a card placed by placeBeside can have and stay clear of
+	// the strip: what an `extent` wide output leaves between `gap` from the
+	// strip and the edge margin from the output's far side. Beside a strip
+	// along the top or bottom edge the card has the whole width less the two
+	// margins.
+	function roomBeside(edge, box, extent, gap) {
+		if (edge === "right") {
+			return box.x - gap - UiTheme.edgeMargin
+		}
+		if (edge === "left") {
+			return extent - (box.x + box.width) - gap - UiTheme.edgeMargin
+		}
+		return extent - 2 * UiTheme.edgeMargin
+	}
 }

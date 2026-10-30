@@ -106,6 +106,10 @@ public:
 	// Declared before everything that holds a texture of it, so it outlives them.
 	TextCache text_cache;
 
+	// The PNGs of the windows' own icons: declared before the views, whose
+	// files are in it.
+	IconFolder icon_folder;
+
 	Outputs outputs;
 	std::vector<std::unique_ptr<View>> toplevels; // every view, mapped or not
 	std::vector<View *> views; // mapped views in stacking order, front is topmost

@@ -89,6 +89,24 @@ one without them keeps the panel open until Return, Escape or a click. While
 it is open no gesture starts, and no shortcut, Super tap or client sees a
 key.
 
+A tile's icon is the first of these that gives one:
+
+1. The window's own icon (xdg-toplevel-icon-v1,
+   [../platform/protocols.md](../platform/protocols.md)). Given as buffers,
+   the buffer whose size is nearest the drawn size times the output's scale,
+   scaled to it; given as a name, the name through the theme lookup the
+   launcher's entries use. A window that gives both is drawn by its buffers.
+2. Its desktop entry's icon, by the rule that finds the entry from the app id
+   ([../apps/desktop-entries.md](../apps/desktop-entries.md)).
+3. The theme's icon named by the app id, as written or in lower case.
+4. A square with the first letter of the title.
+
+A name the theme does not hold gives none, and the next step answers. So does
+a string a client chose that is not a name: its icon's name and its app id are
+only ever theme icon names, and one with a `/` or a `..` in it (a path) gives
+none, so a client cannot make the compositor open a file of its choosing. A
+window that sets or unsets its icon while the panel is open is redrawn.
+
 ## Focus keys
 
 `focus-left`, `focus-right`, `focus-up` and `focus-down` give the keyboard

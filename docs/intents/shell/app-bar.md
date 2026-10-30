@@ -45,7 +45,7 @@ anything, and the user can turn it off.
 | Below it | In the overview, the compositor's shelf and help line stay clear of a bottom app bar, as of a bottom toolbar ([../canvas/overview.md](../canvas/overview.md)) |
 | When | Slides in as that screen enters the overview and out as it leaves, each screen on its own, exactly as the toolbar does |
 | Off | `appbar.enabled` false: no surface on any screen |
-| Entries | One per open app, in the order the apps' first windows opened; the app's icon and its name from the desktop entry the window list names for it, else the app id as its name and the app id's first letter in the icon's place. A dot under the mark, a second one for an app holding more than one window; the focused app's mark takes the accent, a wholly minimized app's is dimmed |
+| Entries | One per open app, in the order the apps' first windows opened; the app's icon from its first window's own icon when that window set one, else from the desktop entry the window list names for it, and its name from that entry, else the app id as its name and the app id's first letter in the icon's place. A dot under the mark, a second one for an app holding more than one window; the focused app's mark takes the accent, a wholly minimized app's is dimmed |
 | Hovering | The app's name beside the entry, toward the screen's centre, as a toolbar button's label |
 | Click | One window: the view goes straight there. Several: the entry unfolds them (below) |
 | Going to a window | The compositor focuses it and moves the view — to its desktop at that desktop's scale, else to a view centred on the window — leaving the overview as a shelf click does |
@@ -60,9 +60,17 @@ list and follows its event, and a click is one `window.focus` call
 ([../platform/ipc.md](../platform/ipc.md)). The list names, for each
 window, the desktop entry its app id belongs to, by the compositor's one
 rule ([../apps/desktop-entries.md](../apps/desktop-entries.md)); the bar
-takes the name and icon from that entry and looks nothing up by the app id
-itself, so it and the restore at login never disagree about an app. The view
-a jump lands on is
+takes the name from that entry, and its icon unless the window brings one of
+its own, and looks nothing up by the app id itself, so it and the restore at
+login never disagree about an app. A window's own icon (xdg-toplevel-icon-v1,
+[../platform/protocols.md](../platform/protocols.md)) is in the same list, as
+a theme name or a PNG the compositor wrote
+([../platform/ipc.md](../platform/ipc.md#window-icons)), and goes before the
+entry's: the bar draws it as given and takes the entry's icon when the window
+set none or the theme does not hold its name. A name that is a path never
+reaches the list, so the bar never opens a file a window chose. The bar draws
+the icon 24 logical px square, the size the compositor advertises to a window
+for it, at one and at two times the scale. The view a jump lands on is
 [../windows/window-management.md](../windows/window-management.md)'s
 restore path.
 

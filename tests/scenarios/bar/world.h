@@ -468,6 +468,10 @@ inline constexpr const char *NM_DEVICE = "/org/freedesktop/NetworkManager/Device
 // All of a child's stdout, or empty; the child is reaped either way.
 std::string child_output(Spawned &child, int timeout_s);
 
+// The first executable regular file called `name` along a PATH value, as a shell resolves a
+// command by name; "" when none.
+std::string path_lookup(std::string_view path, const std::string &name);
+
 // busctl against the private system bus only — the address is always
 // explicit, so nothing can ever reach the machine's bus.
 std::string busctl(const char *verb, const char *name, const char *path, const char *interface, const char *member);
@@ -634,9 +638,40 @@ bool shot_landed(const char *name);
 // kit's fixed panel metrics. Keep in sync with the panel and
 // UiTheme.qml — the phase aims its clicks by these numbers and
 // cross-checks each against the screenshot's bands before clicking.
-inline constexpr int settings_panel = 566;
-
 inline constexpr int settings_pad = 10;     // the kit's panelPadding
+
+// The most a tab's share of the row is (SettingsPanel.qml's tabShare): wide
+// enough for the longest built-in name, "Shortcuts", without eliding. The
+// card is as wide as its shown tabs need, so the tabs are always the one row.
+inline constexpr int settings_tab_w = 78;
+
+// The most width the card has beside the toolbar's strip on the right edge:
+// an edge margin from the output's left side and the gap from the strip
+// (StripLayout.roomBeside). More tabs than it holds narrow every share.
+inline constexpr int settings_room = strip_left - beside_gap - toolbar_margin;
+
+// The card's width with `tabs` tabs: what they need, no more than the room.
+constexpr int settings_panel_width(int tabs) {
+	int wanted = tabs * settings_tab_w + 2 * settings_pad;
+	return wanted < settings_room ? wanted : settings_room;
+}
+
+// One tab's share of the row of `tabs`: the card's width less its padding,
+// split equally.
+constexpr double settings_tab_share(int tabs) {
+	return double(settings_panel_width(tabs) - 2 * settings_pad) / tabs;
+}
+
+// What a row keeps at its right for its control, a switch or a dot, and the
+// row's inset around it.
+inline constexpr int settings_control_w = 48;
+
+// The label columns of a settings row in a card of `tabs` tabs: everything
+// left of the switches and dots, so a band scan sees the text and not the
+// controls.
+constexpr int settings_label_width(int tabs) {
+	return settings_panel_width(tabs) - 2 * settings_pad - settings_control_w;
+}
 
 inline constexpr int settings_gap = 6;      // the kit's panelSpacing
 
@@ -652,21 +687,19 @@ inline constexpr int settings_footer = 2 * settings_detail + 2; // the two file 
 
 inline constexpr int settings_switch_w = 38; // PanelSwitch's width
 
-// Shortcuts, Gestures, Session, Toolbar, Bar, Input, then one tab per plugin
-// that declares settings (docs/intents/shell/plugins.md): canvas.notifications
-// is the built-in one that does.
-inline constexpr int settings_tabs = 7;
+// Shortcuts, Gestures, Session, Toolbar, Bar, Input, then one tab per page a
+// plugin contributes, then Plugins while any plugin declares settings
+// (docs/intents/shell/plugins.md): canvas.remote contributes Remote, and
+// canvas.notifications is the built-in plugin that declares settings.
+inline constexpr int settings_tabs = 8;
+
+inline constexpr int settings_panel = settings_panel_width(settings_tabs);
 
 // The tabs' places in that row.
 inline constexpr int settings_session_tab = 2;
 inline constexpr int settings_input_tab = 5;
-inline constexpr int settings_plugins_tab = 6;
-
-// The kit lays the tabs in one row of equal shares (PanelTabs.qml); the
-// card is wide enough that no label has to elide.
-inline constexpr int settings_tab_cols = settings_tabs;
-
-inline constexpr int settings_tab_w = (settings_panel - 2 * settings_pad) / settings_tab_cols;
+inline constexpr int settings_remote_tab = 6;
+inline constexpr int settings_plugins_tab = 7;
 
 inline constexpr int settings_tabs_h = settings_row;
 
@@ -675,8 +708,8 @@ inline constexpr int settings_tabs_h = settings_row;
 int settings_section_height(int plain, int detailed);
 
 // Where PanelCard puts the settings card's left edge, beside the toolbar
-// strip on the right edge or the left one.
-int settings_card_left(bool left_edge);
+// strip on the right edge or the left one, for a card of `tabs` tabs.
+int settings_card_left(bool left_edge, int tabs = settings_tabs);
 
 // The settings card's height with `column` of tab content in it: the
 // padding, the tabs, the content, the separator and the footer.
@@ -687,26 +720,42 @@ int settings_card_top(int height, double level);
 // The band whose centre is nearest `y`, or end() when there is none.
 std::vector<Band>::const_iterator settings_band_at(const std::vector<Band> &bands, double y);
 
-// Tab `i`'s centre in output coordinates: equal shares, at most four to a
-// row, spread over as many rows as that takes (PanelTabs.qml).
-std::pair<double, double> settings_tab_point(int i, int card_y);
+// Tab `i`'s centre in output coordinates in a card of `tabs` tabs: the tabs
+// are one row of equal shares (PanelTabs.qml).
+std::pair<double, double> settings_tab_point(int i, int card_y, int tabs = settings_tabs);
 
-// The tab row's chosen tab, read off the shot: the one tab whose fill is
-// the accent's tint while every other tab shows the panel's own colour.
-// -1 when the row does not show exactly one chosen tab.
-int settings_chosen_tab(cairo_surface_t *s, int card_y);
+// The tab row's chosen tab among `tabs`, read off the shot: the one tab
+// whose fill is the accent's tint while every other tab shows the panel's
+// own colour. -1 when the row does not show exactly one chosen tab.
+int settings_chosen_tab(cairo_surface_t *s, int card_y, int tabs = settings_tabs);
 
-// A PanelSwitch whose row is centred on `y`: on, its track is the accent
-// at the end the knob left; off, the track's grey at that end.
-bool settings_switch_is(cairo_surface_t *s, double y, bool on);
+// Every tab label of a row of `tabs` inside its own share, with a pixel of
+// air each side: a label that outgrew its cell would run into its
+// neighbour's, and a long name or one tab more must elide instead.
+bool settings_tab_labels_within_cells(cairo_surface_t *s, int card_y,
+	int tabs = settings_tabs);
+
+// The Plugins tab's column of content: what canvas.notifications declares,
+// the Popups group (three rows) and the History group (one)
+// (docs/intents/shell/plugins.md). Keep in sync with its manifest.
+int settings_plugins_column();
+
+// A PanelSwitch whose row is centred on `y` in a card of `tabs` tabs: on,
+// its track is the accent at the end the knob left; off, the track's grey
+// at that end.
+bool settings_switch_is(cairo_surface_t *s, double y, bool on, int tabs = settings_tabs);
+
+// The card's left and right edges (the right one exclusive) read off the shot
+// along its top padding, where its fill runs unbroken from border to border;
+// {-1, -1} when no card shows.
+std::pair<int, int> settings_card_span(cairo_surface_t *s, int card_y);
 
 // A PanelSwitch whose centre is at (`centre`, `y`), in any card: the same
 // reading, for a switch the settings card does not hold.
 bool switch_is(cairo_surface_t *s, double centre, double y, bool on);
 
-// The label columns of a settings row: everything left of the switches and
-// dots, so a band scan sees the text and not the controls.
-inline constexpr int settings_label_w = settings_panel - 2 * settings_pad - 48;
+// The label columns of the card's rows with the built-in tabs.
+inline constexpr int settings_label_w = settings_label_width(settings_tabs);
 
 // True while the bar surface remembered last is still the bar: a reload
 // makes a new one, and the count of bar surfaces made only grows, where
@@ -715,6 +764,10 @@ bool settings_shell_kept();
 
 // The shell reloaded since watch_remember_bar(), its bar up again.
 bool shell_reloaded();
+
+// What the running shell has logged, read with `qs log` for the process that
+// owns the bar; empty when the bar is not up.
+std::string shell_log();
 
 // The weather state fetches once as it starts (the first widget or panel
 // to need it), so the curl stand-in's calls for wttr.in count the times
@@ -852,6 +905,8 @@ std::vector<harness::Step> socket_steps();
 std::vector<harness::Step> settings_steps();
 std::vector<harness::Step> appbar_steps();
 std::vector<harness::Step> plugin_settings_steps();
+std::vector<harness::Step> settings_pages_steps();
+std::vector<harness::Step> remote_page_steps();
 std::vector<harness::Step> appbar_hover_steps();
 std::vector<harness::Step> screenshots_steps();
 std::vector<harness::Step> shared_steps();

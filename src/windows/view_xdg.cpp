@@ -188,6 +188,7 @@ void XdgView::anchor_resize() {
 }
 
 void XdgView::handle_xdg_commit() {
+	handle_icon_commit();
 	if (wlr->base->initial_commit) {
 		wlr_xdg_toplevel_set_wm_capabilities(wlr,
 			WLR_XDG_TOPLEVEL_WM_CAPABILITIES_MAXIMIZE

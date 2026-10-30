@@ -2,11 +2,12 @@
 # Packaging suite: the default-session tool against fake roots, one per
 # supported display manager; the install flow against stub sudo and package
 # managers; package.sh against stub builds; every tool's --help;
-# tools/version.sh on scratch repositories; check-lock-pam.sh on scratch
-# package roots. Every check prints a PASS/FAIL line; the script exits
-# non-zero if any check failed. No check installs anything, builds anything
-# or runs a real sudo. Fake roots and stubs live under $CANVAS_TMP (default:
-# the repo's git-ignored tmp/).
+# tools/version.sh on scratch repositories; check-lock-pam.sh and
+# check-remote-program.sh on scratch package roots; the programs the packages
+# run by name, in their run-time dependencies. Every check prints a PASS/FAIL
+# line; the script exits non-zero if any check failed. No check installs
+# anything, builds anything or runs a real sudo. Fake roots and stubs live
+# under $CANVAS_TMP (default: the repo's git-ignored tmp/).
 set -uo pipefail
 
 T=$(cd "$(dirname "$0")" && pwd -P)
@@ -695,6 +696,56 @@ lacks() { # lacks <regex> <file>
 	! grep -q "$1" "$2"
 }
 check "check-lock-pam.sh: the unreadable-manifest message has no traceback" lacks Traceback "$S/out"
+
+# check-remote-program.sh reads the program's name from the Remote page's own
+# script and finds it in a bin directory of the package root, whatever the prefix
+RP=$REPO/packaging/check-remote-program.sh
+R=$S/remoteprogram
+remote_pkg() { # remote_pkg <name> <prefix> — a package root with the real page script and the program under <prefix>
+	local r=$R/$1
+	rm -rf "$r"
+	mkdir -p "$r$2/share/wayland-canvas/plugins/canvas.remote" "$r$2/bin"
+	cp "$REPO/plugins/canvas.remote/accounts.js" "$r$2/share/wayland-canvas/plugins/canvas.remote/"
+	printf '#!/bin/sh\n' >"$r$2/bin/wayland-canvas-remote"
+	chmod 755 "$r$2/bin/wayland-canvas-remote"
+	echo "$r"
+}
+rp=$(remote_pkg shipped /usr)
+run_check "check-remote-program.sh: the page's program in the package passes" 'wayland-canvas-remote is in the package' "$RP" "$rp"
+rp=$(remote_pkg prefix /opt/canvas)
+run_check "check-remote-program.sh: no prefix is hard-coded" 'is in the package' "$RP" "$rp"
+rp=$(remote_pkg missing /usr)
+rm "$rp/usr/bin/wayland-canvas-remote"
+run_check "check-remote-program.sh: a program the package lacks fails" 'wayland-canvas-remote, which the package does not install' \
+	fails_with "$RP" "$rp"
+rp=$(remote_pkg unrunnable /usr)
+chmod 644 "$rp/usr/bin/wayland-canvas-remote"
+run_check "check-remote-program.sh: a program that cannot run fails" 'does not install' fails_with "$RP" "$rp"
+rp=$(remote_pkg renamed /usr)
+sed -i 's|^var program = "wayland-canvas-remote"|var program = "wayland-canvas-remote-two"|' \
+	"$rp/usr/share/wayland-canvas/plugins/canvas.remote/accounts.js"
+run_check "check-remote-program.sh: the name comes from the page" 'wayland-canvas-remote-two, which the package does not install' \
+	fails_with "$RP" "$rp"
+rp=$(remote_pkg nameless /usr)
+sed -i 's|^var program = |var command = |' "$rp/usr/share/wayland-canvas/plugins/canvas.remote/accounts.js"
+run_check "check-remote-program.sh: a page that names no program fails" 'has no line var program' fails_with "$RP" "$rp"
+rp=$(remote_pkg nopage /usr)
+rm -r "$rp/usr/share/wayland-canvas/plugins"
+run_check "check-remote-program.sh: no page script fails" 'found 0' fails_with "$RP" "$rp"
+rp=$(remote_pkg twopages /usr)
+mkdir -p "$rp/opt/plugins/canvas.remote"
+cp "$rp/usr/share/wayland-canvas/plugins/canvas.remote/accounts.js" "$rp/opt/plugins/canvas.remote/"
+run_check "check-remote-program.sh: two page scripts fail" 'found 2' fails_with "$RP" "$rp"
+
+# The programs the remote desktops run by name are no library any list of
+# linked libraries finds, so the package definitions name them: ssh for Remote
+# Login, and secret-tool, which the Remote page runs, for the keyring
+arch_depends() { bash -c 'source "$1" && printf "%s\n" "${depends[@]}"' _ "$REPO/packaging/PKGBUILD"; }
+lists_arch_dependency() { arch_depends | grep -qx -- "$1"; }
+check "PKGBUILD: depends on openssh, whose ssh reaches the Mac" lists_arch_dependency openssh
+check "PKGBUILD: depends on libsecret, whose secret-tool keeps the passwords" lists_arch_dependency libsecret
+check "control: Depends names openssh-client" has_line "$REPO/packaging/debian/control" '^Depends:.*[ ,]openssh-client\(,\|$\)'
+check "control: Depends names libsecret-tools" has_line "$REPO/packaging/debian/control" '^Depends:.*[ ,]libsecret-tools\(,\|$\)'
 
 echo "$passes passed, $fails failed"
 rm -rf "$S"

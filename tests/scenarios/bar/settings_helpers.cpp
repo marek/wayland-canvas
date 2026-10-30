@@ -49,9 +49,9 @@ int settings_card_top(int height, double level) {
 // Where PanelCard puts the card: level with the gear button, clamped
 // inside the output, one margin beside the strip on whichever edge the
 // toolbar sits.
-int settings_card_left(bool left_edge) {
+int settings_card_left(bool left_edge, int tabs) {
 	return left_edge ? toolbar_margin + toolbar_button + beside_gap
-		: strip_left - beside_gap - settings_panel;
+		: strip_left - beside_gap - settings_panel_width(tabs);
 }
 
 std::vector<Band>::const_iterator settings_band_at(const std::vector<Band> &bands,
@@ -68,18 +68,16 @@ std::vector<Band>::const_iterator settings_band_at(const std::vector<Band> &band
 	return best;
 }
 
-std::pair<double, double> settings_tab_point(int i, int card_y) {
-	int column = i % settings_tab_cols;
-	int row = i / settings_tab_cols;
-	return {settings_card_x + settings_pad + settings_tab_w * (column + 0.5),
-		card_y + settings_pad + row * settings_row + settings_row / 2.0};
+std::pair<double, double> settings_tab_point(int i, int card_y, int tabs) {
+	return {settings_card_x + settings_pad + settings_tab_share(tabs) * (i + 0.5),
+		card_y + settings_pad + settings_row / 2.0};
 }
 
-int settings_chosen_tab(cairo_surface_t *s, int card_y) {
+int settings_chosen_tab(cairo_surface_t *s, int card_y, int tabs) {
 	int chosen = -1;
-	for (int i = 0; i < settings_tabs; i++) {
+	for (int i = 0; i < tabs; i++) {
 		// The tint is read above the label, where no glyph is.
-		auto [cx, cy] = settings_tab_point(i, card_y);
+		auto [cx, cy] = settings_tab_point(i, card_y, tabs);
 		int x = int(cx);
 		int y = int(cy) - settings_row / 2 + 4;
 		bool tint = pixel_is(s, x, y, selected_dark);
@@ -94,13 +92,56 @@ int settings_chosen_tab(cairo_surface_t *s, int card_y) {
 	return chosen;
 }
 
+bool settings_tab_labels_within_cells(cairo_surface_t *s, int card_y, int tabs) {
+	double share = settings_tab_share(tabs);
+	int width = int(share);
+	for (int i = 0; i < tabs; i++) {
+		auto [cx, cy] = settings_tab_point(i, card_y, tabs);
+		std::vector<Run> runs = bar_runs(s,
+			{int(cx - share / 2.0), int(cy - settings_row / 2.0), width, settings_row});
+		if (runs.empty()) {
+			return false;
+		}
+		if (runs.front().x0 < 1 || runs.back().x1 > width - 1) {
+			return false;
+		}
+	}
+	return true;
+}
+
+std::pair<int, int> settings_card_span(cairo_surface_t *s, int card_y) {
+	// Inside the top border, in the padding above the tabs: nothing but fill.
+	int y = card_y + 3;
+	int best_left = -1, best_right = -1, left = -1;
+	for (int x = 0; x <= screen_w; x++) {
+		bool fill = x < screen_w && pixel_is(s, x, y, shell_bg_dark);
+		if (fill && left < 0) {
+			left = x;
+		} else if (!fill && left >= 0) {
+			if (x - left > best_right - best_left) {
+				best_left = left;
+				best_right = x;
+			}
+			left = -1;
+		}
+	}
+	// The fill stops at the border one pixel in from each edge.
+	return best_left < 0 ? std::pair{-1, -1} : std::pair{best_left - 1, best_right + 1};
+}
+
+int settings_plugins_column() {
+	return settings_section_height(0, 3)
+		+ settings_section_height(0, 1)
+		+ settings_gap;
+}
+
 bool switch_is(cairo_surface_t *s, double centre, double y, bool on) {
 	return on ? pixel_is(s, int(centre - 10), int(y), accent_dark)
 		: pixel_is(s, int(centre + 10), int(y), track_dark);
 }
 
-bool settings_switch_is(cairo_surface_t *s, double y, bool on) {
-	double centre = settings_card_x + settings_pad + settings_panel
+bool settings_switch_is(cairo_surface_t *s, double y, bool on, int tabs) {
+	double centre = settings_card_x + settings_pad + settings_panel_width(tabs)
 		- 2 * settings_pad - 8 - settings_switch_w / 2.0;
 	return switch_is(s, centre, y, on);
 }
@@ -111,6 +152,23 @@ bool settings_shell_kept() {
 
 bool shell_reloaded() {
 	return bar_layer() != nullptr && bar_surfaces_made != bar_surfaces_remembered;
+}
+
+std::string shell_log() {
+	wl_client *bar = bar_client();
+	if (bar == nullptr) {
+		return {};
+	}
+	// The bar's client is the shell process; runs side by side each have their own.
+	pid_t pid = 0;
+	wl_client_get_credentials(bar, &pid, nullptr, nullptr);
+	std::string text = std::to_string(pid);
+	const char *const argv[] = {"qs", "log", "--pid", text.c_str(), static_cast<const char *>(nullptr)};
+	Spawned child = spawn(argv);
+	if (child.pid <= 0) {
+		return {};
+	}
+	return child_output(child, 10);
 }
 
 int weather_fetch_count() {

@@ -41,6 +41,8 @@ public:
 	void cancel();
 	// `view` is going: it leaves the entries.
 	void forget(View &view);
+	// `view`'s icon changed: a panel that is open draws it again.
+	void window_changed(View &view);
 
 	bool active() const { return active_; }
 	// The panel is on screen: false while a quick Alt+Tab is still within

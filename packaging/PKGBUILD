@@ -10,6 +10,8 @@ arch=('x86_64')
 license=('Apache-2.0')
 options=('!debug')
 install=wayland-canvas.install
+# ffmpeg and openssh are run, not linked (recordings; Remote Login for remote
+# desktops), and libsecret is run as well as linked, for secret-tool
 depends=(
 	'cairo'
 	'ffmpeg'
@@ -21,10 +23,13 @@ depends=(
 	'libglvnd'
 	'libinput'
 	'librsvg'
+	'libsecret'
 	'libstdc++'
 	'libxcb'
 	'libxkbcommon'
 	'mesa'
+	'openssh'
+	'openssl'
 	'pango'
 	'pixman'
 	'seatd'
@@ -33,6 +38,7 @@ depends=(
 	'wayland'
 	'xcb-util-errors'
 	'xcb-util-wm'
+	'zlib'
 )
 optdepends=('xorg-xwayland: X11 applications'
 	'quickshell: the top bar (started automatically when qs is on PATH)'
@@ -59,6 +65,9 @@ makedepends=(
 	'glib2'
 	'json-glib'
 	'sqlite'
+	'libsecret'
+	'openssl'
+	'zlib'
 	'systemd-libs'
 	'libxcb'
 	'xcb-util-errors'
@@ -82,4 +91,5 @@ package() {
 	DESTDIR="$pkgdir" meson install -C build --skip-subprojects=wlroots
 	install -Dm644 LICENSE "$pkgdir/usr/share/licenses/$pkgname/LICENSE"
 	packaging/check-lock-pam.sh "$pkgdir"
+	packaging/check-remote-program.sh "$pkgdir"
 }

@@ -20,6 +20,9 @@ public:
 	Focus(const Focus &) = delete;
 	Focus &operator=(const Focus &) = delete;
 
+	void init();
+	void finish();
+
 	View *focused_view() const { return view_; }
 	// The keyboard-interactive layer surface that holds the keyboard: the
 	// focused window has it when this is nullptr.
@@ -74,6 +77,9 @@ public:
 	void forget(View &view);
 	void forget(LayerSurface &layer);
 
+	// Every move of the keyboard goes through here. A seat grab that holds the
+	// keyboard in place (an xdg popup's) swallows the move, so the keyboard
+	// goes to the last target when the grab ends.
 	void focus_keyboard(wlr_surface *surface);
 	// A shell surface that takes the keyboard, on map or by a click, gets it
 	// and is recorded as the holder, so the keyboard goes back to the window
@@ -90,6 +96,9 @@ private:
 	// in sight on one of `screens`; none for no screens.
 	View *last_used_on(uint32_t screens) const;
 
+	void handle_keyboard_grab_end();
+	void handle_target_destroy();
+
 	Server &server_;
 	View *view_ = nullptr;
 	LayerSurface *layer_ = nullptr;
@@ -97,4 +106,6 @@ private:
 	// Every mapped window, most recently focused first; one never focused
 	// follows those that were.
 	std::vector<View *> used_;
+	wlr_surface *keyboard_target_ = nullptr; // what focus_keyboard last asked for
+	Listener keyboard_grab_end_, target_destroy_;
 };

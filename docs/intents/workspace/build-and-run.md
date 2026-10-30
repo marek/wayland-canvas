@@ -19,7 +19,9 @@ A C++26 compiler — LLVM's clang, selected by
    (wayland, wayland-protocols, libdrm, gbm/EGL/GLES2, libinput, libseat,
    xkbcommon, pixman, libdisplay-info, hwdata); cairo and pango
    (decorations, launcher); librsvg and glib (icons); json-glib
-   (the control socket); sqlite3 (the usage store the bar reads). Optional: `qs` (Quickshell) for the autostarted
+   (the control socket); sqlite3 (the usage store the bar reads); OpenSSL's
+   libcrypto and zlib (the remote session's login and picture) and libsecret
+   (its passwords). Optional: `qs` (Quickshell) for the autostarted
    top bar ([../shell/bar.md](../shell/bar.md)).
 
 ### Build
@@ -36,7 +38,7 @@ A C++26 compiler — LLVM's clang, selected by
 | Tests that cannot run | a test missing a program — `foot` or `grim` for any scenario; `qs`, `dbus-daemon`, PipeWire's daemon and tools, `notify-send` or the dbusmock stand-ins for the bar and session scenarios; Qt 6's `qmltestrunner` for the notes' file test — is registered all the same, as a test that exits 77 and says what is missing. `meson test` reports it as SKIP (`-v` prints the reason), `meson setup` lists it under "Skipped tests", and `tools/check.sh` names it with its reason in the suite's "passed" line, so a test that did not run is never counted as passed |
 | Xwayland | every build has it: wlroots must be built with Xwayland, and configuring stops with a message naming that when the wlroots in use lacks it. A machine without the Xwayland program still runs the compositor, which says so once at start ([../windows/x11.md](../windows/x11.md)) |
 | Packages | `tools/package.sh` builds both formats; `ninja -C build packages` / `package-arch` / `package-deb` are the same thing through meson. Artifacts land in `dist/` at the repo root (ignored) ([packaging.md](packaging.md) owns the formats and the guarantees) |
-| Nix | `nix build` builds the compositor against nixpkgs' own wlroots 0.20 and runs the unit suite in its check phase — the packaging suite drives the Arch and Debian install flows and the scenarios need a display; `nix develop` is a shell with the same inputs. The flake names every library meson asks for, the optional logind one included, installs everything under its own prefix, wraps the installed binary with `qs` and `ffmpeg` on its PATH (the compositor starts the bar and the recorder by those names), and takes the untagged version from its revision ([packaging.md](packaging.md)) |
+| Nix | `nix build` builds the compositor against nixpkgs' own wlroots 0.20 and runs the unit suite in its check phase — the packaging suite drives the Arch and Debian install flows and the scenarios need a display; `nix develop` is a shell with the same inputs. The flake names every library meson asks for, the optional logind one included, installs everything under its own prefix, wraps the installed binary with `qs`, `ffmpeg` and `secret-tool` on its PATH (the compositor starts the bar and the recorder by those names, and the Remote page the bar shows runs `secret-tool`), wraps `wayland-canvas-remote` with `ssh` on its PATH (the session runs it by name, from wherever it was started), and takes the untagged version from its revision ([packaging.md](packaging.md)) |
 
 ### Running
 

@@ -50,9 +50,11 @@
             libdrm
             libinput
             librsvg
+            libsecret # the remote session's password, from the keyring
             libxcb # X11 windows through Xwayland
             libxcb-wm # xcb_ewmh.h, which wlroots' xwayland.h includes
             libxkbcommon
+            openssl # libcrypto: Apple's login for remote desktops
             pango
             pixman
             sqlite
@@ -60,6 +62,7 @@
             wayland
             wayland-protocols
             wlroots_0_20
+            zlib # the remote picture's zlib and ZRLE encodings
           ];
 
           # The suites a build can run: the packaging suite drives the Arch and
@@ -74,10 +77,15 @@
           '';
 
           # The compositor starts the bar's `qs` and the recorder's `ffmpeg` by
-          # name (config.h), so the wrapper puts both on its PATH.
+          # name (config.h), and the Remote page that bar shows runs libsecret's
+          # `secret-tool`, so the wrapper puts all three on its PATH. The remote
+          # session runs `ssh` by name from wherever it was started, so it has
+          # a wrapper of its own.
           postFixup = ''
             wrapProgram $out/bin/wayland-canvas \
-              --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.ffmpeg pkgs.quickshell ]}
+              --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.ffmpeg pkgs.libsecret pkgs.quickshell ]}
+            wrapProgram $out/bin/wayland-canvas-remote \
+              --prefix PATH : ${pkgs.lib.makeBinPath [ pkgs.openssh ]}
           '';
 
           meta = {

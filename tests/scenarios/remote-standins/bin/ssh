@@ -1,0 +1,610 @@
+#!/usr/bin/python3
+"""A stand-in ssh for the remote-desktop scenarios: it reaches the stand-in Mac.
+
+Put first on PATH with CANVAS_STANDIN_MAC naming the world file mac.py serves.
+README.md beside this folder says what it answers.
+"""
+
+import json
+import os
+import re
+import select
+import shlex
+import signal
+import socket
+import sys
+import time
+
+# the folder holding mac_world.py is the repository's: no bytecode is left in it
+sys.dont_write_bytecode = True
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.realpath(__file__)), ".."))
+import mac_world  # noqa: E402
+
+OPTIONS_WITH_ARGUMENT = set("BbcDEeFIiJLlmOopQRSWw")
+MASTER_TOKENS = ("yes", "ask", "auto", "autoask")
+TUNNEL_TARGETS = ("localhost:5900", "127.0.0.1:5900")
+SW_VERS = {
+    "ProductName": "macOS",
+    "ProductVersion": "15.7.7",
+    "BuildVersion": "24G720",
+}
+SW_VERS_FLAGS = {
+    "-productName": "ProductName",
+    "-productVersion": "ProductVersion",
+    "-buildVersion": "BuildVersion",
+}
+REFUSAL = "Permission denied (publickey)."
+EXIT_REFUSED = 255
+EXIT_NOT_FOUND = 127
+MASTER_POLL = 0.2
+TOUCH_PERIOD = 1.0
+PIPE_CHUNK = 65536
+WORLD_POLL = 0.05
+SCRIPT_MARKER = "// wayland-canvas-remote: "
+QUIET_SECONDS = 2
+ACCESSIBILITY_REFUSAL = "Accessibility is not granted to the SSH side"
+AX_UNSUPPORTED = -25205
+DURATION_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
+
+
+class Invocation:
+    def __init__(self):
+        self.flags = set()
+        self.options = {}
+        self.control_op = None
+        self.control_path = None
+        self.forward = None
+        self.login = None
+        self.destination = None
+        self.command = []
+
+
+def die(message, status=EXIT_REFUSED):
+    print(message, file=sys.stderr, flush=True)
+    sys.exit(status)
+
+
+def parse(argv):
+    inv = Invocation()
+    position = parse_options(inv, argv, 0)
+    if position < len(argv):
+        inv.destination = argv[position]
+        # options may follow the host, as OpenSSH reads them
+        position = parse_options(inv, argv, position + 1)
+    inv.command = argv[position:]
+    return inv
+
+
+def parse_options(inv, argv, position):
+    while position < len(argv):
+        arg = argv[position]
+        if arg == "--":
+            return position + 1
+        if not arg.startswith("-") or arg == "-":
+            return position
+        position += 1
+        cluster = arg[1:]
+        for offset, letter in enumerate(cluster):
+            if letter not in OPTIONS_WITH_ARGUMENT:
+                inv.flags.add(letter)
+                continue
+            value = cluster[offset + 1 :]
+            if not value:
+                if position >= len(argv):
+                    die(f"option requires an argument -- {letter}", 255)
+                value = argv[position]
+                position += 1
+            record_option(inv, letter, value)
+            break
+    return position
+
+
+def record_option(inv, letter, value):
+    if letter == "o":
+        key, setting = re.match(r"\s*(\S+?)\s*(?:=|\s)\s*(.*)$", value, re.S).groups()
+        inv.options[key.lower()] = setting.strip()
+    elif letter == "O":
+        inv.control_op = value
+    elif letter == "S":
+        inv.control_path = value
+    elif letter == "W":
+        inv.forward = value
+    elif letter == "l":
+        inv.login = value
+
+
+def control_path(inv):
+    path = inv.control_path or inv.options.get("controlpath")
+    return None if path in (None, "none") else path
+
+
+def master_mode(inv):
+    if "M" in inv.flags:
+        return "yes"
+    setting = inv.options.get("controlmaster", "no").lower()
+    return setting if setting in MASTER_TOKENS else "no"
+
+
+def persist_seconds(inv):
+    setting = inv.options.get("controlpersist", "no").lower()
+    if setting in ("no", "false"):
+        return None
+    if setting in ("yes", "true", "0"):
+        return 0
+    unit = DURATION_UNITS.get(setting[-1:], None)
+    try:
+        return int(setting[:-1] if unit else setting) * (unit or 1)
+    except ValueError:
+        return 0
+
+
+def read_world():
+    path = os.environ.get("CANVAS_STANDIN_MAC")
+    if not path:
+        die("ssh: CANVAS_STANDIN_MAC is not set")
+    try:
+        return path, mac_world.read_world(path)
+    except (OSError, ValueError) as error:
+        die(f"ssh: cannot read the stand-in world {path}: {error}")
+
+
+# The control master
+
+
+def master_pid(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            pid = int(handle.read().strip())
+        os.kill(pid, 0)
+    except (OSError, ValueError):
+        return None
+    return pid
+
+
+def write_control(path, pid):
+    try:
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write(f"{pid}\n")
+    except OSError as error:
+        die(f"unix_listener: cannot bind to path {path}: {error.strerror}")
+
+
+def owns_control(path):
+    try:
+        with open(path, encoding="utf-8") as handle:
+            return int(handle.read().strip()) == os.getpid()
+    except (OSError, ValueError):
+        return False
+
+
+def touch_control(path):
+    if path and master_pid(path):
+        try:
+            os.utime(path)
+        except OSError:
+            pass
+
+
+def run_master(path, idle, quiet):
+    # the master lives until -O exit removes its control file, a signal, or the idle limit
+    stopped = []
+    for number in (signal.SIGTERM, signal.SIGINT, signal.SIGHUP):
+        signal.signal(number, lambda received, frame: stopped.append(received))
+    while not stopped:
+        time.sleep(MASTER_POLL)
+        if not owns_control(path):
+            break
+        try:
+            quiet_for = time.time() - os.stat(path).st_mtime
+        except OSError:
+            break
+        if idle and quiet_for > idle:
+            break
+    if owns_control(path):
+        os.unlink(path)
+        if stopped and not quiet:
+            die(f"Killed by signal {stopped[0]}.")
+    sys.exit(0)
+
+
+def daemonize_master(path, idle):
+    pid = os.fork()
+    if pid:
+        write_control(path, pid)
+        return
+    os.setsid()
+    devnull = os.open(os.devnull, os.O_RDWR)
+    for descriptor in (0, 1, 2):
+        os.dup2(devnull, descriptor)
+    run_master(path, idle, True)
+
+
+def control_request(inv, path):
+    if not path:
+        die("Control socket not set: no ControlPath")
+    pid = master_pid(path)
+    operation = inv.control_op
+    if pid is None:
+        die(f"Control socket connect({path}): No such file or directory")
+    if operation == "check":
+        print(f"Master running (pid={pid})", file=sys.stderr)
+        sys.exit(0)
+    if operation in ("exit", "stop"):
+        os.unlink(path)
+        os.kill(pid, signal.SIGTERM)
+        print("Exit request sent." if operation == "exit" else "Stop listening request sent.", file=sys.stderr)
+        sys.exit(0)
+    sys.exit(0)
+
+
+def become_master(inv, path):
+    mode = master_mode(inv)
+    if not path or mode == "no":
+        return
+    if master_pid(path):
+        if mode in ("yes", "ask"):
+            print(f"ControlSocket {path} already exists, disabling multiplexing", file=sys.stderr, flush=True)
+        return
+    idle = persist_seconds(inv)
+    if idle is not None:
+        daemonize_master(path, idle)
+        return
+    write_control(path, os.getpid())
+
+
+def background(inv, path):
+    # -f: the caller gets its prompt back once the master is registered
+    ready_read, ready_write = os.pipe()
+    if os.fork():
+        os.close(ready_write)
+        os.read(ready_read, 1)
+        os._exit(0)
+    os.close(ready_read)
+    os.setsid()
+    descriptor = os.open(os.devnull, os.O_RDONLY)
+    os.dup2(descriptor, 0)
+    become_master(inv, path)
+    os.write(ready_write, b"1")
+    os.close(ready_write)
+
+
+# What the Mac answers
+
+
+def tunnel(world_path, target, control):
+    host, _, port = target.rpartition(":")
+    refused = "channel 0: open failed: connect failed: Connection refused\nstdio forwarding failed"
+    if target not in TUNNEL_TARGETS:
+        die(refused)
+    try:
+        with open(world_path + ".port", encoding="utf-8") as handle:
+            mac_port = int(handle.read().strip())
+        link = socket.create_connection(("127.0.0.1", mac_port))
+    except (OSError, ValueError):
+        die(refused)
+    signal.signal(signal.SIGTERM, lambda number, frame: die(f"Killed by signal {number}."))
+    stdin_open = True
+    last_touch = 0.0
+    try:
+        while True:
+            waiting = [link] + ([0] if stdin_open else [])
+            ready, _, _ = select.select(waiting, [], [], TOUCH_PERIOD)
+            if control and time.monotonic() - last_touch >= TOUCH_PERIOD:
+                touch_control(control)
+                last_touch = time.monotonic()
+            if link in ready:
+                data = link.recv(PIPE_CHUNK)
+                if not data:
+                    return
+                write_all(1, data)
+            if 0 in ready:
+                data = os.read(0, PIPE_CHUNK)
+                if data:
+                    link.sendall(data)
+                    continue
+                stdin_open = False
+                link.shutdown(socket.SHUT_WR)
+    except ConnectionError:
+        die("Connection to the stand-in Mac was reset")
+
+
+def write_all(descriptor, data):
+    view = memoryview(data)
+    while view:
+        try:
+            view = view[os.write(descriptor, view) :]
+        except BrokenPipeError:
+            sys.exit(EXIT_REFUSED)
+
+
+def pasteboard_paths(world_path):
+    return world_path + ".pasteboard", world_path + ".pasteboard.seed"
+
+
+def pbpaste(world_path, world):
+    seed = world.get("pasteboard")
+    text, seed_path = pasteboard_paths(world_path)
+    try:
+        with open(seed_path, encoding="utf-8") as handle:
+            stored_seed = json.load(handle)
+        with open(text, "rb") as handle:
+            stored = handle.read()
+    except (OSError, ValueError):
+        stored = None
+        stored_seed = None
+    if stored is not None and stored_seed == seed:
+        write_all(1, stored)
+        return
+    write_all(1, (seed or "").encode("utf-8"))
+
+
+def pbcopy(world_path, world):
+    data = sys.stdin.buffer.read()
+    text, seed_path = pasteboard_paths(world_path)
+    with open(text, "wb") as handle:
+        handle.write(data)
+    with open(seed_path, "w", encoding="utf-8") as handle:
+        json.dump(world.get("pasteboard"), handle)
+
+
+def sw_vers(words):
+    if len(words) == 1:
+        for key, value in SW_VERS.items():
+            print(f"{key}:\t\t{value}")
+        return 0
+    key = SW_VERS_FLAGS.get(words[1]) if len(words) == 2 else None
+    if key is None:
+        print("Usage: sw_vers [-productName|-productVersion|-buildVersion]", file=sys.stderr)
+        return 1
+    print(SW_VERS[key])
+    return 0
+
+
+def run_command(world_path, world, command, control):
+    words = shlex.split(" ".join(command))
+    while words and "=" in words[0] and not words[0].startswith(("-", "=")):
+        words = words[1:]
+    if not words:
+        return 0
+    name = words[0].removeprefix("/usr/bin/")
+    if name == "sw_vers":
+        return sw_vers([name] + words[1:])
+    if name == "pbpaste":
+        pbpaste(world_path, world)
+        return 0
+    if name == "pbcopy":
+        pbcopy(world_path, world)
+        return 0
+    if name == "osascript":
+        return osascript(world_path, words[1:], control)
+    print(f"zsh:1: command not found: {words[0]}", file=sys.stderr)
+    return EXIT_NOT_FOUND
+
+
+# The Mac's scripts
+
+
+def osascript(world_path, words, control):
+    """`osascript -l JavaScript - <argument>...`: the script is on stdin, and runs once it has
+    been read to its end, as on the Mac. Its first line names it."""
+    arguments = osascript_arguments(words)
+    script = sys.stdin.buffer.read().decode("utf-8", "replace")
+    first = script.split("\n", 1)[0].rstrip("\r")
+    handler = SCRIPTS.get(first.removeprefix(SCRIPT_MARKER)) if first.startswith(SCRIPT_MARKER) else None
+    if handler is None:
+        print(f"osascript: the stand-in does not know the script that starts {first[:60]!r}", file=sys.stderr)
+        return 1
+    return handler(world_path, arguments, control)
+
+
+def osascript_arguments(words):
+    language = None
+    position = 0
+    while position < len(words) and words[position] != "-":
+        if words[position] != "-l" or position + 1 >= len(words):
+            break
+        language = words[position + 1]
+        position += 2
+    if language != "JavaScript" or position >= len(words) or words[position] != "-":
+        die("osascript: the stand-in runs only `-l JavaScript -`, a script on standard input", 1)
+    return words[position + 1 :]
+
+
+def numbers(arguments, count):
+    try:
+        if len(arguments) != count:
+            raise ValueError
+        return [mac_world.whole(float(argument)) for argument in arguments]
+    except ValueError:
+        die(f"osascript: the script takes {count} numbers, not {arguments!r}", 1)
+
+
+def effective_world(world_path):
+    return mac_world.apply_state(mac_world.read_world(world_path), mac_world.read_state(world_path))
+
+
+def window_list_line(world_path):
+    raw = effective_world(world_path)
+    text = mac_world.ssh_settings(raw)["window-list"]
+    if text is not None:
+        return text
+    return json.dumps(mac_world.mac_list(raw), separators=(",", ":"))
+
+
+def stream_window_list(world_path, arguments, control):
+    """What window-list prints: a line now and one on each change of the world or the state, and
+    an empty line after QUIET_SECONDS of silence, until its output is closed."""
+    signal.signal(signal.SIGTERM, lambda number, frame: die(f"Killed by signal {number}."))
+    try:
+        line = window_list_line(world_path)
+    except (OSError, ValueError) as error:
+        die(f"ssh: the stand-in world has no window list: {error}")
+    closed = select.poll()
+    closed.register(1, select.POLLERR)
+    signature = mac_world.world_signature(world_path)
+    last = None
+    written = last_touch = 0.0
+    while True:
+        now = time.monotonic()
+        if line is not None and line != last:
+            write_all(1, (line + "\n").encode("utf-8"))
+            last, written = line, now
+        elif now - written >= QUIET_SECONDS:
+            write_all(1, b"\n")
+            written = now
+        if control and now - last_touch >= TOUCH_PERIOD:
+            touch_control(control)
+            last_touch = now
+        line = None
+        # the loop sleeps in poll: an event on stdout is the reader going away
+        if closed.poll(WORLD_POLL * 1000):
+            return 0
+        current = mac_world.world_signature(world_path)
+        if current != signature:
+            signature = current
+            try:
+                line = window_list_line(world_path)
+            except (OSError, ValueError):
+                pass
+
+
+def missing_window(pid, window_id):
+    return f"no window {window_id} of pid {pid} on screen"
+
+
+def command_window(raw, pid, window_id):
+    """The ordinary window a command names: layer 0, and an app's own."""
+    windows = mac_world.world_windows(raw)
+    return next((w for w in windows if w["id"] == window_id and w["pid"] == pid and w["layer"] == 0), None)
+
+
+def log_action(world_path, entry):
+    try:
+        with open(mac_world.log_path_file(world_path), encoding="utf-8") as handle:
+            log = handle.read().strip()
+    except OSError:
+        return
+    try:
+        with open(log, "a", encoding="utf-8") as handle:
+            handle.write(json.dumps(entry) + "\n")
+    except OSError as error:
+        die(f"ssh: cannot write the stand-in log {log}: {error}")
+
+
+def run_action(world_path, kind, pid, window_id, extra, work):
+    """One raise, close or resize: `work(world)` does it and returns why not, or None. It is
+    logged, and its answer line printed, as the Mac's script does."""
+    raw = effective_world(world_path)
+    reason = work(raw) if mac_world.ssh_settings(raw)["accessibility"] else ACCESSIBILITY_REFUSAL
+    log_action(world_path, {"type": kind, "pid": pid, "window": window_id, **extra, "ok": reason is None})
+    answer = {"ok": True} if reason is None else {"ok": False, "reason": reason}
+    write_all(1, (json.dumps(answer, separators=(",", ":")) + "\n").encode("utf-8"))
+    return 0
+
+
+def raise_window(world_path, arguments, control):
+    pid, window_id = numbers(arguments, 2)
+
+    def raised(state):
+        if window_id in state["raised"]:
+            state["raised"].remove(window_id)
+        state["raised"].insert(0, window_id)
+        state["front"] = pid
+
+    def work(raw):
+        if command_window(raw, pid, window_id) is None:
+            return missing_window(pid, window_id)
+        mac_world.change_state(world_path, raised)
+
+    return run_action(world_path, "raise", pid, window_id, {}, work)
+
+
+def close_window(world_path, arguments, control):
+    pid, window_id = numbers(arguments, 2)
+
+    def closed(state):
+        if window_id not in state["closed"]:
+            state["closed"].append(window_id)
+
+    def work(raw):
+        window = command_window(raw, pid, window_id)
+        if window is None:
+            return missing_window(pid, window_id)
+        if not window["closable"]:
+            return "the window has no close button"
+        mac_world.change_state(world_path, closed)
+
+    return run_action(world_path, "close", pid, window_id, {}, work)
+
+
+def resize_window(world_path, arguments, control):
+    pid, window_id, width, height = numbers(arguments, 4)
+
+    def resized(state):
+        state["sizes"][str(window_id)] = {"width": width, "height": height}
+
+    def work(raw):
+        if not (width > 0 and height > 0):
+            return f"{width} x {height} is no size"
+        window = command_window(raw, pid, window_id)
+        if window is None:
+            return missing_window(pid, window_id)
+        if not window["resizable"]:
+            return f"AXSize was refused ({AX_UNSUPPORTED})"
+        mac_world.change_state(world_path, resized)
+
+    return run_action(world_path, "resize", pid, window_id, {"width": width, "height": height}, work)
+
+
+def app_icon(world_path, arguments, control):
+    """`app-icon bundle <identifier>|pid <number> <size>...`: the line the Mac's script prints, from
+    the world. It is logged, refused answers too."""
+    try:
+        answer = mac_world.app_icon_answer(effective_world(world_path), arguments)
+    except (OSError, ValueError) as error:
+        die(f"ssh: the stand-in world has no windows: {error}")
+    log_action(world_path, {"type": "app-icon", "arguments": arguments, "ok": answer["ok"]})
+    write_all(1, (json.dumps(answer, separators=(",", ":")) + "\n").encode("utf-8"))
+    return 0
+
+
+SCRIPTS = {
+    "window-list": stream_window_list,
+    "raise": raise_window,
+    "close": close_window,
+    "resize": resize_window,
+    "app-icon": app_icon,
+}
+
+
+def main(argv):
+    inv = parse(argv)
+    if "V" in inv.flags:
+        die("OpenSSH_9.9p1, stand-in", 0)
+    path = control_path(inv)
+    if inv.control_op:
+        control_request(inv, path)
+    world_path, world = read_world()
+    if (world.get("ssh") or {}).get("refuse"):
+        die(REFUSAL)
+    if "f" in inv.flags:
+        background(inv, path)
+    else:
+        become_master(inv, path)
+    touch_control(path)
+    if inv.forward:
+        tunnel(world_path, inv.forward, path)
+        return 0
+    if inv.command:
+        return run_command(world_path, world, inv.command, path)
+    if "N" in inv.flags:
+        if path and owns_control(path):
+            run_master(path, None, False)
+        signal.signal(signal.SIGTERM, lambda number, frame: die(f"Killed by signal {number}."))
+        signal.pause()
+        return 0
+    die("ssh: the stand-in has no login shell", 1)
+
+
+if __name__ == "__main__":
+    sys.exit(main(sys.argv[1:]))

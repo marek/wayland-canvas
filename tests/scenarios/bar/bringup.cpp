@@ -10,8 +10,8 @@ constexpr int audio_panel = 280;
 
 constexpr int tray_panel = 200;
 
-// The first executable regular file called `name` along a PATH value, as
-// a shell resolves a command by name; "" when none.
+} // namespace
+
 std::string path_lookup(std::string_view path, const std::string &name) {
 	std::size_t start = 0;
 	while (start <= path.size()) {
@@ -31,8 +31,6 @@ std::string path_lookup(std::string_view path, const std::string &name) {
 	}
 	return {};
 }
-
-} // namespace
 
 std::vector<harness::Step> bringup_steps() {
 	return {
@@ -63,15 +61,21 @@ std::vector<harness::Step> bringup_steps() {
 				"the bar's bus addresses are the private pair (from /proc/environ)");
 			// The shell is started with the compositor's own directory first on
 			// its PATH: the scenario runs the compositor in-process, so that is
-			// this executable's directory, and its helpers sit in it.
+			// this executable's directory, and its helpers sit in it. The shell's
+			// launcher is the scenario's own `qs`, which records the PATH it was
+			// started with and then puts the stand-ins' directory ahead of it, so
+			// the page's session program is the stand-in and not the build's.
 			std::string shell_path = proc_env_value(bar_pid, "PATH");
+			std::string launch_path = read_file(shot_dir + "/shell-launch-path");
 			std::error_code self_error;
 			std::string self_dir = std::filesystem::read_symlink("/proc/self/exe",
 				self_error).parent_path().string();
 			std::println("note: the bar (pid {}) runs with PATH={}", bar_pid, shell_path);
-			check(!self_error && !self_dir.empty() && shell_path.starts_with(self_dir + ":"),
-				std::format("the shell's PATH starts with the compositor's own directory "
-					"({})", self_dir));
+			check(!self_error && !self_dir.empty() && launch_path.starts_with(self_dir + ":"),
+				std::format("the compositor starts the shell with its own directory first on "
+					"PATH ({}), found in the launcher's record ({})", self_dir, launch_path));
+			check(shell_path == shot_dir + "/tool-bin:" + launch_path,
+				"the shell's PATH is the stand-ins' directory ahead of the compositor's");
 			// The agents widget runs its collector by name: the first match on
 			// that PATH is the build's copy, the one the scenario runs itself.
 			// The scenario's own PATH holds no such directory, so only the

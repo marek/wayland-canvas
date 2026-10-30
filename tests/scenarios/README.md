@@ -317,6 +317,24 @@ Three things every run does for the one debugging it:
   swipe and a hold each end for that client once, cancelled, and none of the
   rest of the gesture reaches it or changes the output left.
 
+- **`remotewindow.cpp`** — the remote session's Wayland library
+  (`src/remote/wayland/`) on an output of scale 2, through
+  `tests/clients/remote-window-client.cpp`, which draws a known picture
+  (`tests/clients/remote-pattern.h`) and prints every event it is told. A
+  `remote_drawn` window at scale 2 is drawn one to one, a repainted rectangle
+  changes and nothing around it does, and it has no title bar; fake devices
+  give it pointer motion, buttons, wheel notches and touchpad travel (arriving
+  as steps of a constant distance) and keys (arriving as keysyms, with the
+  modifiers and the keyboard's own xkb state), and its popup opens where it
+  was asked, under the grab of the press that opened it, takes the pointer,
+  and is dismissed by a press on another client's window, which that same
+  press raises and gives the keyboard as the grab ends, without sending the
+  window's client a click. A keyboard move made while a popup holds its grab
+  lands when its client closes the popup. The clipboard is
+  both ways between three instances of the client. A `screen` window has the
+  compositor's title bar and, fullscreen, is drawn scaled to the output with
+  its shape kept between black bars.
+
 - **`restorecanvas.cpp`** — the desktops and views a login brings back, from
   a session.json written into the run's scratch state before the compositor
   starts (three desktops, one at scale 2 and tiled, and the views of two
@@ -488,6 +506,26 @@ Three things every run does for the one debugging it:
   title already sent never again; the window moved off every output and
   back is reported leaving and entering; a window whose title changes
   after it opened is published under its new title.
+
+- **`toplevelicon.cpp`** — a window's own icon (xdg-toplevel-icon-v1).
+  `tests/clients/icon-client.c` maps one xdg toplevel that gives itself an
+  icon by buffers (ARGB8888 or XRGB8888) or by name before its first commit,
+  replaces it on SIGUSR1, unsets it on SIGUSR2, unmaps without destroying its
+  toplevel on SIGHUP, and prints the sizes the compositor advertised. The
+  scenario runs ten of them (four buffers sent as 40, 16, 48 and 28 px, one
+  buffer, an XRGB buffer, a name, none, a FIFO's path and a `../` path as
+  name, a theme name, one that unmaps) and reads the advertised sizes against
+  what the switcher and the app bar draw at one and two times the scale; the
+  control socket's window list for each (`icon` an object with the PNG's path,
+  an object with the name, or null); the PNG's place under `$XDG_RUNTIME_DIR`,
+  its name by the window's id, its size and pixels (the largest buffer, an
+  XRGB one made opaque); the switcher's screenshot at each tile's icon (the
+  buffer nearest the drawn size, drawn as wide as the switcher's icon times
+  the scale, on an output at scale 1 and at scale 2), and again after the icon
+  is replaced with the panel open; the replaced file gone, an unset icon's
+  file gone, an unmapped window's file gone, a closed window's file gone, and
+  after the run the files left and the folder gone. The app bar's side is the
+  `appbar` phase of `bar`.
 
 - **`session.cpp`** — the shell plugins a login needs, in a private world:
   its own `dbus-daemon` system and session buses on sockets in
@@ -873,6 +911,9 @@ Three things every run does for the one debugging it:
   are skipped, not failed.
   Its panel-action proofs additionally need `busctl` on `$PATH` to read
   what the stand-ins recorded.
+- The remote scenarios use the stand-in Mac in `remote-standins/` (an RFB
+  server and an `ssh` for `$PATH`, run by the system `/usr/bin/python3` with
+  `cryptography`); its README describes the world file, the log and the tools.
 - `lid` and `shutdown` also need `dbus-daemon` and libsystemd (they build
   their stand-in logind with sd-bus); without them they are skipped.
 - A GPU render node at run time (the headless backend still renders with

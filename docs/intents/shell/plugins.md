@@ -54,6 +54,7 @@ What `contributes` may hold:
 | `panels` | `id`, `entry` | Through the common trigger; the host gives the panel its id, which names the panel's layer surface, `wayland-canvas-panel-<id>` |
 | `toolbarButtons` | `id`, `icon`, `label`, and one of `action`, `panel`, `menu` ([toolbar.md](toolbar.md)) | In the overview toolbar |
 | `actions` | `id`, `entry` (a component whose `run(args)` performs it) | Wherever a button, a menu entry or the control socket's `action.run` names it |
+| `settingsPages` | `id`, `entry`, `label`, `order` | A tab of the settings window after Input and before Plugins ([settings.md](settings.md)): the plugin's own page, made with its own `api` |
 
 `apiVersion` is an integer. A plugin asking for a newer API than the shell
 offers is not loaded.
@@ -78,6 +79,27 @@ settings window. An entry is the default value on its own, or an object:
 A setting written from the window goes through `api.plugin.setSetting`,
 which writes `plugins.<id>.settings` in the shell config and applies it at
 once. A slider writes once, when the drag ends, not on every motion of it.
+
+### Settings pages a plugin contributes
+
+A plugin whose settings are more than declared switches, choices, numbers and
+text (accounts it keeps, a connection it tests) contributes a page. `entry` is
+a QML file compiled and staged with the rest of the plugin, so a plugin whose
+page does not compile is skipped whole, and `label` is the tab's text (a
+plugin without one is skipped too). Tabs follow `order`, then the page's global
+name `<plugin id>/<page id>`, after Input and before Plugins.
+
+The settings window makes the page's component when its tab is chosen and
+drops it when another tab is, giving it the same two properties every time:
+
+| Property | Holds |
+|---|---|
+| `api` | The `api` of the plugin that contributed the page, never another plugin's |
+| `maxHeight` | The height a scrolling list may take: what the output leaves the card below the tabs and above the footer; the page keeps within it and scrolls what is longer |
+
+The page's root is an item. The window sets its width to the card's and takes
+its height from `implicitHeight`. The card is as wide as its tabs need, so the
+tab row holds every label on one row; a label longer than its share elides.
 
 ### Where plugins are found
 
@@ -153,7 +175,7 @@ its first bindings and its `Component.onCompleted` already have it:
 | `api.theme` | `mode` (`light` or `dark`), `colors` for that mode, `setMode(mode)` ([theme.md](theme.md)) |
 | `api.canvas` | A surface of the plugin's own on the plane: `place(<surface>, {x, y, width, height})` and `unplace(<surface>)`, in canvas coordinates, and for a drag the plugin hands to the compositor on a press, `move(<surface>, callback)` and `resize(<surface>, {edges, minWidth, minHeight}, callback)`, each answered with the rectangle at the release ([../platform/ipc.md](../platform/ipc.md)). What a plugin draws there is its own — the compositor places it and nothing more |
 | `api.compositor` | The compositor's state (outputs and whether each shows the overview, desktops, windows, the theme mode and the recording), kept current by its events; `call(method, params, callback)`, answered once with `(result, error)`: `error` is null, or text, the compositor's own or `disconnected` when the socket went before the answer; and the events themselves ([../platform/ipc.md](../platform/ipc.md)) |
-| `api.shell` | The shell config, live: `config`, `configPath`; every bar widget, hidden ones flagged (`barWidgets`: name, plugin name, section, order, description, hidden, and the `component` and `api` the bar makes it from), `barHidden(name)`, `setBarHidden(name, hidden)`; the overview toolbar's valid buttons in order (`toolbarButtons`: name, icon, label, and its `action`, `panel` or `menu`); the edge of the overview toolbar (`toolbarPosition`, `setToolbarPosition(edge)`) and of the app bar with its switch (`appBarPosition`, `appBarEnabled`, `setAppBarPosition(edge)`, `setAppBarEnabled(on)`), each with its default when the config names none; `pluginSettingsPages` and `setPluginSetting(plugin id, key, value)`, the declared settings the settings window renders. The host writes `shell.json` and applies the change at once, without a reload ([settings.md](settings.md)). These members are all a plugin sees of the host |
+| `api.shell` | The shell config, live: `config`, `configPath`; every bar widget, hidden ones flagged (`barWidgets`: name, plugin name, section, order, description, hidden, and the `component` and `api` the bar makes it from), `barHidden(name)`, `setBarHidden(name, hidden)`; the overview toolbar's valid buttons in order (`toolbarButtons`: name, icon, label, and its `action`, `panel` or `menu`); the edge of the overview toolbar (`toolbarPosition`, `setToolbarPosition(edge)`) and of the app bar with its switch (`appBarPosition`, `appBarEnabled`, `setAppBarPosition(edge)`, `setAppBarEnabled(on)`), each with its default when the config names none; `pluginSettingsPages` and `setPluginSetting(plugin id, key, value)`, the declared settings the settings window renders; `settingsPages`, every plugin's contributed pages by `order` and then name (name, label, order, and the `component` and `api` the settings window makes each from). The host writes `shell.json` and applies the change at once, without a reload ([settings.md](settings.md)). These members are all a plugin sees of the host |
 
 A surface (the bar, the toolbar) hosts other plugins' contributions: the bar
 follows `api.shell.barWidgets` and the toolbar `api.shell.toolbarButtons`,
@@ -189,6 +211,7 @@ and `menu` is dropped when the plugins load.
 | `canvas.apps` | The app bar surface, one per output: every open app, and the jump to its window ([app-bar.md](app-bar.md)) |
 | `canvas.notes` | Sticky notes: a toolbar button with a colour menu, and the notes |
 | `canvas.settings` | The settings window: the gear toolbar button, its panel and the `toggle` action Super+I runs ([settings.md](settings.md)) |
+| `canvas.remote` | The Remote page of the settings window: the remote desktop accounts, their passwords in the keyring, Connect, Disconnect and Test, and the `connect` action that takes an account's id ([../apps/remote-desktops.md](../apps/remote-desktops.md)) |
 | `canvas.notifications` | The notification server: the popups, the bell widget with its history panel, and the dismiss and silence actions ([notifications.md](notifications.md)) |
 | `canvas.polkit` | The password dialog an app asking for admin rights gets ([password-dialog.md](password-dialog.md)) |
 | `canvas.lock` | The lock screen: the locker over every output and the `lock` action every trigger runs ([lock.md](lock.md)) |
@@ -198,9 +221,10 @@ and `menu` is dropped when the plugins load.
 - An invalid manifest, a too-new `apiVersion` or a QML error while loading:
   that plugin is skipped, with a log line naming it and the reason.
 - A plugin loads whole or not at all: one contribution that fails (a file
-  that does not compile, a bar widget without a valid section, a panel that
-  does not instantiate) skips the plugin, and none of its other panels,
-  actions, widgets or surfaces stays registered.
+  that does not compile, a bar widget without a valid section, a settings
+  page without a label, a panel that does not instantiate) skips the plugin,
+  and none of its other panels, actions, widgets, pages or surfaces stays
+  registered.
 - A config that is not valid JSON: the shell runs on the defaults and logs
   the reason, and nothing writes the file while it fails to parse; a
   change the host would have written (a setting, the mode) holds for the

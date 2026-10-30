@@ -41,9 +41,10 @@ static inline int shm_file(size_t size, void **mapped) {
 	return fd;
 }
 
-// One ARGB8888 buffer of width x height filled with `colour`, or NULL.
-static inline struct wl_buffer *solid_buffer(struct wl_shm *shm, int width,
-		int height, uint32_t colour) {
+// One buffer of width x height in `format` (WL_SHM_FORMAT_ARGB8888 or XRGB8888) with every
+// 32-bit pixel set to `pixel` as given, or NULL.
+static inline struct wl_buffer *pixel_buffer(struct wl_shm *shm, int width,
+		int height, uint32_t pixel, uint32_t format) {
 	size_t stride = (size_t)width * 4;
 	size_t size = stride * (size_t)height;
 	void *mapped;
@@ -53,15 +54,21 @@ static inline struct wl_buffer *solid_buffer(struct wl_shm *shm, int width,
 	}
 	uint32_t *pixels = mapped;
 	for (size_t i = 0; i < size / 4; i++) {
-		pixels[i] = colour;
+		pixels[i] = pixel;
 	}
 	munmap(mapped, size);
 	struct wl_shm_pool *pool = wl_shm_create_pool(shm, fd, (int32_t)size);
 	struct wl_buffer *buffer = wl_shm_pool_create_buffer(pool, 0, width, height,
-		(int32_t)stride, WL_SHM_FORMAT_ARGB8888);
+		(int32_t)stride, format);
 	wl_shm_pool_destroy(pool);
 	close(fd);
 	return buffer;
+}
+
+// One ARGB8888 buffer of width x height filled with `colour`, or NULL.
+static inline struct wl_buffer *solid_buffer(struct wl_shm *shm, int width,
+		int height, uint32_t colour) {
+	return pixel_buffer(shm, width, height, colour, WL_SHM_FORMAT_ARGB8888);
 }
 
 static inline void release_buffer(void *data, struct wl_buffer *buffer) {

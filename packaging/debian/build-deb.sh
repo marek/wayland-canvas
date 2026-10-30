@@ -21,6 +21,7 @@ apt-get install -y --no-install-recommends \
 	libinput-dev libseat-dev libxkbcommon-dev libpixman-1-dev \
 	libdisplay-info-dev hwdata libcairo2-dev libpango1.0-dev \
 	librsvg2-dev libglib2.0-dev libjson-glib-dev libsqlite3-dev libsystemd-dev \
+	libsecret-1-dev libssl-dev zlib1g-dev \
 	xwayland libxcb1-dev libxcb-composite0-dev libxcb-ewmh-dev libxcb-icccm4-dev \
 	libxcb-render0-dev libxcb-res0-dev libxcb-xfixes0-dev libxcb-errors-dev
 
@@ -59,6 +60,7 @@ rm -rf "$pkg"
 # machine has installed); its own install artifacts stay out
 DESTDIR="$pkg" meson install -C build --skip-subprojects=wlroots
 packaging/check-lock-pam.sh "$pkg"
+packaging/check-remote-program.sh "$pkg"
 install -d "$pkg/usr/share/doc/wayland-canvas"
 install -m644 LICENSE "$pkg/usr/share/doc/wayland-canvas/copyright"
 install -d "$pkg/DEBIAN"
@@ -92,7 +94,8 @@ if [ -z "$depends" ]; then
 	exit 2
 fi
 # the computed libraries go where the control file names them, beside the
-# programs it declares itself (ffmpeg, run for recordings, is linked by none)
+# programs it declares itself (ffmpeg for recordings, openssh-client and
+# libsecret-tools for remote desktops: run, and linked by none)
 sed -i "s/\${shlibs:Depends}/$depends/" "$pkg/DEBIAN/control"
 echo "deb-build: $(grep '^Depends:' "$pkg/DEBIAN/control")"
 
