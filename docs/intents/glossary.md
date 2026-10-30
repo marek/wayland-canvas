@@ -32,6 +32,9 @@ and a narrower one here, the narrower one is given.
 | **Caption buttons** | Minimize, maximize/restore, close, in the title bar |
 | **Launcher** | The Start-style app panel opened by a tap of Super or Super+Space ([apps/launcher.md](apps/launcher.md)) |
 | **Desktop entry** | An XDG `.desktop` file; the standard unit of the app list ([apps/desktop-entries.md](apps/desktop-entries.md)) |
+| **Remote desktop account** | A remote machine and the user to log in as, kept on the settings window's Remote page ([apps/remote-desktops.md](apps/remote-desktops.md)) |
+| **Remote session** | One connected account, run by `wayland-canvas-remote`: a Wayland client whose windows are the machine's. Not the login session ([workspace/session-services.md](workspace/session-services.md)) |
+| **One by one, one screen** | The two ways a remote session shows a machine: each remote window as a window of its own, or the machine's screen as one window ([apps/remote-desktops.md](apps/remote-desktops.md)) |
 | **Layer surface** | A layer-shell client surface: a bar, launcher, wallpaper or notification ([platform/protocols.md](platform/protocols.md)) |
 | **Exclusive zone** | The screen area a layer surface reserves; the rest of the screen is the usable area |
 | **Usable area** | A screen minus its layer surfaces' exclusive zones; maximized and tiled windows and new windows keep inside it ([windows/window-management.md](windows/window-management.md)) |

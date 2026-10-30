@@ -1,0 +1,192 @@
+# Remote desktops
+
+> Owns other machines on the canvas: the remote desktop accounts and the
+> settings page that keeps them, a remote session and the two ways it shows a
+> machine, how a Mac and a Windows machine are reached, the keys, the
+> clipboard and the passwords. The settings window around the page is
+> [../shell/settings.md](../shell/settings.md)'s; a remote window on the
+> canvas is a window like any other
+> ([../windows/window-management.md](../windows/window-management.md)).
+
+## Requirement
+
+The settings window keeps remote desktop accounts, for Macs and Windows
+machines, on its Remote page: each is added, edited, removed, tested and
+connected there. A connected account brings the machine's windows onto the
+canvas one by one, each a window of its own that moves, tiles, minimizes and
+sits on desktops like any other. An account can instead show the machine's
+screen as one window, opened fullscreen on a desktop of its own, and a
+session that cannot read the machine's window list shows it that way. A Mac
+needs nothing installed: its built-in Screen Sharing carries the picture and
+the input, and its built-in Remote Login carries the window list and the
+clipboard. A Windows machine is reached over RDP through FreeRDP.
+
+## Design considerations
+
+- **A remote session is a client of its own.** `wayland-canvas-remote` runs
+  one process per connected account, an ordinary Wayland client whose windows
+  are xdg-shell toplevels. Placement, title bars, desktops, tiling, the
+  switcher, the app bar and capture treat them as every other window, and the
+  compositor has no path of its own for them. The remote protocols' decoders,
+  fed by the network, run in that process alone, never in the compositor or
+  the shell, and a session that fails takes nothing else with it.
+- **A session outlives the shell.** The page starts it detached: a shell
+  reload re-creates every plugin and leaves the session connected, and the
+  page shows its state again.
+- **A screen protocol carries screens, not windows.** Screen Sharing sends the
+  Mac's composed screen, and nothing in it says where a window ends. The
+  windows come from the Mac's own window list (each window's id, app, title,
+  bounds and place in the stack), read over Remote Login with the scripting
+  macOS ships, and the session cuts each one out of the screen. The screen
+  shows a window only where nothing covers it, so a covered part keeps what it
+  last showed, and a window that takes a click or the keyboard is brought to
+  the front on the Mac first: the input lands on it, and it is whole and live
+  again. RDP's RemoteApp sends the windows themselves and needs none of this.
+- **The remote system draws its own frames.** A window cut from a Mac's
+  screen, like a RemoteApp window, carries the title bar its system drew; the
+  session negotiates no decoration for it, so that bar is its only one
+  ([../windows/title-bars.md](../windows/title-bars.md)). The screen as one
+  window has no frame of the remote's and takes the compositor's title bar.
+- **Passwords stay in the keyring.** The accounts file names the machine, the
+  user and the options. Each password is kept by the Secret Service, the
+  keyring a graphical login starts
+  ([../workspace/session-services.md](../workspace/session-services.md)): the
+  page stores it, the session reads it, and it is never written to a file, a
+  command line or the environment.
+- **The page is the plugin's.** `canvas.remote` contributes the Remote page
+  to the settings window, which knows nothing of accounts
+  ([../shell/settings.md](../shell/settings.md)).
+
+## Behavior
+
+### Accounts
+
+| Field | Holds |
+|---|---|
+| Name | What the page and the notifications call the machine |
+| System | macOS or Windows |
+| Address | The machine's host name or address, with a port where it is not the protocol's own |
+| User | The account to log in as; on a Mac, a macOS account, through Apple's own login |
+| Password | Kept in the keyring under the account |
+| Windows | One by one, or one screen |
+| Keys | The local keys that type the Mac's Command, Option and Control ([Keys](#keys)) |
+| Clipboard | Shared or not |
+
+The accounts are `accounts.json` in the plugin's storage
+([../shell/plugins.md](../shell/plugins.md)); a hand edit shows on the page
+while it is open.
+
+### The Remote page
+
+| Part | Rule |
+|---|---|
+| List | A row per account: its name, system and address, its state (not connected, connecting, connected, or why its last session ended), and Connect or Disconnect |
+| Add, edit | The fields above; saving writes the file and the keyring together |
+| Remove | Takes the account from the file and its password from the keyring, disconnecting it first |
+| Test | Runs the session's check against the machine and lists each part — for a Mac the address reached, the login, Remote Login, the window list, window titles and bringing a window to the front — with what to change on the machine for each that fails |
+
+The `canvas.remote/connect` action, given the account's id, connects from
+anywhere a plugin action runs, a chord in `[actions]` among them
+([../input/config-file.md](../input/config-file.md)).
+
+### A session
+
+| Subject | Rule |
+|---|---|
+| One per account | Connecting an account that is connected starts nothing |
+| Start | Connect on the page, or the action; the row says connecting until the first picture |
+| End | Disconnect, the last of its windows closed, the machine ending it, the connection dropping, or the compositor going: its windows close and the row says why |
+| Failure | A session that cannot connect, or loses its connection, says why on its row and in a notification |
+
+### Windows one by one
+
+| Subject | Rule |
+|---|---|
+| Which | Each of the machine's ordinary windows is a window on the canvas; its menus and tooltips open as popups of it |
+| Title | The remote window's title, else its app's name |
+| Size | The remote window's, at the remote screen's density: a Retina Mac's windows are drawn one to one at 100 % on a 2x screen |
+| Following | A window that opens, closes, resizes or is retitled on the machine does the same on the canvas |
+| Moving | A move on the canvas moves nothing on the machine |
+| Input | A click or the keyboard on a window brings it to the front on the machine first; the input goes once it is there |
+| Covered | On a Mac, a part another window covers keeps what it last showed until its window comes to the front |
+| Closing | Closing it on the canvas closes it on the machine |
+
+### One screen
+
+| Subject | Rule |
+|---|---|
+| Window | The machine's screen as one window, with the compositor's title bar |
+| Opening | Fullscreen: on a desktop of its own when the desktop it opens on holds other windows, in place when it is alone ([../windows/window-management.md](../windows/window-management.md)); leaving fullscreen leaves a window like any other |
+| Size | The screen scaled to the window, keeping its shape; at the screen's own size and density it is drawn one to one |
+
+### Keys
+
+| Subject | Rule |
+|---|---|
+| Typing | A key goes to the machine as the symbol it types here |
+| A Mac's modifiers | The account's Keys option names the local keys that are Command, Option and Control |
+| Copy and paste | Super+C and Super+V copy and paste in a Mac's window as in any other: the session turns the keys they send, Ctrl+Insert and Shift+Insert, into Command+C and Command+V ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)) |
+
+### Clipboard
+
+While a remote window has the keyboard and its account shares the clipboard,
+text copied here is on the machine's clipboard, and text copied there is on
+the clipboard here.
+
+### Reaching a Mac
+
+| Part | Built into macOS | Gives |
+|---|---|---|
+| Screen Sharing | The VNC server | The picture and the input; Apple's login with a macOS account's name and password |
+| Remote Login | The SSH server, logged into with the user's own SSH keys and config | The window list, bringing windows to the front, the clipboard |
+| Screen Recording, granted to Remote Login | A privacy grant | The windows' titles |
+| Accessibility, granted to Remote Login | A privacy grant | Raising, resizing and closing windows |
+
+### Reaching a Windows machine
+
+| Subject | Rule |
+|---|---|
+| Protocol | RDP through FreeRDP, logging in with the account's name and password |
+| One by one | RemoteApp: Windows sends each window with its own frame; the machine must allow RemoteApp |
+| One screen | The Windows desktop, sized to the window it shows in |
+
+## Error states, corner cases
+
+- **A refused login**: a Mac gives no reason, so the row says the login was
+  refused: a wrong password, or an account Screen Sharing (or Remote
+  Management, where that is on) does not let in.
+- **An unreachable machine**: the row names the address and what failed.
+- **No window list** (Remote Login refused, or the list unreadable): a session
+  set to one by one shows the screen as one window, and the row says why.
+- **No keyring** (no Secret Service, or one that refuses): the page keeps no
+  password and says so.
+- **The Mac locked or at its login window**: there are no windows to list; the
+  screen shows as one window until the Mac is unlocked, and then the windows
+  come back one by one.
+- **The Mac's own screen** shows everything the session does: Screen Sharing
+  shares the physical displays.
+- **The compositor going**: every session ends with its Wayland connection.
+- **A shell reload while connecting**: the session connects anyway, and the
+  page shows its state once it is back.
+
+## Out of scope
+
+Sound, file transfer, drag and drop between the machines, printers, waking a
+sleeping machine, Apple's High Performance screen sharing, and Linux machines
+as remotes. An addition keeps a remote window an ordinary window of the
+session's client.
+
+## Cross-links
+
+- [../shell/settings.md](../shell/settings.md),
+  [../shell/plugins.md](../shell/plugins.md) — the window and the plugin model
+  the page lives in.
+- [../windows/window-management.md](../windows/window-management.md),
+  [../windows/title-bars.md](../windows/title-bars.md) — remote windows as
+  windows.
+- [../workspace/session-services.md](../workspace/session-services.md) — the
+  keyring.
+- [../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md) —
+  Super+C and Super+V.
+- [../platform/ipc.md](../platform/ipc.md) — `action.run`, which a connect
+  chord goes through.

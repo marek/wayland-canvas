@@ -34,7 +34,7 @@ their values.
 | [canvas/](canvas/) | The plane, the desktops, the overview |
 | [input/](input/) | Touchpad gestures, keyboard and pointer, touch and the pen, the config file |
 | [windows/](windows/) | Title bars and window management |
-| [apps/](apps/) | Applications: the launcher, the desktop entries it finds them by, and the capture UI |
+| [apps/](apps/) | Applications: the launcher, the desktop entries it finds them by, the capture UI, and remote desktops |
 | [shell/](shell/) | The desktop shell and its plugins: the top bar, the plugin model, the overview toolbar, the app bar, sticky notes, light and dark, the settings window |
 | [render/](render/) | The renderer, frame policy, hi-dpi |
 | [platform/](platform/) | wlroots, protocols, outputs, the C++ standard, the control IPC |
@@ -64,6 +64,7 @@ their values.
 | [apps/launcher.md](apps/launcher.md) | Opening, layout, search ranking, keys, pointer, launching, Terminal=true |
 | [apps/capture.md](apps/capture.md) | Shots and recordings: the key chords, the region/window/output picker, the toolbar, the thumbnail, the recorder |
 | [apps/desktop-entries.md](apps/desktop-entries.md) | The standard XDG entry as the way to add items, precedence, overrides, TryExec, Exec quoting, icon theme lookup order |
+| [apps/remote-desktops.md](apps/remote-desktops.md) | Remote desktop accounts and the settings window's Remote page, a remote session's windows one by one or its screen as one window, how a Mac (Screen Sharing, Remote Login) and a Windows machine (RDP) are reached, keys, clipboard, passwords |
 | [shell/bar.md](shell/bar.md) | The top bar: look, sections, widgets, click actions, panels, autostart |
 | [shell/plugins.md](shell/plugins.md) | What a plugin is, where plugins are found, the config, the common trigger, the API, the UI kit, the built-in plugins |
 | [shell/toolbar.md](shell/toolbar.md) | The overview toolbar: its edge, when it shows, buttons, actions, panels and submenus |
@@ -104,6 +105,8 @@ their values.
 - **Changing windows or title bars**: windows/title-bars →
   windows/window-management → windows/switcher → render/rendering.
 - **Changing the launcher**: apps/launcher → apps/desktop-entries.
+- **Changing remote desktops**: apps/remote-desktops → shell/settings →
+  shell/plugins → windows/window-management → windows/title-bars.
 - **Changing the top bar or the control IPC**: shell/bar → shell/plugins →
   platform/ipc → apps/launcher.
 - **Changing the app bar**: shell/app-bar → shell/toolbar →

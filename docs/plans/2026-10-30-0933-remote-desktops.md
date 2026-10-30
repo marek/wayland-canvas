@@ -153,7 +153,7 @@ Each, once made, is written into the intent.
 
 ## Intents
 
-- [ ] `apps/remote-desktops.md`: accounts, the Remote page, a session's life, windows one by one and one screen, the keys, the clipboard, passwords, how a Mac and a Windows machine are reached, error states; its index row, its reading path and the glossary's terms
+- [x] `apps/remote-desktops.md`: accounts, the Remote page, a session's life, windows one by one and one screen, the keys, the clipboard, passwords, how a Mac and a Windows machine are reached, error states; its index row, its reading path and the glossary's terms
 - [ ] `shell/plugins.md` and `shell/settings.md`: the `settingsPages` contribution, contributed pages as tabs, the `canvas.remote` row, written with the code that adds them
 - [ ] `platform/cpp-standards.md`: the `src/remote/` folder, written with its first code
 
