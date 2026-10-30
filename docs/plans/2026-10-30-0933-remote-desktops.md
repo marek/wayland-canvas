@@ -19,8 +19,10 @@ The canvas gains other machines' windows. When this plan is done:
 
 Requirements:
 
-- A Mac needs only what macOS ships: Screen Sharing (its VNC server) and
-  Remote Login (its SSH server). Nothing is installed on it.
+- A Mac is served by its built-in services alone: Screen Sharing (its VNC
+  server) and Remote Login (its SSH server). Nothing is installed on it, and
+  nothing of ours stays running there: a session runs the commands macOS
+  ships over Remote Login only while it is connected.
 - A remote window is an ordinary window: the compositor gains no path of its
   own for remote windows, and every window rule applies to them unchanged.
 - Passwords are kept by the keyring (the Secret Service), never in a file, on
@@ -34,6 +36,11 @@ Settled:
 - macOS is built first, over Screen Sharing; Windows comes after, on FreeRDP.
 - Windows one by one is the aim; the machine's screen as one window on a
   desktop of its own is the fallback, and an account's choice.
+- Nothing of ours runs on a Mac: a covered window keeps its last picture until
+  it comes to the front, and no agent is built to lift that.
+- Restore at login comes first, in
+  [2026-10-30-1010-restore-at-login.md](2026-10-30-1010-restore-at-login.md);
+  a remote session takes part in it through a box below.
 
 Out of this plan: sound, file transfer, drag and drop between the machines,
 printers, waking a sleeping machine, Apple's High Performance screen sharing,
@@ -67,16 +74,17 @@ Remote Login:
 The session cuts each window out of the screen at its bounds. The screen shows
 a window only where nothing covers it, so a covered part keeps what it last
 showed, and the session brings a window to the front on the Mac before a
-click or the keyboard goes to it. That is the ceiling of the built-ins: a
-window that stays whole and live while covered needs a capture agent installed
-on the Mac (ScreenCaptureKit captures one window whole, covered or not), which
-is a decision below and not part of this build.
+click or the keyboard goes to it. That is the ceiling of the built-ins, and it
+stays: a window whole and live while covered would need a program of ours
+running on the Mac (ScreenCaptureKit captures one window whole, covered or
+not), and nothing of ours runs there.
 
 Whether a plain SSH session may read the window list at all is the first thing
 a real Mac must answer: Apple documents that the call returns nothing outside
-a GUI session. If it does, the session writes a LaunchAgent over SSH that runs
-the same script inside the Mac's GUI session: a script and a plist, nothing
-compiled.
+a GUI session. If a plain SSH session cannot, the measurement looks for a
+built-in way to run the script in the user's GUI session from SSH
+(`launchctl asuser` through `sudo`, for an admin account); with none, a Mac
+shows as one screen.
 
 ### The pieces
 
@@ -141,7 +149,7 @@ Each, once made, is written into the intent.
 - [ ] The RFB library: gvnc from gtk-vnc (LGPL-2.1+, Apple's login, connects over a socket it is handed so SSH can carry it; Debian ships it apart from GTK, Arch's `gtk-vnc` brings GTK 3), libvncclient (GPL-2.0+, which puts the session program's binary under the GPL), or an RFB client of our own (Apache-2.0, the most work, and the way to Apple's own revision 3.889 later: its encrypted sessions, its pasteboard, its display choice, and on Apple silicon a virtual display sized to the window) — proposed gvnc (the user to decide)
 - [ ] How a Mac is reached: always through SSH, so the whole session is encrypted and Remote Login is needed even for one screen, or SSH by default with a direct connection allowed per account on a trusted network, where keys and picture travel in the clear after the login — proposed always SSH (the user to decide)
 - [ ] The default for typing the Mac's modifiers: as a Mac keyboard lies (Ctrl is Control, Alt is Command, Right Alt is Option, Super stays the compositor's), by habit (Ctrl is Command, Alt is Option, Right Ctrl is Control), or everything to the Mac (Super is Command, with the compositor's shortcuts held back while a remote window has the keyboard, VT switching aside) — proposed the first (the user to decide)
-- [ ] A capture agent installed on the Mac so a covered window stays whole and live (ScreenCaptureKit per window, input through Quartz events), as a plan of its own after this one, or none — proposed none until the built-ins have been used (the user to decide)
+- [x] A capture agent installed on the Mac so a covered window stays whole and live (decided: no; only the Mac's built-in services serve a session, and nothing of ours is installed or left running there)
 - [ ] Where a session's windows open: as any new window, where the user is looking and cascading (no compositor change), or together on a desktop of their own in the Mac's arrangement (a way for a client to ask for a desktop and positions, which the compositor does not offer) — proposed as any new window (the user to decide)
 - [ ] The Mac's menu bar and Dock with windows one by one: the menu bar as a window of its own so every app's menus stay reachable and the Dock left out (apps open with Command+Space), both as windows, or neither — proposed the menu bar alone (the user to decide)
 - [ ] Remote apps in the app bar and the switcher: named after the remote app with the generic glyph (nothing new in the compositor), or with the Mac's own icons through xdg-toplevel-icon-v1, a protocol the compositor would add — proposed the name and glyph (the user to decide)
@@ -149,7 +157,7 @@ Each, once made, is written into the intent.
 ## A Mac to measure
 
 - [ ] A Mac to test against: Screen Sharing and Remote Login on, an account allowed to share its screen, this machine's SSH key in its authorized keys (the user)
-- [ ] That Mac measured over SSH with its built-in tools, the findings written into the intent: whether a plain SSH session reads the window list or only the GUI session does; titles with and without Screen Recording; raising a window and its app through Accessibility and through activation, the grant each needs and the time until the screen shows it; the layers of menus, tooltips, the menu bar and the Dock; the framebuffer's size and what an RFB 3.8 client gets of several displays; the encodings offered; the modifier keysyms; cut text both ways beside `pbcopy`
+- [ ] That Mac measured over SSH with its built-in tools, the findings written into the intent: whether a plain SSH session reads the window list, and if only the GUI session does, whether a built-in command reaches that session from SSH; titles with and without Screen Recording; raising a window and its app through Accessibility and through activation, the grant each needs and the time until the screen shows it; the layers of menus, tooltips, the menu bar and the Dock; the framebuffer's size and what an RFB 3.8 client gets of several displays; the encodings offered; the modifier keysyms; cut text both ways beside `pbcopy`
 
 ## Intents
 
@@ -175,6 +183,7 @@ Each, once made, is written into the intent.
 - [ ] The remote cursor's shape as the pointer's image over a remote window
 - [ ] Text on the clipboard both ways while a remote window has the keyboard
 - [ ] The password read from the Secret Service through libsecret; a failure said in the state file and in a notification
+- [ ] Restore at login ([2026-10-30-1010-restore-at-login.md](2026-10-30-1010-restore-at-login.md)): an account connected when the session was saved reconnects at login when the Session page's choice reopens it, its windows taking their saved places through xdg-session-management (a session per account, each window named by its remote window)
 
 ## macOS: the screen as one window
 
@@ -186,7 +195,7 @@ Each, once made, is written into the intent.
 
 ## macOS: windows one by one
 
-- [ ] The window-list script over SSH: the Mac's displays and on-screen windows (id, app, title, bounds, layer, order) as one JSON line on each change, in a plain SSH session or through a LaunchAgent, as the measurement found
+- [ ] The window-list script over SSH: the Mac's displays and on-screen windows (id, app, title, bounds, layer, order) as one JSON line on each change, in a plain SSH session or by the built-in way the measurement found, running only while the session lasts
 - [ ] Which remote windows become windows, which become popups of which window (menus, tooltips) and which are left out; the menu bar and the Dock as decided
 - [ ] Cutting: each window from the screen at its bounds and its display's density; a covered part keeps its last pixels
 - [ ] Bringing to the front: a click or the keyboard on a window raises it on the Mac first, by the means the measurement found, and the input goes once the screen shows it in front

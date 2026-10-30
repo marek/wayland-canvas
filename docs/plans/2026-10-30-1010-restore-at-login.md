@@ -1,0 +1,189 @@
+# Restore at login
+
+Date: 2026-10-30 10:10 EDT
+
+## Context
+
+A login brings back the work the last session ended with. When this plan is
+done:
+
+- Logging in reopens what was open at logout: the desktops with their scale
+  and tiling, each screen's view, and the apps, relaunched, each window back
+  in its place on the canvas at its size, maximized, fullscreen, minimized or
+  in its tiled slice as it was.
+- The Session page of the settings window chooses what a login brings back:
+  what was open at logout, a session saved on purpose with a Save button, or
+  nothing.
+- Apps that speak the standard session protocol (xdg-session-management-v1)
+  get each window back by the app's own name for it; every other app's
+  windows are matched to their places by the app they belong to.
+
+Requirements:
+
+- Standard where a standard exists: xdg-session-management-v1 for windows
+  that name themselves, the XDG desktop entries for reopening apps, the
+  launcher's own launch path for starting them. No app has to learn anything
+  private to wayland-canvas.
+- What is saved is the state the session had when it began to end: windows
+  closing as the session ends never leave it.
+- Only a login saves and restores: a nested or headless run never reopens the
+  user's apps inside itself, as it never starts the login's services.
+- An app an autostart entry starts is not started a second time.
+- A window's place stays its canvas position; its desktop and its board are
+  derived from it, as at any other time.
+- Every behaviour is proven in the scenarios on scratch state, and on a real
+  login.
+
+Settled:
+
+- What a login brings back is tied to the state at logout, with a choice on
+  the Session page between that, a saved session and nothing.
+- This plan is built before
+  [2026-10-30-0933-remote-desktops.md](2026-10-30-0933-remote-desktops.md);
+  a remote session takes part through a box of that plan.
+
+Out of this plan: what is inside an app (its documents, tabs and terminal
+commands, which the app restores itself or not at all), several named saved
+sessions, and bringing a session to another machine.
+
+The contract lives in
+[workspace/restore-at-login.md](../intents/workspace/restore-at-login.md). It
+reaches [shell/settings.md](../intents/shell/settings.md),
+[input/config-file.md](../intents/input/config-file.md),
+[windows/window-management.md](../intents/windows/window-management.md),
+[platform/ipc.md](../intents/platform/ipc.md) and
+[platform/protocols.md](../intents/platform/protocols.md), each written with
+the code that changes it.
+
+## Design
+
+### What the desktops this follows do
+
+| Desktop | How a login comes back |
+|---|---|
+| Windows 11 | Settings → Accounts → Sign-in options: "Automatically save my restartable apps and restart them when I sign back in", a switch |
+| macOS | The Log Out dialog's "Reopen windows when logging back in", remembered from the last logout |
+| KDE Plasma | Session restore: on last logout, when the session was saved by hand, or an empty session; a list of apps never restored |
+
+The Session page takes KDE's three choices, which hold both of the others: a
+switch is the first choice against the last, and the macOS checkbox is a
+decision below.
+
+### What a saved session holds
+
+| Part | Holds | Comes back |
+|---|---|---|
+| Desktops | Each frame: its number, scale, tiling switch and board | Before any window maps, so a window lands on the desktop and in the slice it left |
+| Views | Each screen's camera, by the output's name | When that screen comes up; a screen not plugged in is skipped |
+| Apps | Each app with a window open, as the desktop entry its app id names | Relaunched through the launcher's path: the entry's Exec without file arguments |
+| Windows | Canvas box, maximized, fullscreen, minimized, its slice, the stacking order, which one had the focus | Placed as each window maps, by the matching below |
+
+Sticky notes keep themselves in their plugin's storage and need nothing here.
+
+### Matching a window to its place
+
+| Order | Rule |
+|---|---|
+| 1 | The protocol: an app that asks for a window back by its name in its session gets that window's place exactly |
+| 2 | The launch trace: a window whose process, or an ancestor, the restore launched (the trace a launch from the overview already uses) takes its app's next saved place, a title that matches first |
+| 3 | The app id: a window of a reopened app that cannot be traced (started over D-Bus, handed to an instance already running) takes a remaining place of its app while the restore lasts |
+| 4 | Anything else is a new window, placed by the usual rules |
+
+The restore lasts until every reopened app has its windows back or a time has
+passed (a constant in `src/core/config.h`); places left unclaimed are then
+dropped. An app that asks for a window back through the protocol on an
+ordinary launch, outside a restore, gets its size and state and opens where
+the user is looking: a canvas place from another session would put it out of
+sight.
+
+### When it is saved
+
+| Moment | Saved |
+|---|---|
+| Log out, the quit chord's asking path, `quit` | Before any window is asked to close |
+| A shutdown or restart from anywhere: the power panel, `systemctl`, the power button | On logind's `PrepareForShutdown`, under a delay lock the compositor holds until the file is written |
+| Save now on the Session page | The saved session alone, the one the saved choice opens |
+| Once the session begins to end | Nothing more: the state is frozen, so windows closing and clients dying as the session ends change nothing |
+
+### The choice on the Session page
+
+```
+ Session
+ ────────────────────────────────────────────────────────────────
+ When I log in   (●) Reopen what was open when I logged out
+                 ( ) Open my saved session      [Save now]  09:52
+                 ( ) Reopen nothing
+ Lock after      ...
+```
+
+`restore = logout | saved | off` in `[session]` of `canvas.conf`, a row of the
+one settings table, so the parser, the first-run file, `settings.get`'s
+fields and the page read it from one place.
+
+### Files
+
+| File | Holds |
+|---|---|
+| `$XDG_STATE_HOME/wayland-canvas/session.json` | The state the last session ended with |
+| `$XDG_STATE_HOME/wayland-canvas/saved-session.json` | The session saved with Save now |
+| `$XDG_STATE_HOME/wayland-canvas/app-sessions.json` | The protocol's sessions: each app's session id, its windows' names and their places, kept across logins up to a bound, the oldest dropped first |
+
+Each is written whole to a temporary file and renamed through `fs::` in
+`src/core/fs.h`, so a crash mid-write leaves the last good file.
+
+## Decisions for the user
+
+- [ ] The default for `restore`: reopen what was open at logout, or reopen nothing, as every login does today — proposed reopen at logout (the user to decide)
+- [ ] A switch on the Log out confirmation, as macOS asks to reopen windows when logging back in, beside the setting, or the setting alone — proposed the setting alone (the user to decide)
+- [ ] After a crash or a power cut: the state kept current while the session ran (written after each change, at most once every few seconds), or the state of the last clean ending — proposed kept current (the user to decide)
+- [ ] Apps with no desktop entry: not relaunched, their places kept for when they start, or relaunched by the command line they ran with, which is also how a remote session or an app started from a script would come back — proposed not relaunched (the user to decide)
+- [ ] Desktops and views when nothing is reopened: a fresh canvas as today, or desktops and views kept whatever the choice — proposed a fresh canvas (the user to decide)
+- [ ] A list of apps a login never reopens, as KDE has — proposed not in this build (the user to decide)
+
+## Intents
+
+- [ ] `workspace/restore-at-login.md`: what a login brings back, the three choices, what a saved session holds, the matching, when it is saved and frozen, the login's alone, error states; its index row, its reading path and the glossary's terms
+- [ ] `shell/settings.md` (the Session page's choice and Save now), `input/config-file.md` (`[session] restore`), `platform/ipc.md` (`session.save`, the setting's field), `windows/window-management.md` (the restored window's placement row) and `platform/protocols.md` (xdg-session-management-v1 and its Globals row), each written with the code that adds it
+
+## The saved state
+
+- [ ] The state model beside the session environment in `src/platform/`: desktops, views, apps and windows as one JSON document, written whole and renamed; read back with every field checked, a file that fails set aside beside itself and the login starting fresh
+- [ ] Saving at every ending the compositor runs (log out, the quit chord's asking path, `quit`) before any window is asked to close, and frozen from then on
+- [ ] logind's `PrepareForShutdown` under a delay inhibitor lock, so a restart or power off from the power panel or anywhere else saves before the session stops; the lock released as soon as the file is written
+- [ ] Kept current while the session runs, if so decided: a write after a change, no more often than a constant allows, never once the session is ending
+- [ ] Only a login: a nested or headless run neither reads nor writes the files; an option lets a scenario's run own scratch ones
+- [ ] Save now: `session.save` over the control socket writes the saved session, and the settings report the time of the last save
+
+## Coming back
+
+- [ ] Desktops and views restored before the first window maps; a screen that is not there is skipped and its desktops stay on the canvas; the start-up rule for desktop 1 applies when nothing comes back
+- [ ] Relaunching: each app through the launcher's launch path, its entry's Exec without file arguments and `Terminal=true` honoured; an app an autostart entry starts is skipped; a missing entry or a failed start drops that app's places
+- [ ] The desktop entry an app id names, by one rule: the compositor's, handed to the app bar in the window list so the two never disagree
+- [ ] Matching windows to places: the protocol, the launch trace, the app id, a matching title first, each place taken once; the restore ending when every app has its windows back or its time has passed
+- [ ] Placing a restored window: its canvas box, maximized and fullscreen by their own rules (fullscreen on a desktop of its own), minimized onto the shelf, its slice on a tiled desktop's board, the stacking order, and the focus on the window that had it
+- [ ] X11 apps matched and placed by the same rules, their app id from the X window's class
+
+## The protocol
+
+- [ ] xdg-session-management-v1: the global; sessions and window names kept across logins in `app-sessions.json` up to a bound; `restore_toplevel` placing the window before its first commit; `created`, `restored` and `replaced`; `remove` and `remove_toplevel` forgetting what they name
+- [ ] An ordinary launch that restores through the protocol: its size and state back, opened where the user is looking
+- [ ] Offered to sandboxed clients; its rows in the protocols and Globals tables
+
+## The setting
+
+- [ ] `restore` in `[session]` through the one settings table: the parser, the first-run file, `settings.get`'s fields and `settings.set`
+- [ ] The Session page: the three choices, and Save now with the time of the last save
+- [ ] The guide: the session page and the configuration page
+
+## Verification
+
+- [ ] Unit: the state file's round trip and a corrupt one set aside; matching by the protocol, the trace, the app id and titles; the freeze
+- [ ] Scenario: a run with foot windows on two desktops (one tiled, one maximized, one minimized) logs out; a second run on the same scratch state relaunches foot and puts every window back, proven by the window list and the screenshot
+- [ ] Scenario: a test client asking for its window back through the protocol lands at its saved box; a second client taking its session over makes the first one's `replaced`
+- [ ] Scenario: windows closing while the session ends stay in the saved state
+- [ ] Scenario: the logind stand-in's `PrepareForShutdown` saves the state before its delay lock is released
+- [ ] Scenario: Save now and the saved choice bring the saved session back; `off` reopens nothing
+- [ ] Scenario: two outputs get their views back by name; with one unplugged, its view is skipped and its desktops stay
+- [ ] Scenario: a nested and a headless run without the option leave the files untouched
+- [ ] On a real login: log out with apps open on several desktops, log back in, everything where it was, at 2x (the user)
+- [ ] Warning-free build, every suite green, `tools/check.sh` clean
