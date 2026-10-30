@@ -287,7 +287,7 @@ it. Each box keeps RFB 3.8 working where the revision is refused.
 
 - [ ] A press on another client's window that dismisses a popup moves the keyboard there too: today the grab ends and the keyboard stays until a second press (the remotewindow scenario clicks twice for it)
 - [ ] The Secret Service stand-in, named `secrets.py`, shadowed Python's own `secrets` module, so the stand-in Mac logged nobody in: it is `secret_service.py`
-- [ ] Nix's shared wlroots hides `xdg_toplevel_interface`, which the session protocol's code needs: the compositor carries xdg-shell's interface code
+- [x] Nix's shared wlroots hides `xdg_toplevel_interface`, which the session protocol's code needs: the compositor carries xdg-shell's interface code
 
 ## Review findings
 
