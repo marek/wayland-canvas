@@ -191,6 +191,7 @@ The test Mac and what the two passes found:
 | Clipboard, icons | `pbpaste` and `sips` run over SSH |
 | Bonjour | The Mac announces Remote Login and Screen Sharing, but its `.local` name resolves to its loopback addresses; its IP works |
 | Screen Sharing's own protocol | No window list for a viewer: zDesk's measured notes of Apple's revision name none, the viewer's App Windows button is App Exposé, the server captures displays, and its one window-level path is SharePlay's ShareWindow, chosen on the Mac itself. From the Mac's screensharingd, ScreensharingAgent, AppleVNCServer and Screen Sharing, read and not run |
+| Our session against it | `check` passes all six parts: the address, Apple's login with the 128-byte block, Remote Login (macOS 15.7.7), the window list (31 windows, 7 ordinary), titles (7 of 7) and a raise. The screen as one window connected, drew the Mac's screen fullscreen and scaled to fit, and Disconnect left nothing running. No key, pointer or clipboard input was sent: it would have typed into the Mac's focused app |
 
 ## Intents
 
