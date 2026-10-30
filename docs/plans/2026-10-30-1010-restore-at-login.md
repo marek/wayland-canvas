@@ -205,6 +205,20 @@ Each is written whole to a temporary file and renamed through `fs::` in
 - [x] Scenario: the logind stand-in's `PrepareForShutdown` saves the state before its delay lock is released
 - [x] Scenario: Save now and the saved choice bring the saved session back; `off` reopens nothing
 - [x] Scenario: two outputs get their views back by name; with one unplugged, its view is skipped and its desktops stay
-- [x] Scenario: a nested and a headless run without the option leave the files untouched (run headless; a nested run has no seat session either and takes the same path)
-- [ ] On a real login: log out with apps open on several desktops, log back in, everything where it was, at 2x (the user)
+- [x] Scenario: a headless run without the option leaves the files untouched
+- [ ] On a real login: log out with apps open on several desktops, log back in, everything where it was, at 2x; and a nested run leaving the state files untouched (the user)
 - [ ] Warning-free build, every suite green, `tools/check.sh` clean
+
+## Review findings
+
+The review of the first landing found these; each is fixed with a test that would have caught it.
+
+- [ ] A log out that stays stuck and lapses freezes the state for the rest of the session: the lapse resumes keeping it current, and a later ending saves again
+- [ ] An ending or Save now while a restore lasts writes a partial snapshot: while held, an ending freezes the file as found (only the switch written) and Save now says the session is being restored
+- [ ] The restore waits out its whole time for places no window can claim (apps with no entry, empty app ids): those stop holding it once the launched apps are back
+- [ ] A camera that moves and rests schedules no write: views are kept current like windows and desktops
+- [ ] Apps are relaunched before the session environment is handed over, and autostart reads its own copy of the desktop names: the relaunch waits for the hand-over, and autostart reads config::desktop_names
+- [ ] The desktop entries are rescanned on the frame path after a directory change: the rescan leaves the window list's path
+- [ ] A fullscreen window that maps after the restore ended never gets its desktop; a saved file with no desktops empties the canvas; the ending write and Save now are not synced to disk
+- [ ] The Log out switch sends `reopen: false` when the settings were never read: it sends nothing then, and the choice decides
+- [ ] Small ones: the guide's restore row twice, two restore times that must be equal kept as separate literals, the mode names without a size check, the state directory's fallback for a relative path, a comment naming "today's rules"
