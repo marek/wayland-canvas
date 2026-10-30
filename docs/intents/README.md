@@ -49,6 +49,7 @@ their values.
 | [workspace/repos.md](workspace/repos.md) | The single repo, identity, pushing, what is committed, the wlroots subproject |
 | [workspace/build-and-run.md](workspace/build-and-run.md) | Build deps, meson, running: TTY, nested, options, scale |
 | [workspace/session-services.md](workspace/session-services.md) | What a graphical login starts besides the compositor, and when it stops |
+| [workspace/restore-at-login.md](workspace/restore-at-login.md) | What a login brings back: the Session page's choice, what a saved session holds, when it is saved and frozen, reopening apps, matching windows to their places, xdg-session-management |
 | [workspace/packaging.md](workspace/packaging.md) | The two package formats, the session file, the default-session rules per display manager, the change journal, install and uninstall guarantees |
 | [canvas/infinite-canvas.md](canvas/infinite-canvas.md) | The plane, per-output cameras, 1:1 vs zoomed, the pixel grid, panning and hops, free areas, the grid |
 | [canvas/desktops.md](canvas/desktops.md) | What a desktop is, membership, frames never move windows, ids, create, abandon, combine, tiling slices |
@@ -96,6 +97,9 @@ their values.
 - **New here**: this README → overview → glossary → workspace/repos →
   workspace/build-and-run → platform/wlroots →
   platform/cpp-standards.
+- **Changing what a login brings back**: workspace/restore-at-login →
+  workspace/session-services → windows/window-management →
+  canvas/desktops → shell/settings.
 - **Changing gestures or the canvas**: canvas/infinite-canvas →
   canvas/desktops → canvas/overview → input/gestures →
   input/keyboard-and-pointer.

@@ -142,7 +142,7 @@ Each is written whole to a temporary file and renamed through `fs::` in
 
 ## Intents
 
-- [ ] `workspace/restore-at-login.md`: what a login brings back, the three choices, what a saved session holds, the matching, when it is saved and frozen, the login's alone, error states; its index row, its reading path and the glossary's terms
+- [x] `workspace/restore-at-login.md`: what a login brings back, the three choices, what a saved session holds, the matching, when it is saved and frozen, the login's alone, error states; its index row, its reading path and the glossary's terms
 - [ ] `shell/settings.md` (the Session page's choice and Save now), `input/config-file.md` (`[session] restore`), `platform/ipc.md` (`session.save`, the setting's field), `windows/window-management.md` (the restored window's placement row) and `platform/protocols.md` (xdg-session-management-v1 and its Globals row), each written with the code that adds it
 
 ## The saved state

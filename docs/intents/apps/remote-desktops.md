@@ -17,9 +17,10 @@ canvas one by one, each a window of its own that moves, tiles, minimizes and
 sits on desktops like any other. An account can instead show the machine's
 screen as one window, opened fullscreen on a desktop of its own, and a
 session that cannot read the machine's window list shows it that way. A Mac
-needs nothing installed: its built-in Screen Sharing carries the picture and
-the input, and its built-in Remote Login carries the window list and the
-clipboard. A Windows machine is reached over RDP through FreeRDP.
+is served by its built-in services alone: Screen Sharing carries the picture
+and the input, and Remote Login the window list and the clipboard. Nothing is
+installed on it, and nothing of a session's stays running there once the
+session ends. A Windows machine is reached over RDP through FreeRDP.
 
 ## Design considerations
 
@@ -41,7 +42,10 @@ clipboard. A Windows machine is reached over RDP through FreeRDP.
   shows a window only where nothing covers it, so a covered part keeps what it
   last showed, and a window that takes a click or the keyboard is brought to
   the front on the Mac first: the input lands on it, and it is whole and live
-  again. RDP's RemoteApp sends the windows themselves and needs none of this.
+  again. That is the ceiling of the built-in services: a window whole and live
+  while covered would need a program of ours running on the Mac, and none
+  runs there. RDP's RemoteApp sends the windows themselves and needs none of
+  this.
 - **The remote system draws its own frames.** A window cut from a Mac's
   screen, like a RemoteApp window, carries the title bar its system drew; the
   session negotiates no decoration for it, so that bar is its only one
@@ -172,9 +176,9 @@ the clipboard here.
 ## Out of scope
 
 Sound, file transfer, drag and drop between the machines, printers, waking a
-sleeping machine, Apple's High Performance screen sharing, and Linux machines
-as remotes. An addition keeps a remote window an ordinary window of the
-session's client.
+sleeping machine, Apple's High Performance screen sharing, Linux machines as
+remotes, and any program installed or left running on a Mac. An addition
+keeps a remote window an ordinary window of the session's client.
 
 ## Cross-links
 

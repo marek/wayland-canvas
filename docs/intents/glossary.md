@@ -35,6 +35,8 @@ and a narrower one here, the narrower one is given.
 | **Remote desktop account** | A remote machine and the user to log in as, kept on the settings window's Remote page ([apps/remote-desktops.md](apps/remote-desktops.md)) |
 | **Remote session** | One connected account, run by `wayland-canvas-remote`: a Wayland client whose windows are the machine's. Not the login session ([workspace/session-services.md](workspace/session-services.md)) |
 | **One by one, one screen** | The two ways a remote session shows a machine: each remote window as a window of its own, or the machine's screen as one window ([apps/remote-desktops.md](apps/remote-desktops.md)) |
+| **Restore at login** | A login bringing back the desktops, the views, the apps and their windows a session ended with or saved ([workspace/restore-at-login.md](workspace/restore-at-login.md)). Not the restore of a minimized window |
+| **Saved session** | The state Save now on the Session page keeps, which the saved choice reopens at every login |
 | **Layer surface** | A layer-shell client surface: a bar, launcher, wallpaper or notification ([platform/protocols.md](platform/protocols.md)) |
 | **Exclusive zone** | The screen area a layer surface reserves; the rest of the screen is the usable area |
 | **Usable area** | A screen minus its layer surfaces' exclusive zones; maximized and tiled windows and new windows keep inside it ([windows/window-management.md](windows/window-management.md)) |
