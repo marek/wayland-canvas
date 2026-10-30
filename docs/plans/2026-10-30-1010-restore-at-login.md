@@ -162,11 +162,11 @@ Each is written whole to a temporary file and renamed through `fs::` in
 ## Intents
 
 - [x] `workspace/restore-at-login.md`: what a login brings back, the three choices, what a saved session holds, the matching, when it is saved and frozen, the login's alone, error states; its index row, its reading path and the glossary's terms
-- [ ] `shell/settings.md` (the Session page's choice and Save now), `input/config-file.md` (`[session] restore`), `platform/ipc.md` (`session.save`, the setting's field), `windows/window-management.md` (the restored window's placement row) and `platform/protocols.md` (xdg-session-management-v1 and its Globals row), each written with the code that adds it
+- [ ] `shell/settings.md` (the Session page's choice and Save now), `input/config-file.md` (`[session] restore`), `platform/ipc.md` (`session.save`, the setting's field), `windows/window-management.md` (the restored window's placement row), `platform/protocols.md` (xdg-session-management-v1 and its Globals row) and `platform/cpp-standards.md` (the `src/restore/` folder), each written with the code that adds it
 
 ## The saved state
 
-- [ ] The state model beside the session environment in `src/platform/`: desktops, views, apps and windows as one JSON document, written whole and renamed; read back with every field checked, a file that fails set aside beside itself and the login starting fresh
+- [ ] The state model in a folder of its own, `src/restore/`, one class per responsibility (the saved session and its JSON, the store and its files, the snapshot of the live canvas): desktops, views, apps and windows as one JSON document, written whole and renamed; read back with every field checked, a file that fails set aside beside itself and the login starting fresh
 - [ ] Saving at every ending the compositor runs (log out, the quit chord's asking path, `quit`) before any window is asked to close, and frozen from then on
 - [ ] logind's `PrepareForShutdown` under a delay inhibitor lock, so a restart or power off from the power panel or anywhere else saves before the session stops; the lock released as soon as the file is written
 - [ ] Kept current while the session runs: a write after a change, no more often than a constant allows, never once the session is ending
