@@ -151,8 +151,8 @@ the clipboard here.
 |---|---|---|
 | Screen Sharing | The VNC server | The picture and the input; Apple's login with a macOS account's name and password |
 | Remote Login | The SSH server, logged into with the user's own SSH keys and config | The encrypted connection to Screen Sharing, unless the account connects directly; the window list, bringing windows to the front, the clipboard, the apps' icons |
-| Screen Recording, granted to Remote Login | A privacy grant | The windows' titles |
-| Accessibility, granted to Remote Login | A privacy grant | Raising, resizing and closing windows |
+| Screen Recording, granted to Remote Login | A privacy grant, to `/usr/libexec/sshd-keygen-wrapper`, the program macOS credits SSH logins to | The windows' titles |
+| Accessibility, granted to Remote Login | A privacy grant, to the same program | Raising, resizing and closing windows |
 
 ### Reaching a Windows machine
 

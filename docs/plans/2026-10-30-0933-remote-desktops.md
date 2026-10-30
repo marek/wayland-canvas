@@ -169,19 +169,22 @@ Each, once made, is written into the intent.
 
 - [x] A Mac to test against: Screen Sharing and Remote Login on, an account allowed to share its screen, this machine's SSH key in its authorized keys (the user)
 - [x] The read-only pass over a plain SSH session, nothing granted and nothing changed on the Mac (findings below)
-- [ ] Screen Recording and Accessibility granted to Remote Login on the test Mac (the user)
-- [ ] With those grants: titles; raising a window and its app through Accessibility and through activation, and the time until the screen shows it; the layers of menus and tooltips while one is open; the findings written into the intent
-- [ ] With a login (the account's password): the framebuffer's size, the encodings the Mac sends, cut text both ways beside `pbcopy`, the modifier keysyms; with a second display attached, what an RFB 3.8 client gets of both
+- [x] Screen Recording and Accessibility granted to Remote Login on the test Mac (the user)
+- [x] With those grants: titles; raising a window and its app through Accessibility and through activation, and the time until the screen shows it; the layer of an open menu; the findings written into the intent
+- [ ] With a login (the account's password): the framebuffer's size, the encodings the Mac sends, cut text both ways beside `pbcopy`, the modifier keysyms, and the layer of a tooltip with the pointer driven over RFB; with a second display attached, what an RFB 3.8 client gets of both
 
-The test Mac and what the read-only pass found:
+The test Mac and what the two passes found:
 
 | Subject | Found |
 |---|---|
 | The Mac | Intel (x86_64), macOS 15.7.7, one display of 1680×1050 points at 2x; Screen Sharing limited to the test account, which is an admin |
 | Screen Sharing | Answers `RFB 003.889`; to an RFB 3.8 client and to a 3.889 one alike it offers login types 30, 33, 36 and 35, so Apple's login (30) is the way in and no VNC password is set |
 | The window list | A plain SSH session reads it: 35 windows on screen, and the displays with their density through `NSScreen`; the desktop session through `sudo` is not needed on this Mac |
-| Titles | One window in 35 has a title without Screen Recording; the app's name stands in |
-| Accessibility | Not granted to the SSH side (`AXIsProcessTrusted` is false) |
+| Titles | One window in 35 has a title without Screen Recording, so the app's name stands in; with Screen Recording granted to `/usr/libexec/sshd-keygen-wrapper`, all 34 do |
+| Accessibility | Not granted to the SSH side at first (`AXIsProcessTrusted` false); granted to `/usr/libexec/sshd-keygen-wrapper`, true for a plain SSH session |
+| Raising | AXRaise with AXFrontmost put another app's window in front in 30 ms. System Settings refuses AXRaise (-25205), and AXFrontmost alone brought its window in front in 160 to 175 ms. Activating the app through `NSRunningApplication` from SSH works too: 37 ms. A window of an app with several needs AXRaise; the app's activation is the fallback |
+| Menus | An open menu is a window of its app at layer 101: the Apple menu, 266×285 |
+| Locked | As the Mac locked and then stopped answering (asleep), loginwindow windows at layers 2000 and 2001 and a Window Server shield at 2147483646 covered the screen; a key posted from SSH went to the lock screen, and the menu opened by the pass stayed open beneath it |
 | Layers | 0 the 11 ordinary windows, 24 the menu bar (owned by the Window Server), 25 its status items (23, one app each); the Dock is not on the list |
 | Clipboard, icons | `pbpaste` and `sips` run over SSH |
 | Bonjour | The Mac announces Remote Login and Screen Sharing, but its `.local` name resolves to its loopback addresses; its IP works |
