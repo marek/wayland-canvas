@@ -77,7 +77,7 @@ in place, as Windows does
 |---|---|
 | When | an open window going fullscreen — its own request, Super+F, a foreign-toplevel request — while another window stands in the area it would cover; its own dialogs and an X11 menu do not count. A window that opens fullscreen opens in place |
 | Where | a new desktop, numbered as any, in the first free slot beside the desktop it was on (Super+N's slot order, overlapping no desktop), or beside the area it covered when it stood on none; its dialogs go with it |
-| The view | the screen showing it goes to that desktop and the window has the keyboard; a window no screen shows gets its desktop without the view moving |
+| The view | the screen showing it goes to that desktop and the window has the keyboard; a window no screen shows gets its desktop without the view moving, and so does a window a restore at login brings back fullscreen: the screens stay where the saved views put them |
 | Meanwhile | the desktop is like any other: hops, Super+N and the overview reach it |
 | Back | leaving fullscreen by any path — its own request, Super+F, a maximize — puts the window and its dialogs back where they came from and removes the desktop; a screen still on that desktop goes back to the one the window came from |
 | Closed | a window closed while fullscreen takes its desktop with it, and a screen on it goes back the same way |

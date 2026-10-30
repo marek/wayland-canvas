@@ -32,7 +32,7 @@ FullscreenDesktops::FullscreenDesktops(Server &server)
 	: server_(server) {
 }
 
-void FullscreenDesktops::enter(View &view, wlr_box covers) {
+void FullscreenDesktops::enter(View &view, wlr_box covers, Follow follow) {
 	// Back into fullscreen before the last exit was reconciled: it is still
 	// on its own desktop.
 	if (!view.mapped || find(view) != nullptr) {
@@ -63,7 +63,7 @@ void FullscreenDesktops::enter(View &view, wlr_box covers) {
 	away_.push_back(away);
 	move_dialogs(server_, view, away.dx, away.dy);
 	// A window no screen shows gets its desktop without the view moving.
-	if (showing != nullptr) {
+	if (showing != nullptr && follow == Follow::screen) {
 		showing->goto_desktop(own);
 		server_.focus.focus_view(&view);
 	}

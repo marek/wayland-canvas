@@ -2,6 +2,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <vector>
 #include "core/util.h"
 #include "windows/view.h"
@@ -38,6 +39,10 @@ public:
 	// last focused in is kept apart from it, since a raise is not a use.
 	void view_mapped(View &view);
 	void raise(View &view);
+	// The windows of `order`, topmost first, take the places in the stacking
+	// order that they hold between them, in that order; the others stay where
+	// they are, and a window of `order` that is not up is skipped.
+	void arrange(std::span<View *const> order);
 	// Keyboard focus follows a move onto `box`: the focused window keeps it
 	// when it stands there, else the window used last whose frame centre is
 	// there takes it (docs/intents/windows/window-management.md).

@@ -9,6 +9,10 @@
 class Server;
 class View;
 
+// Whether the screen showing a window that goes fullscreen follows it to the
+// desktop it gets, and the window takes the focus.
+enum class Follow { screen, none };
+
 // A window fullscreen over other windows gets a desktop of its own beside the
 // one it was on, so that desktop keeps the rest as it was; it comes back when
 // it leaves fullscreen, by whatever path, because reconcile() works from the
@@ -20,8 +24,10 @@ public:
 	// `view` is going fullscreen over `covers`. With other windows standing
 	// there it moves, its dialogs with it, to a new desktop beside its own,
 	// and the screen showing it goes there; alone there, or not yet mapped,
-	// it goes fullscreen in place.
-	void enter(View &view, wlr_box covers);
+	// it goes fullscreen in place. With Follow::none the screens stay where
+	// they look and the focus where it is: a restore at login puts the window
+	// where it was, and the views as they were saved are its own.
+	void enter(View &view, wlr_box covers, Follow follow = Follow::screen);
 	// The desktop `view` holds for itself while fullscreen; nullptr for none.
 	Desktop *own_desktop(const View &view) const;
 	// Its frame.

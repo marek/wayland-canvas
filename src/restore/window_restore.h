@@ -52,8 +52,10 @@ private:
 	std::string key_of(std::string_view app_id) const;
 	// Every place has its window and every window that took one has mapped.
 	bool complete() const;
-	// Puts the view among the restored ones in the saved stacking order.
-	void stack(View &view);
+	// The restored windows that are up take the places among them that the
+	// saved stacking order gives them, the windows that are not restored
+	// staying where they are.
+	void restack();
 	// The restore is over: the places left are dropped, the windows that were
 	// fullscreen over others take desktops of their own, the window that had
 	// the focus takes it, and the state is kept current again.

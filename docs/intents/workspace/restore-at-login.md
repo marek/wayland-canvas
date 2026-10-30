@@ -110,7 +110,7 @@ the places still unclaimed are then dropped.
 | A window saved | Comes back |
 |---|---|
 | At a canvas box | At that box |
-| Maximized, fullscreen | By their own rules where its box is: fullscreen over other windows on a desktop of its own ([../windows/window-management.md](../windows/window-management.md)) |
+| Maximized, fullscreen | By their own rules where its box is: fullscreen over other windows on a desktop of its own, once every window is back and with the screens staying where the saved views put them ([../windows/window-management.md](../windows/window-management.md)) |
 | Minimized | On the shelf |
 | In a slice | In that slice of its desktop's board |
 | In the stack | In the saved stacking order, the focus on the window that had it |

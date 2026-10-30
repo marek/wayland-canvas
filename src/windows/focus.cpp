@@ -102,6 +102,25 @@ void Focus::raise(View &view) {
 	server_.views.insert(server_.views.begin(), &view);
 }
 
+void Focus::arrange(std::span<View *const> order) {
+	std::vector<View *> up;
+	std::vector<std::size_t> places;
+	for (View *view : order) {
+		if (std::ranges::find(server_.views, view) != server_.views.end()) {
+			up.push_back(view);
+		}
+	}
+	for (std::size_t i = 0; i < server_.views.size(); i++) {
+		if (std::ranges::find(up, server_.views[i]) != up.end()) {
+			places.push_back(i);
+		}
+	}
+	for (std::size_t i = 0; i < up.size(); i++) {
+		server_.views[places[i]] = up[i];
+		up[i]->damage();
+	}
+}
+
 void Focus::focus_view(View *view) {
 	View *prev = view_;
 	if (prev != view) {

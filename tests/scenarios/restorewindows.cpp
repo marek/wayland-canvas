@@ -10,6 +10,11 @@
 //   saved          `restore = saved` in canvas.conf: saved-session.json comes
 //                  back, and a session.json with another window does not.
 //   off            `restore = off`: both files are there and nothing comes back.
+//   places         what the rest of a restore places: Desktop 2, tiled, with
+//                  two windows seated in its halves; a window saved fullscreen
+//                  over the others of Desktop 1, which takes a desktop of its
+//                  own; an X11 window (the class its entry goes by) among
+//                  them; the stacking order and the focus saved.
 // Each window comes back where it was saved, proven by the canvas, by the
 // window list over the control socket and by a screenshot; and once the
 // restore has ended the state is kept current again.
@@ -23,8 +28,10 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <tuple>
 #include <vector>
 #include "canvas/desktop.h"
+#include "core/box.h"
 #include "core/config.h"
 #include "core/fs.h"
 #include "core/server.h"
@@ -43,7 +50,7 @@ using namespace harness;
 
 namespace {
 
-enum class Choice { logout, saved, off };
+enum class Choice { logout, saved, off, places };
 
 constexpr const char *screen = "HEADLESS-1";
 constexpr int screen_width = 1280, screen_height = 720;
@@ -61,6 +68,24 @@ constexpr wlr_box decoy_box{50, 50, 300, 200};
 // The windows client's solid colour, red, green and blue.
 constexpr uint32_t client_rgb = 0x3366cc;
 constexpr int frame_gap = 40; // clear of a window's frame, px
+
+// The places variant: the windows client's four windows and an X11 window,
+// topmost first x11, left, placed, fullscreen, right.
+constexpr const char *x11_app = "canvas-x11"; // the class x11-client gives its window
+constexpr const char *x11_title = "x11-restored";
+constexpr const char *fullscreen_title = "boxes-2";
+constexpr const char *left_title = "boxes-3";
+constexpr const char *right_title = "boxes-4";
+constexpr int boxes_in_places = 4;
+constexpr int tiled_number = 2;
+constexpr wlr_box tiled_frame{1480, 0, screen_width, screen_height};
+constexpr Slice left_half{0, 0, 0.5, 1}, right_half{0.5, 0, 1, 1};
+constexpr wlr_box x11_box{800, 150, 300, 200};
+constexpr wlr_box fullscreen_box{150, 500, 400, 180};
+// The seated windows' boxes are not where their slices are: the seat decides.
+constexpr wlr_box left_box{1500, 40, 300, 200};
+constexpr wlr_box right_box{1900, 300, 300, 200};
+constexpr uint32_t x11_rgb = 0xc04040; // x11-client's default window colour
 
 Choice choice = Choice::logout;
 
@@ -108,6 +133,28 @@ restore::SavedSession decoy_window() {
 	return session;
 }
 
+// Topmost first, the X11 window with the focus.
+restore::SavedSession places_session() {
+	restore::SavedSession session = empty_session();
+	session.desktops.push_back({.number = tiled_number, .frame = tiled_frame, .scale = 1,
+		.tiling = true});
+	restore::SavedWindow left = saved_window(boxes_app, left_title, left_box, WindowMode::normal,
+		false, false);
+	left.seat = restore::SavedSeat{.desktop = tiled_number, .slice = left_half};
+	restore::SavedWindow right = saved_window(boxes_app, right_title, right_box,
+		WindowMode::normal, false, false);
+	right.seat = restore::SavedSeat{.desktop = tiled_number, .slice = right_half};
+	session.windows = {
+		saved_window(x11_app, x11_title, x11_box, WindowMode::normal, false, true),
+		left,
+		saved_window(boxes_app, placed_title, placed_box, WindowMode::normal, false, false),
+		saved_window(boxes_app, fullscreen_title, fullscreen_box, WindowMode::fullscreen, false,
+			false),
+		right,
+	};
+	return session;
+}
+
 void write_state(const char *name, const restore::SavedSession &session) {
 	mkdir_p(std::format("{}/{}", std::getenv("XDG_STATE_HOME"), config::session_state_dir));
 	write_file(state_file(name), restore::to_json(session));
@@ -122,10 +169,15 @@ void write_files() {
 	std::string applications = std::string(std::getenv("XDG_DATA_HOME")) + "/applications";
 	mkdir_p(applications);
 	write_entry(applications, boxes_app,
-		std::format("{} --count=2 --prefix=boxes --app-id={}", std::getenv("CANVAS_WINDOWS_CLIENT"),
-			boxes_app));
+		std::format("{} --count={} --prefix=boxes --app-id={}", std::getenv("CANVAS_WINDOWS_CLIENT"),
+			choice == Choice::places ? boxes_in_places : 2, boxes_app));
 	write_entry(applications, foot_app,
 		std::format("foot --app-id={} -T {} sleep 600", foot_app, shelved_title));
+	if (choice == Choice::places) {
+		write_entry(applications, x11_app,
+			std::format("{} --size={}x{} --title={}", std::getenv("CANVAS_X11_CLIENT"),
+				x11_box.width, x11_box.height, x11_title));
+	}
 	switch (choice) {
 	case Choice::logout:
 		write_state(config::session_file, three_windows());
@@ -138,8 +190,11 @@ void write_files() {
 		write_state(config::session_file, three_windows());
 		write_state(config::saved_session_file, three_windows());
 		break;
+	case Choice::places:
+		write_state(config::session_file, places_session());
+		break;
 	}
-	if (choice != Choice::logout) {
+	if (choice == Choice::saved || choice == Choice::off) {
 		std::string directory = std::string(std::getenv("XDG_CONFIG_HOME")) + "/wayland-canvas";
 		mkdir_p(directory);
 		write_file(directory + "/canvas.conf",
@@ -171,6 +226,7 @@ bool all_back() {
 // What the `state` answer lists of a window.
 struct WindowRow {
 	std::string title, app_id, entry;
+	std::optional<long long> desktop;
 	bool minimized = false, focused = false;
 };
 
@@ -184,6 +240,7 @@ std::vector<WindowRow> window_rows(std::string_view text) {
 		JsonObject *row = json_array_get_object_element(windows, i);
 		rows.push_back({.title = member_string(row, "title"),
 			.app_id = member_string(row, "appId"), .entry = member_string(row, "entry"),
+			.desktop = member_int(row, "desktop"),
 			.minimized = json_object_get_boolean_member(row, "minimized") != 0,
 			.focused = json_object_get_boolean_member(row, "focused") != 0});
 	}
@@ -195,10 +252,14 @@ const WindowRow *row_titled(const std::vector<WindowRow> &rows, std::string_view
 	return found != rows.end() ? &*found : nullptr;
 }
 
-bool is_client_colour(const Image &picture, Point at) {
+bool is_colour(const Image &picture, Point at, uint32_t rgb) {
 	int x = static_cast<int>(std::lround(at.x)), y = static_cast<int>(std::lround(at.y));
 	return x >= 0 && y >= 0 && x < picture.width() && y < picture.height()
-		&& (picture.pixel(x, y) & 0xffffff) == client_rgb;
+		&& (picture.pixel(x, y) & 0xffffff) == rgb;
+}
+
+bool is_client_colour(const Image &picture, Point at) {
+	return is_colour(picture, at, client_rgb);
 }
 
 void check_one_desktop(std::string_view when) {
@@ -346,6 +407,208 @@ Result nothing_comes_back() {
 	return finish();
 }
 
+// Every window of the places session is up and the restore has ended: it
+// leaves the focus alone until the last window is back.
+bool places_back() {
+	View *x11 = titled(x11_title);
+	return x11 != nullptr && titled(placed_title) != nullptr
+		&& titled(fullscreen_title) != nullptr && titled(left_title) != nullptr
+		&& titled(right_title) != nullptr && server->focus.focused_view() == x11;
+}
+
+bool overlap(const wlr_box &a, const wlr_box &b) {
+	wlr_box meet;
+	return wlr_box_intersection(&meet, &a, &b);
+}
+
+Result the_places_come_back() {
+	if (auto wait = wait_for(places_back(), {.budget_ms = 30'000})) {
+		return *wait;
+	}
+	View *x11 = titled(x11_title);
+	View *placed = titled(placed_title);
+	View *fullscreen = titled(fullscreen_title);
+	View *left = titled(left_title);
+	View *right = titled(right_title);
+	Desktop *first = server->canvas.desktops.by_number(1);
+	Desktop *tiled = server->canvas.desktops.by_number(tiled_number);
+	check(x11 != nullptr && placed != nullptr && fullscreen != nullptr && left != nullptr
+			&& right != nullptr && first != nullptr && tiled != nullptr,
+		"the five windows and both saved desktops are there");
+	if (x11 == nullptr || placed == nullptr || fullscreen == nullptr || left == nullptr
+			|| right == nullptr || first == nullptr || tiled == nullptr) {
+		return finish();
+	}
+	check(first->frame() == wlr_box{0, 0, screen_width, screen_height} && !first->tiling()
+			&& tiled->frame() == tiled_frame && tiled->scale() == 1 && tiled->tiling(),
+		"the desktops are as saved, the second tiled");
+	check(server->canvas.desktop_of(*x11) == first && x11->content_box() == x11_box
+			&& x11->mode == WindowMode::normal,
+		std::format("the X11 window is at its saved box on Desktop 1 ({},{} {}x{})", x11->x,
+			x11->y, x11->content_box().width, x11->content_box().height));
+	check(server->canvas.desktop_of(*placed) == first && placed->content_box() == placed_box,
+		"the first window of the boxes app is at its saved box on Desktop 1");
+	for (auto [view, slice, title] : {std::tuple{left, left_half, left_title},
+			std::tuple{right, right_half, right_title}}) {
+		wlr_box slot = box_snapped(slice_box(rect_of_box(tiled->frame()), slice, config::tile_gap));
+		check(server->canvas.desktop_of(*view) == tiled && view->board_seat.has_value()
+				&& view->board_seat->desktop == tiled->id() && view->board_seat->slice == slice,
+			std::format("{} is seated in its slice of Desktop 2", title));
+		check(view->frame_box() == slot,
+			std::format("and fills it ({},{} {}x{})", view->frame_box().x, view->frame_box().y,
+				view->frame_box().width, view->frame_box().height));
+	}
+	const Desktop *own = server->canvas.fullscreen_desktops.own_desktop(*fullscreen);
+	check(server->canvas.desktops.size() == 3 && own != nullptr && own != first && own != tiled,
+		std::format("the fullscreen window holds a desktop of its own, a third ({} desktops)",
+			server->canvas.desktops.size()));
+	if (own != nullptr) {
+		check(!overlap(own->frame(), first->frame()) && !overlap(own->frame(), tiled->frame()),
+			"which overlaps neither of the others");
+		check(server->canvas.desktop_of(*fullscreen) == own
+				&& fullscreen->mode == WindowMode::fullscreen
+				&& fullscreen->content_box() == own->frame(),
+			"and fills it fullscreen");
+	}
+	check(fullscreen->saved == fullscreen_box, "leaving fullscreen goes back to the saved box");
+	check(server->views == std::vector<View *>{x11, left, placed, fullscreen, right},
+		"the stacking order is the saved one");
+	check(server->focus.focused_view() == x11, "the focus is on the window that had it");
+	Camera camera = output().camera.destination();
+	check(std::abs(camera.cx - screen_width / 2.0) < 1 && std::abs(camera.cy - screen_height / 2.0) < 1
+			&& camera.zoom == 1,
+		std::format("the screen still looks at Desktop 1 as saved ({:.0f},{:.0f} at {})",
+			camera.cx, camera.cy, camera.zoom));
+	run_msg("state", "", "state-windows");
+	return after(300);
+}
+
+Result the_places_window_list() {
+	if (auto wait = wait_for(command_done("state-windows"))) {
+		return *wait;
+	}
+	check(command_code("state-windows") == 0, "`msg state` answered");
+	std::vector<WindowRow> rows = window_rows(command_out("state-windows"));
+	check(rows.size() == 5, std::format("the window list has five windows ({})", rows.size()));
+	const WindowRow *x11 = row_titled(rows, x11_title);
+	const WindowRow *placed = row_titled(rows, placed_title);
+	const WindowRow *fullscreen = row_titled(rows, fullscreen_title);
+	const WindowRow *left = row_titled(rows, left_title);
+	const WindowRow *right = row_titled(rows, right_title);
+	if (x11 == nullptr || placed == nullptr || fullscreen == nullptr || left == nullptr
+			|| right == nullptr) {
+		check(false, "each window is listed by its title");
+		return finish();
+	}
+	check(x11->app_id == x11_app && x11->entry == x11_app,
+		"the X11 window's app id is its class, named by the desktop entry of its app");
+	check(placed->app_id == boxes_app && placed->entry == boxes_app && left->entry == boxes_app,
+		"the others are of the boxes app");
+	auto id_of_number = [](int number) -> std::optional<long long> {
+		const Desktop *desktop = server->canvas.desktops.by_number(number);
+		return desktop != nullptr ? std::optional<long long>{static_cast<int>(desktop->id())}
+			: std::nullopt;
+	};
+	const Desktop *own = fullscreen != nullptr
+		? server->canvas.fullscreen_desktops.own_desktop(*titled(fullscreen_title)) : nullptr;
+	check(x11->desktop == id_of_number(1) && placed->desktop == id_of_number(1),
+		"the X11 window and the first window are listed on Desktop 1");
+	check(left->desktop == id_of_number(tiled_number) && right->desktop == id_of_number(tiled_number),
+		"the seated windows are listed on Desktop 2");
+	check(own != nullptr && fullscreen->desktop == std::optional<long long>{static_cast<int>(own->id())},
+		"the fullscreen window is listed on its own desktop");
+	check(x11->focused && !placed->focused && !fullscreen->focused && !left->focused
+			&& !right->focused,
+		"the focus is on the X11 window");
+	return after(200);
+}
+
+Result the_screen_shows_desktop_one() {
+	View *x11 = titled(x11_title);
+	View *placed = titled(placed_title);
+	if (x11 == nullptr || placed == nullptr) {
+		return finish();
+	}
+	// The two windows left on Desktop 1 show their own colours; where the
+	// fullscreen window stood there is nothing now, it is on its own desktop.
+	Point in_x11 = on_screen(*x11, x11_box.width / 2.0, x11_box.height / 2.0);
+	Point in_placed = on_screen(*placed, placed_box.width / 2.0, placed_box.height / 2.0);
+	Point left_behind = output().canvas_to_local(fullscreen_box.x + fullscreen_box.width / 2.0,
+		fullscreen_box.y + fullscreen_box.height / 2.0);
+	// The picture is taken with the screen at rest on Desktop 1.
+	if (auto wait = shot_until("places-desktop-1", [&](const Image &picture) {
+			return is_colour(picture, in_x11, x11_rgb) && is_colour(picture, in_placed, client_rgb);
+		})) {
+		return *wait;
+	}
+	std::optional<Image> picture = read_shot("places-desktop-1");
+	check(picture.has_value(), "the screenshot was taken");
+	if (picture.has_value()) {
+		check(is_colour(*picture, in_x11, x11_rgb), "the X11 window is on the screen at its box");
+		check(is_colour(*picture, in_placed, client_rgb), "so is the first window of the boxes app");
+		check(!is_colour(*picture, left_behind, client_rgb),
+			"and the fullscreen window left Desktop 1");
+	}
+	output().goto_desktop(*server->canvas.desktops.by_number(tiled_number));
+	return after(200);
+}
+
+Result the_screen_shows_desktop_two() {
+	View *left = titled(left_title);
+	View *right = titled(right_title);
+	if (left == nullptr || right == nullptr) {
+		return finish();
+	}
+	auto in = [](const View &view) {
+		return on_screen(view, view.content_box().width / 2.0, view.content_box().height / 2.0);
+	};
+	auto both_up = [&](const Image &picture) {
+		return is_client_colour(picture, in(*left)) && is_client_colour(picture, in(*right));
+	};
+	if (auto wait = shot_until("places-desktop-2", [&](const Image &picture) {
+			return settled(output()) && both_up(picture);
+		})) {
+		return *wait;
+	}
+	std::optional<Image> picture = read_shot("places-desktop-2");
+	check(picture.has_value() && both_up(*picture),
+		"Desktop 2 shows its two windows side by side");
+	return after(200);
+}
+
+// The restore is over: the state is kept current again, with every window it
+// brought back, the seats and the stacking order, and without the desktop the
+// fullscreen window made.
+Result the_places_are_kept_again() {
+	auto state = saved_state(config::session_file);
+	if (auto wait = wait_for(state.has_value() && state->windows.size() == 5
+			&& state->windows[0].title == x11_title, {.budget_ms = 20'000})) {
+		return *wait;
+	}
+	check(state.has_value() && state->windows.size() == 5,
+		"session.json lists the five windows again once the restore is over");
+	if (!state.has_value() || state->windows.size() != 5) {
+		return finish();
+	}
+	const std::vector<restore::SavedWindow> &windows = state->windows;
+	check(windows[0].title == x11_title && windows[0].app_id == x11_app && windows[0].focused,
+		"the X11 window on top, with the focus");
+	check(windows[1].title == left_title
+			&& windows[1].seat == restore::SavedSeat{tiled_number, left_half},
+		"then the window seated on the left of Desktop 2");
+	check(windows[2].title == placed_title && windows[2].box == placed_box && !windows[2].seat,
+		"then the one at its box");
+	check(windows[3].title == fullscreen_title && windows[3].mode == WindowMode::fullscreen
+			&& windows[3].box == fullscreen_box,
+		"then the fullscreen one with the box it restores to");
+	check(windows[4].title == right_title
+			&& windows[4].seat == restore::SavedSeat{tiled_number, right_half},
+		"and the one on the right of Desktop 2");
+	check(state->desktops.size() == 2 && state->desktops[0].number != state->desktops[1].number,
+		"the desktop the fullscreen window holds is not saved: it makes it again");
+	return finish();
+}
+
 } // namespace
 
 int main(int argc, char **argv) {
@@ -353,10 +616,16 @@ int main(int argc, char **argv) {
 		choice = Choice::saved;
 	} else if (argc > 1 && std::strcmp(argv[1], "off") == 0) {
 		choice = Choice::off;
+	} else if (argc > 1 && std::strcmp(argv[1], "places") == 0) {
+		choice = Choice::places;
 	}
 	const char *name = choice == Choice::saved ? "restorewindows-saved"
-		: choice == Choice::off ? "restorewindows-off" : "restorewindows";
-	if (!begin(name, {"CANVAS_WINDOWS_CLIENT"})) {
+		: choice == Choice::off ? "restorewindows-off"
+		: choice == Choice::places ? "restorewindows-places" : "restorewindows";
+	bool ready = choice == Choice::places
+		? begin(name, {"CANVAS_WINDOWS_CLIENT", "CANVAS_X11_CLIENT"})
+		: begin(name, {"CANVAS_WINDOWS_CLIENT"});
+	if (!ready) {
 		return 2;
 	}
 	// Before the server starts: it reads the entries, the files and the
@@ -370,6 +639,12 @@ int main(int argc, char **argv) {
 	if (choice == Choice::off) {
 		steps.push_back({"nothing has come back yet", nothing_has_come_back_yet});
 		steps.push_back({"nothing comes back", nothing_comes_back});
+	} else if (choice == Choice::places) {
+		steps.push_back({"the places come back", the_places_come_back});
+		steps.push_back({"the places window list", the_places_window_list});
+		steps.push_back({"the screen shows desktop one", the_screen_shows_desktop_one});
+		steps.push_back({"the screen shows desktop two", the_screen_shows_desktop_two});
+		steps.push_back({"the places are kept again", the_places_are_kept_again});
 	} else {
 		steps.push_back({"the windows come back", the_windows_come_back});
 		steps.push_back({"the window list shows them", the_window_list_shows_them});

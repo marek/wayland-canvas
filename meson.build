@@ -975,9 +975,11 @@ if runnable.length() > 0
 			endif
 			# restorewindows runs with the session the last one ended with
 			# (a session.json), with the saved one (restore = saved and a
-			# saved-session.json), and with restore = off
+			# saved-session.json), with restore = off, and with what the rest
+			# of a restore places (a tiled desktop, a fullscreen window, an X11
+			# window)
 			if scenario == 'restorewindows'
-				foreach variant : ['saved', 'off']
+				foreach variant : ['saved', 'off', 'places']
 					test('restorewindows-' + variant, exe, args: [variant], suite: 'scenarios',
 						timeout: 180, env: scenario_env)
 				endforeach

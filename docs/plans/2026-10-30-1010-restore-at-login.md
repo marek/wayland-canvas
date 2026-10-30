@@ -179,8 +179,8 @@ Each is written whole to a temporary file and renamed through `fs::` in
 - [x] Relaunching: each app through the launcher's launch path, its entry's Exec without file arguments and `Terminal=true` honoured; an app an autostart entry starts is skipped; an app with no entry is not relaunched, and a failed start drops that app's places
 - [x] The desktop entry an app id names, by one rule: the compositor's, handed to the app bar in the window list so the two never disagree
 - [x] Matching windows to places: the launch trace, the app id, a matching title first, each place taken once; the restore ending when every app has its windows back or its time has passed (the protocol's matching is the protocol's box below)
-- [ ] Placing a restored window: its canvas box, maximized and fullscreen by their own rules (fullscreen on a desktop of its own), minimized onto the shelf, its slice on a tiled desktop's board, the stacking order, and the focus on the window that had it
-- [ ] X11 apps matched and placed by the same rules, their app id from the X window's class
+- [x] Placing a restored window: its canvas box, maximized and fullscreen by their own rules (fullscreen on a desktop of its own), minimized onto the shelf, its slice on a tiled desktop's board, the stacking order, and the focus on the window that had it
+- [x] X11 apps matched and placed by the same rules, their app id from the X window's class
 
 ## The protocol
 
@@ -199,7 +199,7 @@ Each is written whole to a temporary file and renamed through `fs::` in
 ## Verification
 
 - [ ] Unit: the state file's round trip and a corrupt one set aside; matching by the protocol, the trace, the app id and titles; the freeze
-- [ ] Scenario: a run with foot windows on two desktops (one tiled, one maximized, one minimized) logs out; a second run on the same scratch state relaunches foot and puts every window back, proven by the window list and the screenshot
+- [x] Scenario: a run with foot windows on two desktops (one tiled, one maximized, one minimized) logs out; a second run on the same scratch state relaunches foot and puts every window back, proven by the window list and the screenshot (proven in two halves: savedstate writes the file at logout, the restorewindows variants bring a written one back)
 - [ ] Scenario: a test client asking for its window back through the protocol lands at its saved box; a second client taking its session over makes the first one's `replaced`
 - [x] Scenario: windows closing while the session ends stay in the saved state
 - [x] Scenario: the logind stand-in's `PrepareForShutdown` saves the state before its delay lock is released

@@ -95,7 +95,7 @@ bool WindowRestore::seat(View &view) {
 void WindowRestore::mapped(View &view) {
 	const bool minimized = view.restored->window.minimized;
 	const bool focused = view.restored->window.focused;
-	stack(view);
+	restack();
 	if (minimized) {
 		view.set_minimized(true);
 	}
@@ -119,23 +119,15 @@ bool WindowRestore::complete() const {
 		});
 }
 
-void WindowRestore::stack(View &view) {
-	std::vector<View *> &views = server_.views;
-	std::erase(views, &view);
-	// Below the restored windows that stood above it, above those that stood
-	// below it; the topmost when none is up.
-	std::size_t at = 0;
-	for (std::size_t i = 0; i < views.size(); i++) {
-		if (!views[i]->restored.has_value()) {
-			continue;
+void WindowRestore::restack() {
+	std::vector<View *> restored;
+	for (View *view : server_.views) {
+		if (view->restored.has_value()) {
+			restored.push_back(view);
 		}
-		if (views[i]->restored->stack > view.restored->stack) {
-			at = i;
-			break;
-		}
-		at = i + 1;
 	}
-	views.insert(views.begin() + static_cast<std::ptrdiff_t>(at), &view);
+	std::ranges::sort(restored, {}, [](const View *view) { return view->restored->stack; });
+	server_.focus.arrange(restored);
 }
 
 void WindowRestore::end() {
@@ -151,7 +143,7 @@ void WindowRestore::end() {
 		}
 	}
 	for (View *view : fullscreen) {
-		server_.canvas.fullscreen_desktops.enter(*view, fullscreen_area(*view));
+		server_.canvas.fullscreen_desktops.enter(*view, fullscreen_area(*view), Follow::none);
 		view->fit_area();
 	}
 	for (View *view : server_.views) {
@@ -160,6 +152,9 @@ void WindowRestore::end() {
 			break;
 		}
 	}
+	// The focus raised its window, and a fullscreen window its own: the
+	// saved order is the one that stands.
+	restack();
 	for (View *view : server_.views) {
 		view->restored.reset();
 	}

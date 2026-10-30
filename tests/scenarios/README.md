@@ -339,7 +339,14 @@ Three things every run does for the one debugging it:
   screenshot; once the restore is over the state is kept current again. With
   `saved` (`restorewindows-saved`): `restore = saved` in canvas.conf brings
   back saved-session.json, not the window session.json holds. With `off`
-  (`restorewindows-off`): both files are there and no app is reopened.
+  (`restorewindows-off`): both files are there and no app is reopened. With
+  `places` (`restorewindows-places`): Desktop 2, tiled, whose two windows
+  come back seated in their halves; a window saved fullscreen over the others
+  of Desktop 1 comes back fullscreen on a desktop of its own while the screen
+  keeps looking at Desktop 1; an X11 window (its class the entry's app id,
+  from the X11 client) is matched and placed by the same rules; the saved
+  stacking order holds across all five and the saved focus is given when the
+  restore ends, shown by the window list and by screenshots of both desktops.
 
 - **`xwayland.cpp`** — X11 applications, driven by an xcb client of the
   scenarios' own (`tests/clients/x11-client.c`, built with the tests
