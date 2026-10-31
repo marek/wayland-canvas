@@ -19,6 +19,11 @@
 //   trusted (true)             Accessibility is granted
 //   windowNumberCall (true)    the private call exists on this Mac
 //   frames (true)              AXValueGetValue works
+//   session ({kCGSSessionOnConsoleKey: true})  what CGSessionCopyCurrentDictionary gives; null for none
+//   displays ([1680×1050 at 2x])  {x, y, width, height, scale} in points from the main display's top
+//                              left, the first the main one; the default is the test Mac's
+//   polls (none)               how many of the script's waits return before it is stopped, for a
+//                              script that polls for ever
 
 const AX_OK = 0
 const AX_REFUSED = -25204
@@ -31,6 +36,9 @@ const LIST_EXCLUDE_DESKTOP = 16
 const POINT_TYPE = 1
 const SIZE_TYPE = 2
 
+// What a wait throws once the model's polls are spent; `execute` takes it as the script's end.
+const STOP = {}
+
 function mac(description) {
 	const model = {
 		windows: [],
@@ -39,6 +47,9 @@ function mac(description) {
 		trusted: description.trusted !== false,
 		windowNumberCall: description.windowNumberCall !== false,
 		frames: description.frames !== false,
+		session: description.session === undefined ? {kCGSSessionOnConsoleKey: true} : description.session,
+		displays: description.displays || [{x: 0, y: 0, width: 1680, height: 1050, scale: 2}],
+		polls: description.polls === undefined ? null : description.polls,
 		// what the scripts did
 		closed: [],
 		sizes: {},
@@ -198,6 +209,17 @@ function runningApp(model, pid) {
 	}
 }
 
+// The displays as NSScreen gives them: frames in points from the main display's bottom left.
+function screens(model) {
+	const top = model.displays.length === 0 ? 0 : model.displays[0].height
+	const list = model.displays.map(display => ({
+		frame: {origin: {x: display.x, y: top - display.y - display.height},
+			size: {width: display.width, height: display.height}},
+		backingScaleFactor: display.scale,
+	}))
+	return {count: list.length, objectAtIndex: index => list[index]}
+}
+
 // What a script sees of the Mac: `$` and the rest of JXA's globals.
 function bridge(model) {
 	const dollar = text => box(text)
@@ -207,6 +229,8 @@ function bridge(model) {
 	dollar.kCGNullWindowID = 0
 	dollar.NSUTF8StringEncoding = 4
 	dollar.CGWindowListCopyWindowInfo = options => windowInfo(model, options)
+	dollar.CGSessionCopyCurrentDictionary = () => model.session
+	dollar.NSScreen = {get screens() { return screens(model) }}
 	dollar.NSFileHandle = {
 		fileHandleWithStandardOutput: {writeData: data => { model.lines.push(data.text) }},
 	}
@@ -255,7 +279,16 @@ function bridge(model) {
 	}
 	// Ref() holds one value; one made from a type name starts at zero, as typed storage does
 	const ref = initial => [typeof initial === 'string' ? 0 : initial]
-	return {$: dollar, ObjC: objc, Ref: ref, delay: () => {}}
+	const delay = () => {
+		if (model.polls === null) {
+			return
+		}
+		if (model.polls === 0) {
+			throw STOP
+		}
+		model.polls--
+	}
+	return {$: dollar, ObjC: objc, Ref: ref, delay: delay}
 }
 
 // Runs the script made of `sources`, in order, with `argv` as its arguments, and gives the JSON
@@ -264,7 +297,13 @@ function execute(model, sources, argv) {
 	const globals = bridge(model)
 	const body = sources.join('\n') + '\nreturn run'
 	const run = new Function('$', 'ObjC', 'Ref', 'delay', body)(globals.$, globals.ObjC, globals.Ref, globals.delay)
-	run(argv.map(String))
+	try {
+		run(argv.map(String))
+	} catch (stopped) {
+		if (stopped !== STOP) {
+			throw stopped
+		}
+	}
 	const last = model.lines.length === 0 ? null : model.lines[model.lines.length - 1]
 	return last === null ? null : JSON.parse(last)
 }

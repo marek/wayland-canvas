@@ -66,15 +66,23 @@ function displays() {
 	return list
 }
 
-// The session says so when the screen is locked or another user has the console; the lock
-// screen's windows say so when the session does not.
-function locked(list) {
+// The session says so when the screen is locked or another user has the console; when it does
+// not, a window above the lock layer that covers a display does, as the lock screen's shield does.
+// The indicator macOS shows while a viewer watches is above that layer too, and covers nothing.
+function locked(list, screens) {
 	let session = null
 	try { session = ObjC.deepUnwrap(ObjC.castRefToObject($.CGSessionCopyCurrentDictionary())) } catch (e) { }
 	if (session && (session.CGSSessionScreenIsLocked === true || session.kCGSSessionOnConsoleKey === false)) {
 		return true
 	}
-	return list.some(w => w.kCGWindowLayer >= LOCK_LAYER)
+	return list.some(w => w.kCGWindowLayer >= LOCK_LAYER && screens.some(screen => covers(w.kCGWindowBounds, screen)))
+}
+
+// Whether `bounds` holds all of `screen`, to within a point.
+function covers(bounds, screen) {
+	return bounds.X <= screen.x + 1 && bounds.Y <= screen.y + 1
+		&& bounds.X + bounds.Width >= screen.x + screen.width - 1
+		&& bounds.Y + bounds.Height >= screen.y + screen.height - 1
 }
 
 // One window of the list; `onscreen` says which of the two lists it came from.
@@ -101,10 +109,11 @@ function read() {
 	// a window that is not drawn at all is none
 	const list = onscreen.filter(w => w.kCGWindowAlpha > 0)
 	const away = offscreenWindows(onscreen).filter(w => isRegular(w.kCGWindowOwnerPID, w.kCGWindowOwnerName || ''))
+	const screens = displays()
 	return {
-		displays: displays(),
+		displays: screens,
 		windows: list.map(w => entry(w, true)).concat(away.map(w => entry(w, false))),
-		locked: locked(list),
+		locked: locked(list, screens),
 	}
 }
 

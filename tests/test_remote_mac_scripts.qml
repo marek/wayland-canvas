@@ -4,9 +4,9 @@ import "remote_mac_bridge.js" as Bridge
 
 // The raise, close and resize scripts of src/remote/mac/scripts/, as the session sends them (the
 // parts of src/remote/mac/scripts.cpp), run against a model of the Mac (remote_mac_bridge.js): which
-// accessibility window each one acts on, and that a window off the Mac's screen closes. Run by
-// qmltestrunner (meson test -C build remote-mac-scripts); it reads the scripts' files, so the test
-// sets QML_XHR_ALLOW_FILE_READ.
+// accessibility window each one acts on, and that a window off the Mac's screen closes; and the
+// window-list script's word on whether the Mac is locked. Run by qmltestrunner (meson test -C
+// build remote-mac-scripts); it reads the scripts' files, so the test sets QML_XHR_ALLOW_FILE_READ.
 TestCase {
 	name: "RemoteMacScripts"
 
@@ -301,5 +301,61 @@ TestCase {
 		compare(run(mac, "raise", [pid, 12]).ok, true)
 		compare(mac.unhidden, [pid])
 		compare(mac.raised, [12])
+	}
+
+	// The window-list script's first line: it polls for ever, and the model stops it at its first
+	// wait.
+	function listed(description) {
+		description.polls = 0
+		return Bridge.execute(Bridge.mac(description), [source("common"), source("window-list")], [])
+	}
+
+	readonly property var todo: ({id: 41, pid: pid, app: "Notes", title: "Todo", x: 200, y: 120, width: 600, height: 400})
+	readonly property var menuBar: ({id: 7, pid: 150, app: "Window Server", title: "Menubar", x: 0, y: 0, width: 1680,
+		height: 24, layer: 24})
+	// what the test Mac's Window Server shows in its menu bar while a viewer watches
+	readonly property var indicator: ({id: 9, pid: 150, app: "Window Server", title: "StatusIndicator", x: 1518, y: 3,
+		width: 10, height: 18, layer: 2147483630})
+
+	// The lock screen of the test Mac: two loginwindow windows and the Window Server's shield, each
+	// over the whole display.
+	function lockScreen() {
+		return [
+			{id: 3, pid: 150, app: "Window Server", title: "", x: 0, y: 0, width: 1680, height: 1050, layer: 2147483646},
+			{id: 5, pid: 120, app: "loginwindow", title: "", x: 0, y: 0, width: 1680, height: 1050, layer: 2001},
+			{id: 4, pid: 120, app: "loginwindow", title: "", x: 0, y: 0, width: 1680, height: 1050, layer: 2000},
+		]
+	}
+
+	function test_a_watched_mac_is_not_locked() {
+		var line = listed({windows: [indicator, menuBar, todo]})
+		compare(line.locked, false)
+		compare(line.windows.length, 3)
+	}
+
+	function test_the_lock_screen_is_locked_when_the_session_says_nothing() {
+		compare(listed({windows: [indicator].concat(lockScreen(), [menuBar, todo])}).locked, true)
+	}
+
+	function test_a_locked_session_is_locked() {
+		compare(listed({windows: [menuBar, todo],
+			session: {CGSSessionScreenIsLocked: true, kCGSSessionOnConsoleKey: true}}).locked, true)
+	}
+
+	function test_another_user_on_the_console_is_locked() {
+		compare(listed({windows: [menuBar, todo], session: {kCGSSessionOnConsoleKey: false}}).locked, true)
+	}
+
+	function test_a_high_window_short_of_a_display_is_no_lock_screen() {
+		var shy = {id: 6, pid: 150, app: "Window Server", title: "", x: 0, y: 0, width: 1680, height: 1000, layer: 2000}
+		compare(listed({windows: [shy, menuBar, todo], session: null}).locked, false)
+	}
+
+	function test_a_shield_over_the_second_display_is_the_lock_screen() {
+		var second = {id: 8, pid: 150, app: "Window Server", title: "", x: 1680, y: 0, width: 1920, height: 1080,
+			layer: 2147483646}
+		compare(listed({windows: [second, menuBar, todo], session: null,
+			displays: [{x: 0, y: 0, width: 1680, height: 1050, scale: 2}, {x: 1680, y: 0, width: 1920, height: 1080, scale: 1}]
+		}).locked, true)
 	}
 }

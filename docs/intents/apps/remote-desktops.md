@@ -256,7 +256,9 @@ process and no SSH connection behind.
   password and says so.
 - **The Mac locked or at its login window**: there are no windows to list; the
   screen shows as one window until the Mac is unlocked, and then the windows
-  come back one by one.
+  come back one by one. The Mac is locked when its session says so, or when a
+  window above the lock screen's layer covers a display; the indicator macOS
+  shows while a viewer watches is above that layer too, and is no lock screen.
 - **The Mac's own screen** shows everything the session does: Screen Sharing
   shares the physical displays.
 - **The compositor going**: every session ends with its Wayland connection.
