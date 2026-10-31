@@ -92,6 +92,7 @@ void add_window(JsonBuilder *builder, const SavedWindow &window) {
 		json_builder_end_object(builder);
 	}
 	add_flag(builder, "focused", window.focused);
+	add_whole(builder, "process", static_cast<int64_t>(window.process));
 	json_builder_end_object(builder);
 }
 
@@ -241,6 +242,10 @@ SavedWindow read_window(Fields &fields) {
 		window.seat = read_seat(seat);
 	}
 	window.focused = fields.flag("focused");
+	if (fields.has("process")) {
+		window.process = static_cast<std::size_t>(
+			fields.whole("process", 0, std::numeric_limits<int64_t>::max()));
+	}
 	return window;
 }
 

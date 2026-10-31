@@ -44,6 +44,12 @@ was open when the last session ended, a session saved on purpose, or nothing.
 - **Inside an app is the app's.** Its documents, tabs and terminal commands
   come back when the app restores them itself; the compositor reopens the app
   and places its windows.
+- **One launch per real process, not per window.** A terminal's every window
+  is its own process, so a restore starts it once for each one; an app that
+  opens several windows from the one process it starts (a mail app's inbox
+  and compose, or several toplevels of one launch) is started once, its own
+  activation opening the rest, the way the launch trace already lets one
+  launch claim more than one place.
 - **Only a restore puts a window back at its canvas place.** An app that asks
   for a window back through the protocol on an ordinary launch gets its size
   and state, and opens where the user is looking: a place from another
@@ -80,8 +86,8 @@ settings, in which case its question has no switch
 |---|---|---|
 | Desktops | Each frame: its number, scale, tiling switch and board; not the desktop a fullscreen window holds for itself, which that window makes again | Before any window maps |
 | Views | Each screen's camera, by the output's name | When that screen comes up, at startup or plugged in later, once per name; a screen with no saved view starts as at any other time ([../platform/outputs.md](../platform/outputs.md)) |
-| Apps | Each app with a window open, as the desktop entry its app id names | Reopened through the launcher's path: the entry's Exec without file arguments, `Terminal=true` honoured; an app an autostart entry starts is not started again, and an app with no desktop entry is not started |
-| Windows | Every window but a dialog, menu or tooltip: its app id (an X11 window's class) and title, the canvas box of its own geometry (a maximized or fullscreen window's is the box it restores to), its mode, minimized, its slice, the stacking order, which one had the focus | As each window maps, by the matching below |
+| Apps | Each app with a window open, as the desktop entry its app id names | Reopened once for each of its own processes: a terminal's every window is its own process and so its own launch, several windows of one process (a singleton app's own activation) folded into the one. `Terminal=true` honoured; an app an autostart entry starts is not started again, and an app with no desktop entry is not started |
+| Windows | Every window but a dialog, menu or tooltip: its app id (an X11 window's class) and title, the canvas box of its own geometry (a maximized or fullscreen window's is the box it restores to), its mode, minimized, its slice, the stacking order, which one had the focus, and which of the app's own processes drew it | As each window maps, by the matching below |
 
 ### Reopening the apps
 
@@ -91,9 +97,9 @@ names ([../apps/desktop-entries.md](../apps/desktop-entries.md)):
 | An app | The restore |
 |---|---|
 | That an autostart entry starts at this login | Does not start it: the entry's app id, or the app id itself, names an autostart entry that is not left out. Its windows take their places by the app id as the login brings them |
-| With a desktop entry | Starts it through the launcher's launch path: the entry's Exec without file arguments, inside the terminal command when `Terminal=true`. The launch goes into the launch trace with the saved app it stands for |
-| With no desktop entry | Does not start it. A window of it that opens while the restore lasts still takes its place, by the app id |
-| Whose start fails | Its places are dropped; the other apps come back |
+| With a desktop entry | Starts it once for each of its own processes, through the launcher's launch path: the entry's Exec without file arguments, inside the terminal command when `Terminal=true`. Each launch goes into the launch trace with the saved app it stands for |
+| With no desktop entry | Does not start it. A window of it that opens while the restore lasts still takes a place, by the app id |
+| Whose start fails | Keeps the places its other launches can still take; dropped only once every launch of it has failed |
 
 The apps start once the session's environment is in place, as every client the
 compositor starts does: `XDG_CURRENT_DESKTOP` and `WAYLAND_DISPLAY` as every

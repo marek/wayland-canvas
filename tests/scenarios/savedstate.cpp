@@ -116,6 +116,8 @@ void check_ended_state() {
 	check(tiled->seat.has_value() && tiled->seat->desktop == 1,
 		"and in its seat on Desktop 1's board");
 	check(tiled->box == tiled_box, "at its own box");
+	check(tiled->process != maximized->process,
+		"each a real process of its own, not one launch's two windows");
 	check(maximized->mode == WindowMode::maximized && !maximized->minimized,
 		"the other is saved maximized");
 	check(!maximized->seat.has_value(), "with no seat, its desktop not tiled");

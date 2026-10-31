@@ -1,11 +1,16 @@
 #include "restore/window_places.h"
 
 #include <algorithm>
+#include <set>
 #include <utility>
 
 namespace restore {
 
 WindowPlaces::WindowPlaces(std::span<const SavedWindow> windows, KeyOf key_of, NamedState named) {
+	// Which of each app's processes have already been seen, by the app's
+	// token: a second window of a process already counted claims no new
+	// launch.
+	std::vector<std::set<std::size_t>> seen_processes;
 	for (std::size_t stack = 0; stack < windows.size(); stack++) {
 		const SavedWindow &window = windows[stack];
 		if (window.app_id.empty()) {
@@ -16,6 +21,10 @@ WindowPlaces::WindowPlaces(std::span<const SavedWindow> windows, KeyOf key_of, N
 		if (known == apps_.end()) {
 			apps_.push_back({.token = apps_.size(), .key = key, .app_id = window.app_id});
 			known = apps_.end() - 1;
+			seen_processes.emplace_back();
+		}
+		if (seen_processes[known->token].insert(window.process).second) {
+			known->launches++;
 		}
 		waiting_.push_back({.app = known->token, .place = {.window = window, .stack = stack},
 			.named = named(key, window)});

@@ -106,6 +106,11 @@ std::expected<SavedSession, std::string> from_json(std::string_view text) {
 	int focused = 0;
 	top.objects("windows", [&](Fields &fields) {
 		SavedWindow window = read_window(fields);
+		// An older file named no process: every window of its own, the safer guess until
+		// the next save gives the real grouping.
+		if (!fields.has("process")) {
+			window.process = session.windows.size();
+		}
 		if (window.seat.has_value() && !numbers.contains(window.seat->desktop)) {
 			fields.object("seat").fail("desktop",
 				std::format("{} is no saved desktop", window.seat->desktop));

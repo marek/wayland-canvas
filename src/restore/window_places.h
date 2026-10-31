@@ -32,6 +32,9 @@ struct SavedApp {
 	std::string key;
 	// The first of its app ids, in the order saved: the one the relaunch names.
 	std::string app_id;
+	// How many of its own processes are saved: its relaunch runs this many
+	// times, each opening the windows of one process to claim their place.
+	std::size_t launches = 0;
 	// The restore started it: until its places are taken the restore waits.
 	bool reopened = false;
 };

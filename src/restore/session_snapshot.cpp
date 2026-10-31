@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <ctime>
+#include <map>
 #include <memory>
 #include <set>
 
@@ -37,7 +38,16 @@ wlr_box own_box(const View &view) {
 
 } // namespace
 
-std::optional<SavedWindow> saved_window(Server &server, const View &view) {
+// A window's process: the same number for every window of this snapshot whose view shares its
+// client pid, a new one the first time a pid is seen. Opaque and never written out of this run:
+// what matters is which windows of the same app share a number, not its value.
+std::size_t process_of(std::map<pid_t, std::size_t> &seen, pid_t pid) {
+	auto [it, inserted] = seen.try_emplace(pid, seen.size());
+	return it->second;
+}
+
+std::optional<SavedWindow> saved_window(Server &server, const View &view,
+		std::map<pid_t, std::size_t> *processes) {
 	wlr_box box = own_box(view);
 	if (view.kind() != ViewKind::normal || wlr_box_empty(&box)) {
 		return std::nullopt;
@@ -54,6 +64,9 @@ std::optional<SavedWindow> saved_window(Server &server, const View &view) {
 		}
 	}
 	window.focused = server.focus.focused_view() == &view;
+	if (processes != nullptr) {
+		window.process = process_of(*processes, view.client_pid());
+	}
 	return window;
 }
 
@@ -75,8 +88,9 @@ SavedSession snapshot(Server &server) {
 		session.views.push_back({.output = output->wlr->name, .camera = camera});
 	}
 
+	std::map<pid_t, std::size_t> processes;
 	for (const View *view : server.views) {
-		if (std::optional<SavedWindow> window = saved_window(server, *view)) {
+		if (std::optional<SavedWindow> window = saved_window(server, *view, &processes)) {
 			session.windows.push_back(std::move(*window));
 		}
 	}

@@ -58,6 +58,12 @@ struct SavedWindow {
 	bool minimized = false;
 	std::optional<SavedSeat> seat; // on a tiled desktop's board
 	bool focused = false;
+	// Which of its app's own processes drew it, so a restore relaunches the
+	// app once for each distinct one rather than once for all its windows: a
+	// window on its own in `process` 0 and 1 are two terminals: each needs its
+	// own launch. Two sharing one are two windows the same launch opened on
+	// its own, as a mail app might an inbox and a compose window.
+	std::size_t process = 0;
 
 	bool operator==(const SavedWindow &) const = default;
 };

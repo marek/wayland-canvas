@@ -229,3 +229,9 @@ The review of the first landing found these; each is fixed with a test that woul
 - [x] The Log out switch widened the power panel to 310 px, but the bar scenarios kept a second copy of its width at 260, so bar-shared read an empty card: one width, the one it is drawn at
 - [x] The restore works out each saved window's key once rather than once per place, and ends at once when its timer cannot be made
 - [x] The bar scenarios check each opened card's width against the card as drawn, so no copy of a width can agree with a wrong one; a panel's layer surface spans its output, so the widths themselves stay in `world.h`
+- [x] Each app was relaunched exactly once regardless of how many windows it
+  had saved, so several real processes under one app id (several terminals)
+  lost all but one on restore; a saved window now carries which of its app's
+  own processes made it, and the restore relaunches once per distinct
+  process, proven by a unit test on the grouping and a saved-state scenario
+  checking that two real processes come back as two

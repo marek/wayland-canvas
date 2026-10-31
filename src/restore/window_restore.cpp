@@ -29,17 +29,28 @@ void WindowRestore::start() {
 			return named_.holds(key, window);
 		});
 
+	// Each app is relaunched once per process it had: a terminal opens one window a
+	// launch, a singleton app folds several windows of one process into the one launch.
 	std::vector<RelaunchApp> apps;
 	for (const restore::SavedApp &app : places_.apps()) {
-		apps.push_back({.app_id = app.app_id, .token = app.token});
+		for (std::size_t i = 0; i < app.launches; i++) {
+			apps.push_back({.app_id = app.app_id, .token = app.token});
+		}
 	}
 	std::vector<Relaunched> results = relaunch(apps, server_.desktop_entries,
 		server_.launches);
+	std::vector<bool> launched(places_.apps().size(), false);
 	for (std::size_t i = 0; i < apps.size(); i++) {
-		if (results[i] == Relaunched::failed) {
-			places_.drop(apps[i].token);
-		} else if (results[i] == Relaunched::launched) {
+		if (results[i] == Relaunched::launched) {
+			launched[apps[i].token] = true;
 			places_.mark_reopened(apps[i].token);
+		}
+	}
+	// An app with several windows that fails some of its launches keeps the places
+	// the ones that started can still take; one dropped only when none of them did.
+	for (std::size_t i = 0; i < apps.size(); i++) {
+		if (results[i] == Relaunched::failed && !launched[apps[i].token]) {
+			places_.drop(apps[i].token);
 		}
 	}
 	if (places_.empty()) {

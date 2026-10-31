@@ -1,9 +1,10 @@
 // Unit tests for src/restore/window_places.cpp: how the saved windows are
-// grouped into apps, and the matching of a window to its place by the app's
-// own name for it, then by the launch trace, then by the app id, a matching
-// title first, each place taken once, a failed app's places dropped, the end
-// dropping the rest, when the places left no longer hold a restore, and which
-// apps still wait for a window. Run via `meson test` (test 'window-places').
+// grouped into apps and their launches counted by distinct process, the
+// matching of a window to its place by the app's own name for it, then by the
+// launch trace, then by the app id, a matching title first, each place taken
+// once, a failed app's places dropped, the end dropping the rest, when the
+// places left no longer hold a restore, and which apps still wait for a
+// window. Run via `meson test` (test 'window-places').
 
 #include <optional>
 #include <string>
@@ -21,11 +22,12 @@ using restore::Place;
 using restore::SavedWindow;
 using restore::WindowPlaces;
 
-SavedWindow window(std::string app_id, std::string title, int x = 0) {
+SavedWindow window(std::string app_id, std::string title, int x = 0, std::size_t process = 0) {
 	SavedWindow saved;
 	saved.app_id = std::move(app_id);
 	saved.title = std::move(title);
 	saved.box = {x, 0, 100, 100};
+	saved.process = process;
 	return saved;
 }
 
@@ -79,6 +81,28 @@ void test_apps() {
 
 	WindowPlaces nobody;
 	check(nobody.empty() && nobody.apps().empty(), "no windows, no apps, no places");
+}
+
+void test_launches_count_distinct_processes() {
+	// foot: two windows of the one process a `--count=2` launch opens, one
+	// launch to relaunch both. firefox: two windows of two separate processes,
+	// each a terminal's own launch.
+	std::vector<SavedWindow> windows = {
+		window("foot", "build", 0, 11),
+		window("foot", "logs", 1, 11),
+		window("firefox", "one", 2, 21),
+		window("firefox", "two", 3, 22),
+	};
+	WindowPlaces places(windows, key_of, none_named);
+	const std::vector<restore::SavedApp> &apps = places.apps();
+	check(apps.size() == 2, "the two app ids are the two apps");
+	if (apps.size() != 2) {
+		return;
+	}
+	check(apps[0].key == "foot" && apps[0].launches == 1,
+		"two windows of the one process relaunch once");
+	check(apps[1].key == "firefox" && apps[1].launches == 2,
+		"two windows of two processes relaunch once each");
 }
 
 void test_trace_first() {
@@ -299,6 +323,7 @@ void test_named_states_key_each_name_once() {
 
 int main() {
 	test_apps();
+	test_launches_count_distinct_processes();
 	test_trace_first();
 	test_by_app_id();
 	test_trace_does_not_take_other_apps();
