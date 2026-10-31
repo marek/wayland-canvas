@@ -26,6 +26,7 @@ void OutputConfig::finish() {
 		wl_event_source_remove(idle_);
 		idle_ = nullptr;
 	}
+	manager_ = nullptr; // the outputs the backend destroys after this publish nothing
 }
 
 void OutputConfig::changed() {
