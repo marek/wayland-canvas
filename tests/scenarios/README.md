@@ -225,6 +225,54 @@ Three things every run does for the one debugging it:
   deleting a word, Ctrl+U and Ctrl+Shift+U clearing the query, Ctrl+X typing
   nothing, and the keypad Enter launching.
 
+- **`ipc.cpp`** — the control socket's JSON-lines protocol, on the socket the
+  compositor exports at `$WAYLAND_CANVAS_SOCKET`, through the real
+  `wayland-canvas msg` client, raw clients that write their own lines and a
+  layer-shell client (`tests/clients/layer-client.c`, standing for a
+  plugin's surface), with a foot window for the title bars to frame.
+  `msg state` answers with the theme, the outputs and the desktops, in the
+  dark theme and in the light theme inside the overview; its `restore` is
+  `{"active": false}` while no restore lasts and its `ending` is false while
+  no log out runs, and it lists the foot window by its app id, not
+  minimized. Responses come in the order of the requests, each with its id;
+  a line that is not JSON is answered with an error whose id is null, an
+  object with no method with an error under its readable id, a `params` that
+  is not an object with an error naming it, and an unknown method with one
+  naming the method, the connection staying open throughout. `msg` exits 1,
+  the error on stderr, for a bad theme mode, an output nobody has and params
+  that are not JSON, and 2 for no method. `launcher.toggle` and
+  `overview.toggle` open and close by the default output and by one named,
+  and `theme.set` answers `true` and switches the palette. A `msg subscribe`
+  client hears desktops events (a desktop created, moved, combined and
+  abandoned, each told), overview events, outputs events (a committed scale
+  change, a second output coming and going) and theme events, and runs until
+  interrupted; one that stops reading is dropped once over 1 MiB of events
+  is unread, and the socket still answers. A line over 64 KiB is answered
+  with an error and its connection dropped, the request before it answered;
+  a connection ending mid-line gets no answer and is dropped. The
+  canvas-surface role refuses `surface.place` with no area, remembers a
+  place for a name no surface carries yet, refuses `surface.move` with no
+  button held on the surface and `surface.resize` naming an edge there is
+  not (no drag begins), and `surface.unplace` forgets the place. The layer
+  client's surface lands on the plane at its place and holds the pointer's
+  press. Calls a client leaves pending outlive it: a `surface.move` runs on
+  until the release, a `capture.pick` leaves the picker up until Escape, a
+  `shortcut.capture` ends so that Super+Space opens the launcher again, and
+  the socket still answers. A surface of that name mapping again lands on
+  the place left for it; once the compositor's own code unplaces the name,
+  the next surface maps on no place. Two surfaces of one layer, unanchored
+  so that they overlap, show the newer on top in a screenshot, for
+  `layer_surface_at` and for the pointer. `window.focus` brings the view
+  back to the window and focuses it, centres the view on a window on no
+  desktop, and answers an error for an unknown id. `settings.set` compares
+  a number with its range before narrowing it, so a value that would wrap
+  an int is refused and changes nothing, and one in range is written;
+  `settings.get` describes every row of the settings table, the usage of
+  `settings.set` names every setting, and each wrong value is refused naming
+  its setting, `canvas.conf` unchanged. Last, `msg logout` with the foot
+  window open asks it to close and the compositor exits once it is gone, the
+  socket file removed.
+
 - **`lock.cpp`** — the lock screen, driven by the scenarios' own locker
   (`tests/clients/lock-client.c`, an ext-session-lock-v1 client built with
   the tests, so no swaylock or hyprlock is needed): the `lock` shortcut
@@ -274,6 +322,23 @@ Three things every run does for the one debugging it:
   the compositor take the lock again and keep the state current again, the
   window opened meanwhile included.
 
+- **`quitstuck.cpp`** — a quit that a window holds up: two foot windows, one
+  stopped (SIGSTOP) so that it never answers a close, and the compositor
+  owning scratch session files (`Options::own_session_files`). The control
+  socket's `state` says `ending` is false before any window is asked to
+  close. `msg logout` with `reopen` set answers `true`: the window that
+  answers closes, the stopped one stays and the session runs on, a hint
+  counts it ("1 window is still open. Log out again to quit now."), and
+  `session.json` holds both windows and the switch, as the ask found them.
+  `state` says the session is `ending` while the windows left open are
+  counted. When the hint lapses it is gone, `ending` is false again, and
+  `session.json` is kept current: it holds only the window still open and
+  the switch is gone from it. Super+Shift+E then hints "Press Super+Shift+E
+  again to quit"; the second press asks every window to close, the stopped
+  one stays with a hint counting it ("1 window is still open. Press
+  Super+Shift+E again to quit now."), `state` says `ending` for that ask,
+  and a further press quits at once with the window still open.
+
 - **`moves.cpp`** — carrying a window to another desktop or screen: a
   maximized window moved to a desktop of another scale restores there at its
   own size, `move-to-desktop-N` makes a missing desktop beside Desktop 1 and
@@ -305,8 +370,13 @@ Three things every run does for the one debugging it:
   `text/plain`, the text crosses on the drop and the source is told the drop
   was performed and finished; a drop on empty canvas cancels the drag, and a
   drag started with a serial the compositor never issued is cancelled with no
-  window offered it. A session that locks with a drag in hand leaves it to
-  its drop: no key reaches the locker until the drag ends, and then they do.
+  window offered it. A session that locks with a drag in hand (the locker is
+  the scenarios' own, `tests/clients/lock-client.c`) leaves it to its drop:
+  the drag survives the lock and its source is not told it was cancelled, no
+  key reaches the locker while the button is held, and the release ends the
+  drag, its source told it was cancelled, and gives the keyboard to the
+  locker's surface, whose keys then reach it until the locker, told to
+  unlock, unlocks the session.
 
 - **`twoscreens.cpp`** — two outputs side by side. Scales 1 and 2, with an xdg
   popup opening across them (`tests/clients/popup-client.c`: a window and a
@@ -332,13 +402,18 @@ Three things every run does for the one debugging it:
   press raises and gives the keyboard as the grab ends, without sending the
   window's client a click. A keyboard move made while a popup holds its grab
   lands when its client closes the popup. The popup's grab ends too, its
-  client told it is done, when the session locks, when a layer surface holding
-  the keyboard exclusively maps (the keys typed then reach the locker or the
-  layer, never the popup's client), and on a press the compositor keeps: a
-  title bar, the empty canvas, a finger's tap. The clipboard is
-  both ways between three instances of the client. A `screen` window has the
-  compositor's title bar and, fullscreen, is drawn scaled to the output with
-  its shape kept between black bars.
+  client told it is done and the compositor holding no popup, when the
+  session locks (the locker is the scenarios' own,
+  `tests/clients/lock-client.c`: the keyboard is its, the keys typed and a
+  click reach it and no key reaches the popup's client), when a layer
+  surface holding the keyboard exclusively maps (`tests/clients/seat-client.c`,
+  as a password dialog does: it has the keyboard and a key typed reaches it,
+  not the popup's client), and on a press the compositor keeps: a title bar,
+  whose window is focused and has the keyboard, the empty canvas, which
+  leaves the keyboard with the focused window, and a finger's tap on it. The
+  clipboard is both ways between three instances of the client. A `screen`
+  window has the compositor's title bar and, fullscreen, is drawn scaled to
+  the output with its shape kept between black bars.
 
 - **`remotescreen.cpp`** — the session program (`wayland-canvas-remote
   connect`) against the real compositor and the stand-ins of
@@ -361,13 +436,17 @@ Three things every run does for the one debugging it:
   no notification and its desktop gone; the wrapper's log shows one ssh master
   and one tunnel to port 5900. A second account at scale 2 is drawn at buffer
   scale 2, and closing its window ends it as `The window was closed`. With
-  `failures` (`remotescreen-failures`) eight sessions each end for their own
+  `failures` (`remotescreen-failures`) nine sessions each end for their own
   cause: a refused login, an address nothing answers (`mac.py` stopped),
-  Remote Login refused, a password the keyring lacks, `127.0.0.1` and
-  `localhost` as the address, a connection the Mac drops, and the compositor
-  closing the session's connection. Each leaves `ended` and its sentence in
-  the state file, no process and no ssh control socket, and one notification
-  with that sentence.
+  Remote Login refused, Remote Login refused by the Banner Mac, whose ssh
+  ends on a hostile last line (an escape sequence, two bytes that are not
+  UTF-8 and 10 000 bytes of text), a password the keyring lacks, `127.0.0.1`
+  and `localhost` as the address, a connection the Mac drops, and the
+  compositor closing the session's connection. Each leaves `ended` and its
+  sentence in the state file, no process and no ssh control socket, and one
+  notification with that sentence; the Banner Mac's sentence carries the
+  last line without its escape sequence, with the bad bytes replaced and cut
+  at 200 bytes.
 
 - **`remotecheck.cpp`** — `wayland-canvas-remote check` on one account at a
   time, against the stand-in Mac (`mac.py`, `bin/ssh` behind a wrapper that
@@ -415,36 +494,47 @@ Three things every run does for the one debugging it:
   600 x 400 px) and the pointer over one is the Mac's arrow. With `input`
   (`remotewindows-input`) a window the Mac's list leaves out (a Dock's) leads
   the list over the Photo, and a click on the Photo, the first window kept,
-  logs no raise; a click on the part of Todo the Photo covers logs
-  one raise of Todo before its press and release, a click on the window in
-  front raises nothing, a click on the Photo puts it over Todo again, and a
-  wheel step over the covered part logs one raise of Todo before it reaches
-  the Mac at the pixel under the pointer; keys for Documents, behind the
-  others, arrive as keysyms (Alt+C as Alt_L over `c`, Ctrl+C as Control_L over
-  `c`) after one raise of Documents. Closing a window twice at once asks the
-  Mac to close it once and notifies nothing (the menu bar's close asks
-  nothing); two untitled windows of one app (Terminal's 131 and 132) are told
-  apart by the Mac's window id: sizing the second asks the Mac for window 132
-  alone, and closing it, then the first, closes each in turn; sizing Todo asks
-  the Mac once, and a fixed window the Mac refuses goes back to its size and
-  is not asked again when
+  logs no raise; a click on the part of Todo the Photo covers logs one raise
+  of Todo before its press and release, a click on the window in front raises
+  nothing, a click on the Photo puts it over Todo again, and a wheel step
+  over the covered part logs one raise of Todo before it reaches the Mac at
+  the pixel under the pointer; keys for Documents, behind the others, arrive
+  as keysyms (Alt+C as Alt_L over `c`, Ctrl+C as Control_L over `c`) after
+  one raise of Documents. Closing the Photo twice at once, with Control, `b`
+  and the left button held on it, asks the Mac to close it once and notifies
+  nothing; the Mac sees `b`, Control and the button let go after the close,
+  and Control, still held, pressed again as the keyboard returns to
+  Documents. The menu bar's close asks the Mac nothing. Two untitled windows
+  of one app (Terminal's 131 and 132) are told apart by the Mac's window id:
+  sizing the second asks the Mac for window 132 alone, and closing it, then
+  the first, closes each in turn. Sizing Todo asks the Mac once, and a fixed
+  window the Mac refuses goes back to its size and is not asked again when
   the focus moves; a Super+right-drag, at once and at a hand's pace, ends on
-  the last size the Mac was asked for; with Accessibility revoked a refused
-  close leaves the window and notifies, and a click on a window behind logs
-  one refused raise and its press never reaches the Mac. Text copied in
-  another window reaches
-  the Mac's pasteboard, and the Mac's text is the selection here once the
-  keyboard leaves its windows; wheel steps (masks 16 and 8) and touchpad
-  travel (20 px one step down with 5 left over, 40 more three, 30 back two up)
-  reach the Mac pixel under the pointer, and on a second output a click and a
-  wheel step reach the same pixel with the Mac's arrow drawn there. With
+  the last size the Mac was asked for. With Accessibility revoked a refused
+  close leaves the window and notifies, the notification's `>` and `&`
+  escaped as markup, and a click on a window behind logs one refused raise
+  and its press never reaches the Mac. Text copied in another window reaches
+  the Mac's pasteboard, its owner asked for it, once a Mac window has the
+  keyboard, and the Mac's text is the selection here once the keyboard
+  leaves its windows; wheel steps (masks 16 and 8) and touchpad travel
+  (20 px one step down with 5 left over, 40 more three, 30 back two up)
+  reach the Mac pixel under the pointer, and on a second output a click and
+  a wheel step reach the same pixel with the Mac's arrow drawn there. Then
+  the Private Mac, an account that does not share the clipboard: the
+  keyboard entering its window while another client owns the selection
+  never asks that owner for its text, and a key and the left button held
+  there as SIGTERM ends the session are down on the Mac, then let go on it
+  before the connection closes, the session ending as `Disconnected`. With
   `fallbacks` (`remotewindows-fallbacks`) five accounts show the screen as
-  one fullscreen window, the session connected and the state file saying why:
-  a window list line the parser refuses, the window-list script ended by
-  SIGTERM after the windows opened, a list with windows and no display, a
-  list whose main display is half the picture (two displays side by side),
-  and, for the account that connects directly, Remote Login refused. Each
-  ends as `Disconnected`, no notification.
+  one fullscreen window, the session connected and the state file saying
+  why: a window list line the parser refuses; the window-list script ended
+  by SIGTERM after the windows opened, its ssh ending on a hostile last line
+  (an escape sequence, two bytes that are not UTF-8 and 10 000 bytes of
+  text), which the state file carries without the escape sequence, with the
+  bad bytes replaced and the cause cut at 1024 bytes; a list with windows
+  and no display; a list whose main display is half the picture (two
+  displays side by side); and, for the account that connects directly,
+  Remote Login refused. Each ends as `Disconnected`, no notification.
 
 - **`remotepopups.cpp`** — the Mac's menus and tooltips as xdg popups of
   their windows (`remotewindows-popups`): the session program in one-by-one
@@ -462,7 +552,10 @@ Three things every run does for the one debugging it:
   the grab as well, and when the Mac stops listing both they close with the
   grab and the session keeps its windows. A menu ended by a press on the
   second client's window is not opened again while the window list still holds
-  it, and is once the Mac has stopped and started listing it.
+  it, and is once the Mac has stopped and started listing it. A session that
+  ends with a menu and its submenu open (SIGTERM) ends as `Disconnected`,
+  with no notification, no process left and no protocol error posted by the
+  compositor, its popups closed top down with its windows.
 
 - **`remoteoffscreen.cpp`** — a Mac's windows that leave its screen
   (`remotewindows-offscreen`): the session program in one-by-one mode, the
@@ -477,15 +570,18 @@ Three things every run does for the one debugging it:
   restoring it here logs `unminimize` and then `raise` for it, once each, and
   it is shown and stays shown. A window that goes off the Mac's screen by
   itself and comes back is minimized and then shown again with nothing asked
-  of the Mac, unless a local client has the keyboard: then it stays minimized,
-  the client keeps the keyboard, and restoring the window here shows it with
-  nothing asked of the Mac. Both of Preview's windows minimized, as when the app is hidden,
-  are each minimized here and keep their pictures; restoring Photo asks the
-  Mac for Photo alone and Slides stays minimized, unasked. With Accessibility
-  revoked, restoring Slides shows it at once and, as the Mac's `raise` is
-  refused, minimizes it again with no `unminimize` logged; a minimized window
-  the Mac closes closes here and the others stay; a minimized window closed
-  here asks the Mac to close it, once, and closes, with no refusal told.
+  of the Mac, unless a local client (a foot window) has the keyboard: then
+  the window that came back does not take the keyboard, it stays minimized
+  and the client keeps the keyboard, and restoring the window here shows it
+  with nothing asked of the Mac. Both of Preview's windows minimized, as
+  when the app is hidden, are each minimized here and keep their pictures;
+  restoring Photo asks the Mac for Photo alone and Slides stays minimized,
+  unasked. With Accessibility revoked, restoring Slides shows it at once
+  and, as the Mac's `raise` is refused, minimizes it again with no
+  `unminimize` logged; a minimized window the Mac closes closes here and the
+  others stay. With Accessibility granted again, a minimized window closed
+  here asks the Mac to close it, once, and it does; the window closes, the
+  others stay and no refusal is told.
 
 - **`remoterestore.cpp`** — a remote session as part of the restore at login:
   two runs of the real compositor over one scratch state directory, each
@@ -516,14 +612,15 @@ Three things every run does for the one debugging it:
   back. With `windows` (`remoterestore-windows`) the account shows the Mac's
   windows one by one: in the first run two Finder windows, Todo and the menu
   bar are each moved to a box of their own and the session logs out: the
-  program says `Disconnected`, the stand-in Mac was asked to close nothing,
-  and `session.json` and `app-sessions.json` hold every window by its app id and
-  its name in the account's session (`<bundle id>:<Mac window id>`,
-  `menubar`), at its box; in the second the restore waits for their app ids,
-  the plugin connects the account, and every window lands at its own box by
-  its name, the two Finder windows too though they swap titles between the
-  runs, while a window the Mac opened since opens as any new window does. In
-  every variant nothing of the run is left running.
+  program says `Disconnected` and the Mac's log holds no close and its state
+  no closed window, and `session.json` and `app-sessions.json` hold every
+  window by its app id and its name in the account's session
+  (`<bundle id>:<Mac window id>`, `menubar`), at its box; in the second the
+  restore waits for their app ids, the plugin connects the account, and
+  every window lands at its own box by its name, the two Finder windows too
+  though they swap titles between the runs, while a window the Mac opened
+  since opens as any new window does. In every variant nothing of the run is
+  left running.
 
 - **`remotepagelive.cpp`** — the Remote page of the settings window over the
   real session program: the real compositor and shell (running only
@@ -595,7 +692,13 @@ Three things every run does for the one debugging it:
   window maps it still goes fullscreen on a desktop of its own while the
   screen keeps looking at Desktop 1: seen on the canvas, in the control
   socket's window and desktop lists, and in screenshots of Desktop 1 and of
-  the new desktop, which the window fills.
+  the new desktop, which the window fills. With `timer`
+  (`restorewindows-timer`) the late window's session is saved and the
+  restore's timer cannot be made: the scenario's own
+  `wl_event_loop_add_timer` refuses the one the restore asks for, as an
+  event loop out of file descriptors would. The restore, having asked for
+  its timer and been refused, ends at once and waits for no app, and the
+  state is free to be saved, where the restore would have waited for ever.
 
 - **`xwayland.cpp`** — X11 applications, driven by an xcb client of the
   scenarios' own (`tests/clients/x11-client.c`, built with the tests
@@ -794,8 +897,11 @@ Three things every run does for the one debugging it:
   compositor on those buses: every indicator is clicked with the fake pointer
   and its panel must map as a layer surface of the bar client (panels are
   told apart by their layer namespace, `wayland-canvas-panel-<name>`), hold
-  the keyboard on its own surface while open, and close
-  again — by an outside click, by Escape, or by a second click of the icon.
+  the keyboard on its own surface while open, draw a card of the width the
+  suite expects of that panel (read on the screenshot as the run of the
+  card's fill across the indicator, with its border, within a pixel), and
+  close again — by an outside click, by Escape, or by a second click of the
+  icon.
   The typing check selects `CafeGuest`, focuses its password field, types
   into it, and verifies password dots on the screenshot. The panels'
   actions are then exercised against the stand-ins and proven by what the
@@ -1114,6 +1220,20 @@ Three things every run does for the one debugging it:
   run.
   Screenshots of the panel, its four tabs and both file-writing steps land
   in `tmp/scenarios/bar/` as `settings-*.png`.
+
+  The settings key has a phase of its own (`bar-settings_key`). Super+I opens
+  the settings window in the normal view, the overview down: its layer
+  surface maps and the card is drawn under the top edge, centred on the
+  output (its two edges read on the screenshot, half the card's width either
+  side of the centre). A second Super+I closes it. In the overview the same
+  two presses open and close it. Then a second output of 2000 x 1200 pixels
+  is plugged in and set to scale 2, so that it is 1000 x 600 in the layout (a
+  width unlike the first output's, which tells a card centred on the wrong
+  output) and its bar maps. With the pointer on it, Super+I opens the
+  window as a layer surface of that output, and the card hangs centred on it
+  at its scale and place in the layout and not under the first output's
+  centre; a second press closes it, and the output's bar goes with the
+  output when it is unplugged.
 
 ## What they need
 
