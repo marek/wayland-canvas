@@ -495,7 +495,16 @@ Three things every run does for the one debugging it:
   With `off` (`remoterestore-off`) canvas.conf says `restore = off`: `msg
   state` and the probe report no restore, and after four seconds there is no
   state file, no ssh run, no window, no `restore` event and nothing brought
-  back. Either way nothing of the run is left running.
+  back. With `windows` (`remoterestore-windows`) the account shows the Mac's
+  windows one by one: in the first run two Finder windows, Todo and the menu
+  bar are each moved to a box of their own and the run ends with `quit`, and
+  `session.json` and `app-sessions.json` hold every window by its app id and
+  its name in the account's session (`<bundle id>:<Mac window id>`,
+  `menubar`), at its box; in the second the restore waits for their app ids,
+  the plugin connects the account, and every window lands at its own box by
+  its name, the two Finder windows too though they swap titles between the
+  runs, while a window the Mac opened since opens as any new window does. In
+  every variant nothing of the run is left running.
 
 - **`remotepagelive.cpp`** — the Remote page of the settings window over the
   real session program: the real compositor and shell (running only
