@@ -130,6 +130,8 @@ void close_on_mac(int id) {
 // How many protocol errors the compositor has posted to a client: a popup destroyed under another
 // is one, and the session's teardown cannot tell it.
 int protocol_errors = 0;
+// destroyed at the run's teardown: the display does not free a logger left on it
+wl_protocol_logger *error_logger = nullptr;
 
 void count_protocol_errors(void *, wl_protocol_logger_type type, const wl_protocol_logger_message *message) {
 	if (type == WL_PROTOCOL_LOGGER_EVENT && std::string_view(wl_resource_get_class(message->resource)) == "wl_display"
@@ -368,7 +370,7 @@ Result devices() {
 }
 
 Result session_starts() {
-	wl_display_add_protocol_logger(server->display, count_protocol_errors, nullptr);
+	error_logger = wl_display_add_protocol_logger(server->display, count_protocol_errors, nullptr);
 	write_world();
 	setenv("CANVAS_CONNECT_REDIRECT", std::format("{}:5900=127.0.0.1:{}", address, mac_port()).c_str(), 1);
 	session.start({run_script, account}, {.own_group = true});
@@ -826,7 +828,12 @@ int main() {
 		{"disconnect", disconnect},
 		{"disconnected", disconnected},
 	};
-	const int status = run(options, std::move(steps));
+	const int status = run(options, std::move(steps), [] {
+		if (error_logger != nullptr) {
+			wl_protocol_logger_destroy(error_logger);
+			error_logger = nullptr;
+		}
+	});
 	stop_private_buses();
 	return status;
 }
