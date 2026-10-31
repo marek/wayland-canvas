@@ -5,11 +5,11 @@
 	"apiVersion": 1,
 	"description": "Remote desktops: the overview toolbar's Remote desktops button and the panel it opens, the remote desktop accounts, their passwords in the keyring, Connect, Disconnect and Test, the connect action, and the reconnect at login",
 	"settings": {
-		"windowsOneByOne": {
+		"experimental": {
 			"default": false,
 			"type": "switch",
-			"label": "Windows one by one",
-			"description": "Each Mac window of its own, experimental: a window another covers on the Mac renders black until it is brought to the front. Off, an account set to it connects with the Mac's screen as one window instead",
+			"label": "Experimental Features",
+			"description": "Windows one by one: each Mac window of its own. A window another covers on the Mac renders black until it is brought to the front. Off, an account set to it connects with the Mac's screen as one window instead",
 			"group": "Experimental",
 			"order": 1
 		}

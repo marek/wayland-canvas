@@ -16,9 +16,9 @@ Flickable {
 	required property real maxHeight // the most the page may take
 
 	readonly property real gap: UiTheme.panelSpacing
-	// Windows one by one is experimental: off until canvas.remote's own switch turns it on
-	// (docs/intents/apps/remote-desktops.md, Accounts).
-	readonly property bool allowOneByOne: api.plugin.settings.windowsOneByOne === true
+	// Experimental Features (canvas.remote's own switch) gates windows one by one, off by
+	// default (docs/intents/apps/remote-desktops.md, Accounts).
+	readonly property bool allowOneByOne: api.plugin.settings.experimental === true
 
 	property string notice: ""
 	property bool noticeFault: false

@@ -19,7 +19,7 @@ Item {
 	property var api: null
 
 	readonly property bool allowOneByOne: api !== null && api.plugin !== undefined
-		&& api.plugin.settings.windowsOneByOne === true
+		&& api.plugin.settings.experimental === true
 
 	// "none", "connecting", "connected" or "ended"; `reason` is the sentence of an ended one.
 	property string phase: "none"
