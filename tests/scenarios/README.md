@@ -335,35 +335,195 @@ Three things every run does for the one debugging it:
   compositor's title bar and, fullscreen, is drawn scaled to the output with
   its shape kept between black bars.
 
-- **`remotescreen.cpp`** — the `remotescreen` and `remotescreen-failures` tests of
-  `wayland-canvas-remote` against a stand-in Mac (`remote-standins/mac.py`),
-  running a session fullscreen with input redirected, and validating that
-  various session failures are reported and cleanly exited.
-- **`remotecheck.cpp`** — the `remotecheck` test of `wayland-canvas-remote check`
-  against the stand-in Mac (`remote-standins/mac.py`), asserting the JSON output,
-  exit status, and successful cleanup of processes and SSH sockets for both
-  successful and failing connection attempts.
-- **`remotewindows.cpp`** — the `remotewindows`, `remotewindows-input`,
-  `remotewindows-scale2`, and `remotewindows-fallbacks` tests showing individual
-  Mac windows against the stand-in Mac (`remote-standins/mac.py`), validating
-  pixel accuracy, window management (resize/retitle/close), Retina scaling, and
-  error handling when windows are unreachable.
-- **`remotepopups.cpp`** — the `remotewindows-popups` test of Mac menus and
-  tooltips as Wayland xdg popups against the stand-in Mac (`remote-standins/mac.py`),
-  validating correct positioning, grabs, and opening/closing behavior as the
-  Mac lists them.
-- **`remoteoffscreen.cpp`** — the `remotewindows-offscreen` test of window
-  management for off-screen or minimized windows against the stand-in Mac
-  (`remote-standins/mac.py`), validating that minimizing, restoring, and hiding
-  behavior in the compositor matches the Mac's state.
-- **`remoterestore.cpp`** — the `remoterestore` and `remoterestore-off` tests of
-  session restoration at login against the stand-in Mac (`remote-standins/mac.py`),
-  validating that the shell correctly reconnects to a previously-active session,
-  or avoids doing so when restoration is disabled.
-- **`remotepagelive.cpp`** — the `remotepagelive` and `remotepagelive-failures`
-  tests of the Shell's Remote page against the stand-in Mac (`remote-standins/mac.py`),
-  validating that settings for connection, reload, and error states are
-  accurately reflected and that connections end cleanly.
+- **`remotescreen.cpp`** — the session program (`wayland-canvas-remote
+  connect`) against the real compositor and the stand-ins of
+  `remote-standins/`: the stand-in Mac (`mac.py`, an RFB server that draws a
+  screen from a world file and logs the input it gets; `bin/ssh` first on PATH
+  behind a wrapper that writes down each command line) and, on private buses,
+  a stand-in Secret Service (`secret_service.py`, the accounts' passwords) and
+  notification server (`notifications.py`). The Mac's screen as one window
+  opens fullscreen on a desktop of its own that the output shows, a foot
+  window left on the first, with the app id `wayland-canvas-remote.mac-mini`,
+  the account's name as its title and the keyboard; a screenshot shows the
+  Mac's windows and backdrop scaled by 1.44 between two black bars of 64 px,
+  none of it cut off. Clicks and keys reach the Mac's log at the Mac pixel
+  under the pointer and as keysyms (`a`; `A` inside Shift_L; Super+V as Alt_L
+  held over `v`; no Control); a selection made here is on the Mac's
+  pasteboard, and one changed on the Mac moves nothing here until its cut text
+  arrives, after which a paste reads the Mac's text; the pointer is the Mac's
+  arrow, a wheel step is button mask 16 down and 8 up, and 45 px of touchpad
+  travel are three steps down. SIGTERM ends the session as `Disconnected` with
+  no notification and its desktop gone; the wrapper's log shows one ssh master
+  and one tunnel to port 5900. A second account at scale 2 is drawn at buffer
+  scale 2, and closing its window ends it as `The window was closed`. With
+  `failures` (`remotescreen-failures`) eight sessions each end for their own
+  cause: a refused login, an address nothing answers (`mac.py` stopped),
+  Remote Login refused, a password the keyring lacks, `127.0.0.1` and
+  `localhost` as the address, a connection the Mac drops, and the compositor
+  closing the session's connection. Each leaves `ended` and its sentence in
+  the state file, no process and no ssh control socket, and one notification
+  with that sentence.
+
+- **`remotecheck.cpp`** — `wayland-canvas-remote check` on one account at a
+  time, against the stand-in Mac (`mac.py`, `bin/ssh` behind a wrapper that
+  logs each command line), a stand-in Secret Service (`secret_service.py`)
+  and the connect-redirect shim (`connect_redirect.c`, preloaded into the
+  check), which sends a connect to the documentation address 192.0.2.10 to a
+  stand-in's port: 22 to a socket the scenario only listens on, 5900 to
+  `mac.py`, to a socket nothing reads or to a closed port. Each case asserts
+  the JSON lines the check printed, in order (address, login, Remote Login,
+  window list, titles and raise, each with its label, detail and fix), the
+  exit status, the ssh masters and tunnels the wrapper saw, the raises `mac.py`
+  logged, and that no process of the check and no ssh control socket is left.
+  An account through Remote Login and one that connects directly (the address
+  answering on 5900, no tunnel) pass every part. Then each way a part fails: a
+  wrong password, the later parts still passing; Remote Login refused, with
+  and without a direct connection, the parts that need it `Not checked`; no
+  Screen Sharing behind an ssh account; nothing answering on port 22 or, for a
+  direct account, on 5900, the check stopping at the address; a locked Mac; no
+  window titles; Accessibility not granted; `127.0.0.1` as the address; no
+  password in the keyring; a Windows account. A check sent SIGTERM while it
+  waits on a Screen Sharing that never answers has printed the address and
+  exits 1.
+
+- **`remotewindows.cpp`** — the Mac's windows one by one: the session program
+  against the real compositor, the stand-in Mac (`mac.py`, whose world lists
+  Finder's Documents, Notes' Todo, a Dock and the menu bar; `bin/ssh` behind a
+  wrapper that logs each command line and answers the window list), a
+  stand-in Secret Service (`secret_service.py`) and notification server
+  (`notifications.py`) on private buses, and the connect-redirect shim
+  (`connect_redirect.c`, preloaded into the session), which sends the
+  documentation address's port 5900 to `mac.py` for an account that connects
+  directly. With no variant, Documents, Todo and the menu bar (800 x 24) are
+  windows with app ids `wayland-canvas-remote.studio.<bundle id>`, with no
+  title bar of the compositor's, and the Dock and the screen are none; a
+  screenshot shows each as `mac.py` draws it, and each app's window lists an
+  icon file in `msg state` that holds its app's colour. A Photo opening in
+  front of Todo opens here; Todo recoloured on the Mac changes where nothing
+  covers it and keeps its last colour under the Photo; a window closed,
+  retitled or resized on the Mac is closed here, the same window retitled, or
+  resized and drawn whole. A Mac that locks shows its screen as one fullscreen
+  window and none of its windows, which return when it unlocks, and a second
+  output draws the same windows with the Mac's pixels. SIGTERM ends the
+  session as `Disconnected`. With `scale2` (`remotewindows-scale2`) the output
+  and the Mac are of scale 2: windows are drawn one to one (300 x 200 pt is
+  600 x 400 px) and the pointer over one is the Mac's arrow. With `input`
+  (`remotewindows-input`) a wheel step over the part of Todo the Photo covers
+  reaches the Mac at the pixel under the pointer and raises nothing, a click
+  there logs one raise of Todo before its press and release, and a click on
+  the window in front raises nothing; keys for Documents, behind the others,
+  arrive as keysyms (Alt+C as Alt_L over `c`, Ctrl+C as Control_L over `c`)
+  after one raise of Documents. Closing a window asks the Mac to close it (the
+  menu bar's close asks nothing); sizing Todo asks the Mac once, and a fixed
+  window the Mac refuses goes back to its size and is not asked again when
+  the focus moves; a Super+right-drag, at once and at a hand's pace, ends on
+  the last size the Mac was asked for; with Accessibility revoked a refused
+  close leaves the window and notifies. Text copied in another window reaches
+  the Mac's pasteboard, and the Mac's text is the selection here once the
+  keyboard leaves its windows; wheel steps (masks 16 and 8) and touchpad
+  travel (20 px one step down with 5 left over, 40 more three, 30 back two up)
+  reach the Mac pixel under the pointer, and on a second output a click and a
+  wheel step reach the same pixel with the Mac's arrow drawn there. With
+  `fallbacks` (`remotewindows-fallbacks`) three accounts show the screen as
+  one fullscreen window, the session connected and the state file saying why:
+  a window list line the parser refuses, the window-list script ended by
+  SIGTERM after the windows opened, and, for the account that connects
+  directly, Remote Login refused. Each ends as `Disconnected`, no
+  notification.
+
+- **`remotepopups.cpp`** — the Mac's menus and tooltips as xdg popups of
+  their windows (`remotewindows-popups`): the session program in one-by-one
+  mode, the stand-in Mac (`mac.py`, whose world gains and loses windows at the
+  menu and tooltip layers; `bin/ssh` first on PATH), a stand-in Secret Service
+  (`secret_service.py`) and notification server (`notifications.py`), the
+  connect-redirect shim (`connect_redirect.c`, preloaded into the session) and
+  the remote-window client (`tests/clients/remote-window-client.cpp`) as a
+  second client. A tooltip is a popup of its app's window at the exact place
+  the Mac put it, with no grab on the seat, drawn there, and gone when the Mac
+  stops listing it. After a click on a window, which reaches the Mac at its
+  pixel, a menu the Mac lists is a popup of that window at its exact place
+  under that click's grab; a click on it reaches the Mac at the menu's pixel
+  and leaves it open; a submenu is a second popup hanging on the menu, with
+  the grab as well, and when the Mac stops listing both they close with the
+  grab and the session keeps its windows. A menu ended by a press on the
+  second client's window is not opened again while the window list still holds
+  it, and is once the Mac has stopped and started listing it.
+
+- **`remoteoffscreen.cpp`** — a Mac's windows that leave its screen
+  (`remotewindows-offscreen`): the session program in one-by-one mode, the
+  stand-in Mac (`mac.py`, whose world marks windows minimized and whose log
+  records the `unminimize` and `raise` the session sends; `bin/ssh` first on
+  PATH), a stand-in Secret Service (`secret_service.py`) and notification
+  server (`notifications.py`), and the connect-redirect shim
+  (`connect_redirect.c`, preloaded into the session). Four windows (Finder's
+  Documents, Notes' Todo, Preview's Photo and Slides) are windows here, none
+  minimized, each with its own picture in its capture. A window the Mac
+  minimizes is minimized here, the others not, and keeps its last picture;
+  restoring it here logs `unminimize` and then `raise` for it, once each, and
+  it is shown and stays shown. A window that goes off the Mac's screen by
+  itself and comes back is minimized and then shown again with nothing asked
+  of the Mac. Both of Preview's windows minimized, as when the app is hidden,
+  are each minimized here and keep their pictures; restoring Photo asks the
+  Mac for Photo alone and Slides stays minimized, unasked. With Accessibility
+  revoked, restoring Slides shows it at once and, as the Mac's `raise` is
+  refused, minimizes it again with no `unminimize` logged; a minimized window
+  the Mac closes closes here and the others stay.
+
+- **`remoterestore.cpp`** — a remote session as part of the restore at login:
+  two runs of the real compositor over one scratch state directory, each
+  owning its session files, with the stand-in Mac (`mac.py`, `bin/ssh` behind
+  a wrapper that logs each command line), a stand-in Secret Service
+  (`secret_service.py`) and notification server (`notifications.py`) started
+  again on private buses for each run. In the first, with no shell, an
+  account's session connects, its screen window leaves fullscreen, is moved to
+  100, 80 (not where a new window opens) and goes fullscreen again, and the
+  session logs out: `session.json` holds the window by the app id
+  `wayland-canvas-remote.mac-mini` and its title, fullscreen, with that box;
+  `app-sessions.json` holds it as `screen` in the account's session, with the
+  same mode and box; the state file says `The window was closed`, with no
+  notification. In the second, a login with the real shell running only
+  `canvas.remote` and a probe plugin of the scenario's own, `msg state` says a
+  restore is active and waits for the account's window, the probe has been
+  told the same, and the plugin connects the account by itself, no click made,
+  through one more ssh master. The window returns fullscreen on a desktop of
+  its own, filling it, leaving fullscreen goes back to the saved box, a
+  `restore` event on `msg subscribe` ends the restore, `msg state` lists it
+  with the focus on the desktop it fills, and a screenshot shows the Mac's
+  windows scaled to fit. After SIGTERM ends it as `Disconnected`, the shell
+  reloads on an edit of shell.json, is told no restore lasts and connects
+  nothing: the state file stays `Disconnected`, no ssh runs, no window opens.
+  With `off` (`remoterestore-off`) canvas.conf says `restore = off`: `msg
+  state` and the probe report no restore, and after four seconds there is no
+  state file, no ssh run, no window, no `restore` event and nothing brought
+  back. Either way nothing of the run is left running.
+
+- **`remotepagelive.cpp`** — the Remote page of the settings window over the
+  real session program: the real compositor and shell (running only
+  `canvas.settings`, `canvas.remote` and a probe plugin of the scenario's own),
+  the stand-in Mac (`mac.py`, `bin/ssh` behind a wrapper that logs each
+  command line), a stand-in Secret Service (`secret_service.py`) holding the
+  accounts' passwords and a notification server (`notifications.py`) on
+  private buses; the accounts' documentation addresses are given only to the
+  stand-in ssh, so no connect-redirect shim runs. Every press is a click on
+  the settings window (opened with Super+I, then the Remote tab) and every row
+  is read off a screenshot. With no variant (`remotepagelive`) the page lists
+  the one account with no session and no state file; Connect makes the state
+  file say connected, the Mac's screen a window and the row connected in the
+  accent colour, through one ssh master and one tunnel, with no notification.
+  The shell then reloads on an edit of shell.json: the state file is the same
+  session's (same pid, same start), its program and ssh master (same pid)
+  still run, no ssh starts again and its window is the same one; the page
+  opened again says connected, and Disconnect there ends the session as
+  `Disconnected`, program and window gone, no session, ssh or tunnel process
+  and no control socket left. With `failures` (`remotepagelive-failures`)
+  Connect is clicked on a row whose login the Mac refuses, one whose Remote
+  Login refuses and one whose address nothing answers (`mac.py` stopped). Each
+  session ends with its sentence in its state file and one notification
+  carrying it, with nothing left running, and the row is read as pixels:
+  under the account sit a row from a state file written by hand with that
+  sentence and one with the sentence's last character changed, all three from
+  one name and address, and the failing row is the picture of the first and
+  not of the second.
 
 - **`restorecanvas.cpp`** — the desktops and views a login brings back, from
   a session.json written into the run's scratch state before the compositor
