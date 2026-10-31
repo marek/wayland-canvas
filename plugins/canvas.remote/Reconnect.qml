@@ -13,6 +13,7 @@ Item {
 
 	RemoteSession {
 		id: session
+		api: root.api
 	}
 
 	function reconnect(state, error) {

@@ -14,6 +14,12 @@ Item {
 
 	property string accountId: ""
 	property bool watching: false
+	// The plugin's own api: null runs the program with no account allowed windows one by
+	// one, the fail-safe default (docs/intents/apps/remote-desktops.md, Accounts).
+	property var api: null
+
+	readonly property bool allowOneByOne: api !== null && api.plugin !== undefined
+		&& api.plugin.settings.windowsOneByOne === true
 
 	// "none", "connecting", "connected" or "ended"; `reason` is the sentence of an ended one.
 	property string phase: "none"
@@ -78,8 +84,13 @@ Item {
 	// connecting or connected is left alone.
 	function connect() {
 		refresh()
-		if (!running && Accounts.validId(accountId)) {
+		if (running || !Accounts.validId(accountId)) {
+			return
+		}
+		if (allowOneByOne) {
 			Quickshell.execDetached([Accounts.program, "connect", accountId])
+		} else {
+			Quickshell.execDetached([Accounts.program, "connect", accountId, "--force-one-screen"])
 		}
 	}
 

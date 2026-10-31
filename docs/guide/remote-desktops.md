@@ -14,6 +14,10 @@ brings its machine onto the canvas the way its Windows field says:
 | One by one | Each window of the Mac as a window of its own, an ordinary one: it moves, tiles, minimizes and sits on desktops like any other |
 | One screen | The Mac's screen as one fullscreen window, on a desktop of its own |
 
+Windows one by one is experimental and off by default: turn it on for Remote
+on the Plugins page of Settings. An account set to it connects with the
+screen as one window instead until then, since a window the Mac covers with
+another renders black.
 A Mac is served by its built-in Screen Sharing and Remote Login: nothing is
 installed on it, and nothing of wayland-canvas's stays running there once a
 session ends. The panel also offers Windows as a system, reached over RDP; the
@@ -35,7 +39,7 @@ Add opens an empty form.
 | Address | The host name or address; `host:port` or `[v6]:port` for a port that is not the protocol's own: SSH 22 (the default connection), Screen Sharing 5900 (a direct one), RDP 3389 (Windows) |
 | User | The account to log in as; on a Mac, a macOS account |
 | Password | Kept in the keyring. Left empty on an existing account, it keeps the one stored |
-| Windows | One by one, or One screen |
+| Windows | One by one (needs Remote's switch on the Plugins page), or One screen |
 | Keys | Alt is Command, or Ctrl is Command ([Keys](#keys)) |
 | Connection | SSH, or Direct ([below](#through-ssh-or-direct)) |
 | Clipboard | Shared or not |

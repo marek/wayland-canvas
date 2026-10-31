@@ -16,6 +16,9 @@ Flickable {
 	required property real maxHeight // the most the page may take
 
 	readonly property real gap: UiTheme.panelSpacing
+	// Windows one by one is experimental: off until canvas.remote's own switch turns it on
+	// (docs/intents/apps/remote-desktops.md, Accounts).
+	readonly property bool allowOneByOne: api.plugin.settings.windowsOneByOne === true
 
 	property string notice: ""
 	property bool noticeFault: false
@@ -303,6 +306,7 @@ Flickable {
 					required property var modelData
 
 					account: modelData
+					api: root.api
 					selected: draft.open && !draft.isNew && draft.accountId === modelData.id
 					onChosen: root.openEdit(modelData)
 				}
@@ -398,6 +402,18 @@ Flickable {
 					current: draft.connection
 					onChosen: function(id) { draft.connection = id }
 				}
+			}
+
+			PanelText {
+				x: UiTheme.rowInset
+				width: parent.width - 2 * UiTheme.rowInset
+				visible: draft.windows === "one-by-one" && !allowOneByOne
+				wrapMode: Text.WordWrap
+				color: UiTheme.attention
+				font.pixelSize: UiTheme.fontSmall
+				text: "Windows one by one is experimental and off: turn it on for Remote in "
+					+ "Settings > Plugins. Until then this account connects with the Mac's "
+					+ "screen as one window."
 			}
 
 			FormChoice {

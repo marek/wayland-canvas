@@ -9,6 +9,7 @@ Item {
 	id: root
 
 	required property var account
+	property var api: null
 	property bool selected: false
 	readonly property alias session: session
 	readonly property bool ended: session.phase === "ended"
@@ -21,6 +22,7 @@ Item {
 		id: session
 		accountId: root.account.id
 		watching: true
+		api: root.api
 	}
 
 	Rectangle {

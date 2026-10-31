@@ -16,8 +16,10 @@ desktop accounts, for Macs and Windows machines. Each is added, edited,
 removed, tested and connected there, and none of it is in the settings
 window. A connected account brings the machine's windows onto the
 canvas one by one, each a window of its own that moves, tiles, minimizes and
-sits on desktops like any other. An account can instead show the machine's
-screen as one window, opened fullscreen on a desktop of its own, and a
+sits on desktops like any other, while `canvas.remote`'s own switch for it
+is on; off, as it is until then, an account set to it connects with the
+screen as one window instead. An account can also be set to the screen as
+one window outright, opened fullscreen on a desktop of its own, and a
 session that cannot read the machine's window list shows it that way. A Mac
 is served by its built-in services alone: Screen Sharing carries the picture
 and the input, and Remote Login the window list and the clipboard. Nothing is
@@ -136,6 +138,7 @@ reopen one:
 
 | Subject | Rule |
 |---|---|
+| Switch | `canvas.remote`'s own, off by default and experimental: a window covered by another on the machine has no pixels until it is brought to the front, so it renders black. An account set to windows one by one connects with the screen as one window instead while the switch is off |
 | Which | Each of the machine's ordinary windows is a window on the canvas, and its menus and tooltips open as popups of it; a Mac's menu bar is a window of its own, so every app's menus stay reachable, and its Dock is left out |
 | Title | The remote window's title, else its app's name, cut at 1000 bytes at the end of a character. The app id and the window's name carry the machine's bundle id (an app with none: its slug), cut the same way at 900 bytes, so what the compositor is told stays far under the 4096 bytes of a Wayland message |
 | Icon | The remote app's own icon, in the app bar and the switcher, read from the Mac over Remote Login, drawn by the Mac in memory with no file written there; an app is asked once per session, and what was read is kept per account so the next connect shows the icons it has without asking the Mac |
@@ -152,7 +155,7 @@ reopen one:
 | List lag | The screen shows a window opening or moving before the window list says so. What the screen drew meanwhile into the windows below is taken back when the list arrives, within a second or two of the drawing: a window the list says is covered shows what it showed before |
 | Frame | A window is drawn as the machine drew it, with no title bar or border of the compositor's; its menu bar is the strip across the machine's screen |
 | Other outputs | A window is drawn the same on every output whose camera looks at it |
-| Row | The row says connected after the first picture, whichever way the session shows the machine, and names the reason when the screen is shown as one window for want of the list |
+| Row | The row says connected after the first picture, whichever way the session shows the machine, and names the reason when the screen is shown as one window for want of the list, or because the switch for windows one by one is off |
 | Closing | Closing a window on the canvas presses its close button on the machine, a minimized window or one of a hidden app as well as any other, and the window stays until the machine's window list drops it; a log out is the exception ([A session](#a-session)). A close of a window whose close is still under way is ignored until the machine has answered the first, so a double click presses the button once and never tells of a refusal for a window the machine has just closed. A machine that refuses sends a notification that names the account and the window and gives the machine's reason, with control characters dropped, the window's title and app name cut at 80 bytes each and the reason at 200; for want of Accessibility it gives the steps the check gives. The menu bar cannot be closed: closing it does nothing |
 | Resizing | A size the compositor gives a window other than its own is the size asked of the machine's window, in points. One request is in flight per window and the latest waits behind it, so a drag asks the machine for its sizes one after another and ends on the last. The window takes the size the machine's list reports. A machine that refuses a size returns the window to the machine's size, with no notification, and the size is not asked again while the compositor repeats it, as it does when the focus moves. The menu bar is not resized |
 | Which window | A close, a resize and a raise act on the machine's window the canvas window shows. The machine's accessibility window is matched by the number the window list gives it, and where the machine cannot say that number, by the position and size the list gives; never by the title, nor by the window's rank among those of one title. Of two windows of an app with the same title, or none, the one meant is the one acted on. A window the machine cannot tell from another is not guessed: a close or a resize of it is refused, and a raise brings the app forward |
@@ -244,6 +247,9 @@ process and no SSH connection behind.
   clipboard, and its row says why once it is connected.
 - **A connection that drops**: the row names the address and says the
   connection dropped; a session that was never up says what failed instead.
+- **Windows one by one off**: an account set to it connects with the screen
+  as one window instead while `canvas.remote`'s switch for it is off; the
+  row says so.
 - **No window list** (Remote Login refused, off for a direct account, or the
   list unreadable): a session set to one by one shows the screen as one
   window, and the row says why. A line of the list that cannot be read, a

@@ -49,10 +49,13 @@ std::optional<remote::Account> read_account(const std::string &id) {
 	return std::nullopt;
 }
 
-int connect(const std::string &id) {
-	const std::optional<remote::Account> account = read_account(id);
+int connect(const std::string &id, bool force_one_screen) {
+	std::optional<remote::Account> account = read_account(id);
 	if (!account) {
 		return 1;
+	}
+	if (force_one_screen) {
+		account->windows = remote::WindowMode::one_screen;
 	}
 	const std::string directory = remote::runtime_directory();
 	if (directory.empty()) {
@@ -125,11 +128,17 @@ int check_account(const std::string &id) {
 
 int main(int argc, char **argv) {
 	if (argc == 3 && std::string_view(argv[1]) == "connect") {
-		return connect(argv[2]);
+		return connect(argv[2], false);
+	}
+	// The shell passes this when windows one by one is not turned on, so a Mac the user
+	// has set to it still connects: `docs/intents/apps/remote-desktops.md`, Accounts.
+	if (argc == 4 && std::string_view(argv[1]) == "connect"
+			&& std::string_view(argv[3]) == "--force-one-screen") {
+		return connect(argv[2], true);
 	}
 	if (argc == 3 && std::string_view(argv[1]) == "check") {
 		return check_account(argv[2]);
 	}
-	std::fprintf(stderr, "usage: wayland-canvas-remote connect|check <account id>\n");
+	std::fprintf(stderr, "usage: wayland-canvas-remote connect|check <account id> [--force-one-screen]\n");
 	return 2;
 }
