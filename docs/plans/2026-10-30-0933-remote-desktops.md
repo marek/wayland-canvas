@@ -336,3 +336,23 @@ The review of windows one by one, the session's input and the compositor's chang
 - [x] A popup's grab ends when the session locks or a dialog takes the keyboard, which sent the password to the app whose menu was open, and when the compositor keeps a press for itself: a title bar, the empty canvas, Super+drag, the overview
 - [x] The settings card's scenario takes the card's width from the settings window's own rule, and runs on a second output at scale 2
 - [ ] The Mac scripts' remaining text checks in `test_remote_window_list.cpp` (window-list.js, app-icon.js and the calls the Accessibility scripts make) give way to running the scripts on the bridge `remote-mac-scripts` runs them on
+
+## Windows one by one, parked behind a switch
+
+A real Mac showed most of windows one by one's windows black: a window
+another covers on the Mac has no pixels to show until it comes to the
+front, and five of seven windows stayed covered. Giving the session room on
+the Mac so none covers another is its own body of work
+([2026-10-31-0837-remote-rooms.md](2026-10-31-0837-remote-rooms.md)); until
+it lands, the mode moves behind a switch of its own, off by default.
+
+- [x] `canvas.remote`'s own switch, `windowsOneByOne`, off by default on
+      the Plugins page of Settings
+- [x] While it is off, an account set to windows one by one connects with
+      the screen as one window instead: the shell passes
+      `--force-one-screen` to `wayland-canvas-remote connect`, leaving the
+      account's own file untouched
+- [x] The Remote page's form warns under the Windows field when one by one
+      is chosen while the switch is off
+- [x] The intent and the guide say so
+
