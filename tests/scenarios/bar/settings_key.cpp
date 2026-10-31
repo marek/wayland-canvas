@@ -44,6 +44,14 @@ std::vector<harness::Step> settings_key_steps() {
 			}
 			check(shot_pixel_is("settings-key", screen_w / 2, 80, shell_bg_dark),
 				"the window is drawn under the top edge, at its centre");
+			// The card is as wide as its tabs need, and the same distance from both sides.
+			int half = (settings_tabs * settings_tab_w + 2 * settings_pad) / 2;
+			check(shot_pixel_is("settings-key", screen_w / 2 - half + 3, 80, shell_bg_dark)
+					&& !shot_pixel_is("settings-key", screen_w / 2 - half - 3, 80, shell_bg_dark),
+				"its left edge is half its width left of the output's centre");
+			check(shot_pixel_is("settings-key", screen_w / 2 + half - 3, 80, shell_bg_dark)
+					&& !shot_pixel_is("settings-key", screen_w / 2 + half + 3, 80, shell_bg_dark),
+				"and its right edge half its width right of it");
 			super_i();
 			return after(700);
 		}},

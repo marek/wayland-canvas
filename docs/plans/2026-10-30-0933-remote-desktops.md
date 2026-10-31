@@ -281,8 +281,8 @@ it. Each box keeps RFB 3.8 working where the revision is refused.
 - [x] Scenario: the Remote page adds, edits and removes an account by pointer and keys; the file and the keyring stand-in hold what they should; the screenshot shows it
 - [x] Scenario: the screen as one window: connect, the Mac's screen on a desktop of its own in the screenshot, a click and typed keys reaching the stand-in at the right point and as the right keysyms, Super+V pasting as Command+V
 - [ ] Scenario: windows one by one: two stand-in windows as two windows with their own pixels, a click on the covered one raising it first, a window opening and closing on the stand-in opening and closing here, a menu as a popup, on a second output too
-- [ ] Scenario: a refused login, an unreachable address and SSH refused each say why on the page, and no process is left behind
-- [ ] Scenario: a shell reload with a session connected leaves it connected, and its row says so
+- [x] Scenario: a refused login, an unreachable address and SSH refused each say why on the page, and no process is left behind
+- [x] Scenario: a shell reload with a session connected leaves it connected, and its row says so
 - [x] Sanitizers over the session program: the buffers handed between the RFB decoders and the Wayland side
 - [ ] On screen with a real Mac, nested and on the TTY: both ways of showing it, typing, scrolling, menus and the clipboard, at 2x (the user)
 - [ ] Warning-free build, every suite green, `tools/check.sh` clean
@@ -292,6 +292,7 @@ it. Each box keeps RFB 3.8 working where the revision is refused.
 - [x] A press on another client's window that dismisses a popup moves the keyboard there too: today the grab ends and the keyboard stays until a second press (the remotewindow scenario clicks twice for it)
 - [x] The Secret Service stand-in, named `secrets.py`, shadowed Python's own `secrets` module, so the stand-in Mac logged nobody in: it is `secret_service.py`
 - [x] Nix's shared wlroots hides `xdg_toplevel_interface`, which the session protocol's code needs: the compositor carries xdg-shell's interface code
+- [x] Super+I hung the settings card from a one-pixel anchor, so the card sat at the output's left margin: it hangs from the output's centre
 
 ## Review findings
 
