@@ -370,6 +370,14 @@ void View::handle_map() {
 		server.window_restore.mapped(*this);
 	} else if (opens_minimized) {
 		set_minimized(true);
+	} else if (mode == WindowMode::fullscreen) {
+		// Asked for its state back by name (open_named) and it was fullscreen: it could not
+		// join its own desktop before it mapped, since the request came at the first commit.
+		// fit_area(), as set_mode() calls it, reads the away box enter() just made.
+		server.canvas.fullscreen_desktops.enter(*this, fullscreen_area(*this), Follow::screen,
+			is_remote_screen(shell_app_id()));
+		fit_area();
+		server.focus.focus_view(this);
 	} else if (launched_for.has_value() && !shown_anywhere(*this)) {
 		// Launched for a spot no output shows (the overview closed
 		// or moved on before it appeared): it opens there without taking the
