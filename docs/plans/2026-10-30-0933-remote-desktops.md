@@ -218,7 +218,7 @@ The test Mac and what the two passes found:
 - [x] Text on the clipboard both ways while a remote window has the keyboard
 - [x] The password read from the Secret Service through libsecret; a failure said in the state file and in a notification
 - [x] Restore at login ([2026-10-30-1010-restore-at-login.md](2026-10-30-1010-restore-at-login.md)): an account connected when the session was saved reconnects at login when the Session page's choice reopens it, its screen window taking its saved place through xdg-session-management (a session per account); a named place holds the restore until its window comes back
-- [ ] Restore at login for windows one by one: each window named `<bundle id>:<Mac window id>` in its account's session, taking its saved place
+- [x] Restore at login for windows one by one: each window named `<bundle id>:<Mac window id>` in its account's session, taking its saved place
 
 ## macOS: the screen as one window
 
@@ -307,3 +307,18 @@ The review of the first wave found these; each is fixed with a test that would h
 - [x] Tests that would not catch a plausible regression: buffers in an order where largest and first differ, a 2x output, an unmap without destroy, the folder emptied at start-up, opaque XRGB; going from one contributed page to another and their order; a page without a label, a page that cannot be made; a 4096-bit login group
 - [x] The settings card stays on the screen however many pages plugins contribute
 - [x] The stand-in Mac exits 2 on a missing world, as its README says
+
+## Review of windows one by one
+
+The review of windows one by one and the session's input found these; each is fixed with a test that would have caught it.
+
+- [ ] What the Mac sends is bounded: the window list's line, its windows and displays, how deep popups hang (the compositor recurses down a chain), geometry that would overflow, and the length of a title or app id; a list with no display falls back to the screen as one window with its reason
+- [ ] A key or button held when its window goes, when the session ends or when the list falls back is let go on the Mac, and modifiers still held as the keyboard enters another of the Mac's windows are pressed there again
+- [ ] A raise that waited past its hold never runs late over the window being typed in: raises go ahead of icons and the clipboard, and one no longer wanted does not run
+- [ ] A Mac window that comes back by itself does not take the keyboard from a local app: its activation names the session's focused window, and nothing is asked when none of its windows has the focus
+- [ ] Close and resize act on the Mac window they mean, matched by its own id rather than its place among windows of the same title; a second close of a closing window says nothing
+- [ ] The Mac's text in a notification or a check line is escaped, and control characters are dropped
+- [ ] Input that cannot reach the window it was for is dropped: the queue of a raise that failed or timed out, and a press for a window the Mac has closed; a wheel over the covered part of a window raises it first
+- [ ] The clipboard is not read at all for an account that does not share it
+- [ ] A session's popups close from the top down however the session ends
+- [ ] The buffer scale comes from the framebuffer and the main display's size together, and a list whose sizes disagree with the picture falls back to the screen as one window

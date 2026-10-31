@@ -22,8 +22,10 @@ constexpr unsigned first_line_ms = 20000;
 } // namespace
 
 MacWindows::MacWindows(Children &children, MacShell &shell, const SshTarget &target, wl::Display &display,
-		std::string account_id, RfbLink &link, Keys keys, MacWindowsEvents &events)
-	: account_id_(std::move(account_id)), display_(display), link_(link), keys_(keys), events_(events),
+		wl::AppSession *app_session, std::string account_id, RfbLink &link, Keys keys,
+		MacWindowsEvents &events)
+	: account_id_(std::move(account_id)), display_(display), app_session_(app_session), link_(link),
+	  keys_(keys), events_(events),
 	  icons_(mac::icon_cache_directory(account_id_),
 		[&shell](std::string command, std::string input, mac::AppIcons::Reply reply) {
 			shell.run(std::move(command), std::move(input), std::move(reply));
@@ -292,7 +294,9 @@ RemoteWindow &MacWindows::window_of(const Entry &entry) {
 	if (open == nullptr) {
 		const RemoteWindowInput input{
 			.hold = hold_, .pointer = pointer_, .keys = keys_, .requests = *this, .raises = !entry.menu_bar};
-		open = std::make_unique<RemoteWindow>(display_, entry.id, entry.pid, entry.identity, cut_, input, events_);
+		const wl::Identity identity{.title = entry.identity.title, .app_id = entry.identity.app_id,
+			.session = app_session_, .name = entry.identity.name};
+		open = std::make_unique<RemoteWindow>(display_, entry.id, entry.pid, identity, cut_, input, events_);
 		if (!entry.menu_bar) {
 			ask_for_icon(entry);
 		}

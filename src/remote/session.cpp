@@ -17,9 +17,6 @@ namespace {
 // How long a program gets to end on its own after SIGTERM.
 constexpr unsigned grace_ms = 2000;
 
-// What the screen window is called in the account's session, which a restore places it by.
-constexpr std::string_view screen_name = "screen";
-
 // How long the screen waits for its density: for the master to come up, and then for the window
 // list's first line, which the script prints a second or two after it starts. A Mac that has said
 // nothing by then is shown at scale 1 rather than waited for.
@@ -119,7 +116,7 @@ void Session::open_connection() {
 void Session::open_window(const rfb::Framebuffer &screen) {
 	const WindowIdentity named = screen_identity(account_.id, account_.name);
 	const wl::Identity identity{.title = named.title, .app_id = named.app_id,
-		.session = app_session_.get(), .name = screen_name};
+		.session = app_session_.get(), .name = named.name};
 	window_ = std::make_unique<ScreenWindow>(*display_, identity, screen_scale_, account_.keys, *link_, *this);
 	window_->show(screen, {});
 	connected_ = true;
@@ -129,8 +126,8 @@ void Session::open_window(const rfb::Framebuffer &screen) {
 // The window list script runs over the master for as long as the windows are shown, and says
 // what the screen's scale is with each line.
 void Session::open_windows() {
-	windows_ = std::make_unique<MacWindows>(children_, *shell_, target_, *display_, account_.id, *link_,
-		account_.keys, *this);
+	windows_ = std::make_unique<MacWindows>(children_, *shell_, target_, *display_, app_session_.get(),
+		account_.id, *link_, account_.keys, *this);
 	if (picture_seen_) {
 		windows_->picture(link_->screen(), {});
 	}

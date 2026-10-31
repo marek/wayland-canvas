@@ -9,7 +9,6 @@
 #include "remote/rfb/client.h"
 #include "remote/surface_input.h"
 #include "remote/wayland/window.h"
-#include "remote/window_identity.h"
 
 namespace remote {
 

@@ -12,7 +12,6 @@
 #include "remote/surface_input.h"
 #include "remote/wayland/window.h"
 #include "remote/window_cut.h"
-#include "remote/window_identity.h"
 
 namespace remote {
 
@@ -58,7 +57,9 @@ class RemoteWindow : public wl::WindowEvents {
 public:
 	// `cut` holds the picture and where it lies on the Mac's screen, read at each event; it must
 	// outlive the window.
-	RemoteWindow(wl::Display &display, std::int64_t id, int pid, const WindowIdentity &identity,
+	// `identity` is given before the window's first commit, which is when a restore at login
+	// places a window by its name.
+	RemoteWindow(wl::Display &display, std::int64_t id, int pid, const wl::Identity &identity,
 		const WindowCut &cut, const RemoteWindowInput &input, RemoteWindowEvents &events);
 
 	// The Mac's id of the window; the menu bar's own id for the menu bar.

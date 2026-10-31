@@ -89,6 +89,22 @@ void the_menu_bar() {
 	const WindowIdentity identity = menu_bar_identity("mac-mini");
 	check(identity.app_id == "wayland-canvas-remote.mac-mini.menubar", "the menu bar's app id");
 	check(identity.title == "Menu bar", "the menu bar's title");
+	check(identity.name == "menubar", "the menu bar is named menubar in the session");
+}
+
+void a_window_is_named_by_its_app_and_the_macs_id() {
+	check(screen_identity("mac-mini", "Mac mini").name == "screen", "the screen is named screen in the session");
+	check(window_identity("m", window("Safari", "com.apple.Safari", "Apple")).name == "com.apple.Safari:7",
+		"a window of an app with a bundle id: the bundle id, a colon and the Mac's window id");
+	check(window_identity("m", window("Visual Studio Code", "", "t")).name == "visual-studio-code:7",
+		"an app with none: its slug, as in its app id");
+	check(window_identity("m", window("Notes", "com.apple.Notes", "One")).name
+			== window_identity("m", window("Notes", "com.apple.Notes", "Another")).name,
+		"a retitled window keeps its name");
+	mac::Window other = window("Notes", "com.apple.Notes", "t");
+	other.id = 8;
+	check(window_identity("m", window("Notes", "com.apple.Notes", "t")).name != window_identity("m", other).name,
+		"two windows of one app have two names");
 }
 
 } // namespace
@@ -101,6 +117,7 @@ int main() {
 	a_slug_is_never_empty();
 	a_slug_has_only_the_allowed_characters();
 	the_title_is_the_windows_else_the_apps_name();
+	a_window_is_named_by_its_app_and_the_macs_id();
 	the_menu_bar();
 	return unit::summary();
 }

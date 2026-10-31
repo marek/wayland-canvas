@@ -26,6 +26,7 @@
 #include "remote/rfb_link.h"
 #include "remote/ssh_command.h"
 #include "remote/timer_hold_clock.h"
+#include "remote/wayland/app_session.h"
 #include "remote/wayland/display.h"
 #include "remote/window_cut.h"
 #include "remote/window_identity.h"
@@ -65,9 +66,11 @@ class MacWindows : public LineCommandEvents, public FrontOfMac, public MacComman
 		public RemoteWindowRequests, public OffScreenEvents {
 public:
 	// `link` gives the screen and takes the windows' input; `shell` runs the Mac's commands and
-	// must outlive this object.
+	// must outlive this object. Each window is named in `app_session`, which must outlive the
+	// windows, so a restore at login places it; null when the compositor offers none.
 	MacWindows(Children &children, MacShell &shell, const SshTarget &target, wl::Display &display,
-		std::string account_id, RfbLink &link, Keys keys, MacWindowsEvents &events);
+		wl::AppSession *app_session, std::string account_id, RfbLink &link, Keys keys,
+		MacWindowsEvents &events);
 	MacWindows(const MacWindows &) = delete;
 	MacWindows &operator=(const MacWindows &) = delete;
 
@@ -128,6 +131,7 @@ private:
 
 	std::string account_id_;
 	wl::Display &display_;
+	wl::AppSession *app_session_;
 	RfbLink &link_;
 	Keys keys_;
 	MacWindowsEvents &events_;

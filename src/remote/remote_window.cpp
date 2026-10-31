@@ -2,13 +2,11 @@
 
 namespace remote {
 
-RemoteWindow::RemoteWindow(wl::Display &display, std::int64_t id, int pid, const WindowIdentity &identity,
+RemoteWindow::RemoteWindow(wl::Display &display, std::int64_t id, int pid, const wl::Identity &identity,
 		const WindowCut &cut, const RemoteWindowInput &input, RemoteWindowEvents &events)
 	: id_(id), pid_(pid), cut_(cut), requests_(input.requests), events_(events), title_(identity.title),
 	  held_(input.hold, id, input.raises), input_(input.pointer, input.keys, held_),
-	  window_(display, wl::Role::remote_drawn, *this) {
-	window_.set_title(identity.title);
-	window_.set_app_id(identity.app_id);
+	  window_(display, wl::Role::remote_drawn, *this, identity) {
 }
 
 // A size other than the picture's, and other than the last the compositor asked, is the user

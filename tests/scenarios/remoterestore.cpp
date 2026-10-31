@@ -13,6 +13,12 @@
 //            ended. The shell then reloads, as an edit of its config makes it, and connects nothing
 //            now that no restore lasts. Run with `off`, the login's `restore = off` leaves nothing
 //            waiting and nothing connects: no state file, no program, no ssh.
+//   windows  the first run and the login again with an account that shows the Mac's windows one by
+//            one: its two apps' windows and its menu bar are each moved to a box of their own and the
+//            run ends. session.json lists them by their app ids and app-sessions.json names them
+//            `<bundle id>:<Mac window id>` and `menubar` in the account's session. The login waits
+//            for each, the plugin connects the account, each window lands at its own box by its
+//            name, and a window the Mac opened since opens as any new window.
 // The shell runs with canvas.remote and a probe of the scenario's own: every other plugin is
 // switched off in shell.json, so no collector, bar or notification server of the user's world runs
 // beside the one under test.
@@ -79,7 +85,40 @@ constexpr int moved_x = 100, moved_y = 80;
 constexpr int connect_budget_ms = 30'000;
 constexpr int gone_budget_ms = 10'000;
 
+// The windows variant: the Mac's windows one by one, each moved to the box of its own before the
+// first run ends, and the menu bar among them. The Finder's two windows lead the table: by the
+// next login they have swapped their titles, so that only their names, not their app or their
+// titles, tell which place is which.
+struct MacWindow {
+	const char *title, *later_title, *app_id, *name;
+	int x, y;
+	wlr_box opened{}, box{};
+};
+MacWindow mac_windows[] = {
+	{"Documents", "Downloads", "wayland-canvas-remote.mac-mini.com.apple.finder", "com.apple.finder:101", 100, 80},
+	{"Downloads", "Documents", "wayland-canvas-remote.mac-mini.com.apple.finder", "com.apple.finder:104", 500, 60},
+	{"Todo", "Todo", "wayland-canvas-remote.mac-mini.com.apple.Notes", "com.apple.Notes:102", 900, 400},
+	{"Menu bar", "Menu bar", "wayland-canvas-remote.mac-mini.menubar", "menubar", 200, 600},
+};
+// A window the Mac has opened by the next login: no name of the session is its.
+constexpr const char *photo_title = "Photo", *photo_app_id = "wayland-canvas-remote.mac-mini.com.apple.Preview";
+constexpr const char *todo_json = R"({"id": 102, "app": "Notes", "bundle": "com.apple.Notes", "pid": 401, "title": "Todo", "x": 450, "y": 250, "width": 200, "height": 150, "layer": 0, "color": "#cc6633"})";
+constexpr const char *photo_json = R"({"id": 103, "app": "Preview", "bundle": "com.apple.Preview", "pid": 402, "title": "Photo", "x": 300, "y": 100, "width": 240, "height": 160, "layer": 0, "color": "#8844aa"})";
+
+std::string finder_json(int id, std::string_view title, int x, int y, int width, int height, std::string_view color) {
+	return std::format(R"({{"id": {}, "app": "Finder", "bundle": "com.apple.finder", "pid": 400, "title": "{}", "x": {}, "y": {}, )"
+		R"("width": {}, "height": {}, "layer": 0, "color": "{}"}})", id, title, x, y, width, height, color);
+}
+
 bool off = false;
+bool one_by_one = false;
+bool login_again = false; // the second run: the Mac is as it has become since
+
+// The title a window of the windows variant has now.
+const char *title_of(const MacWindow &window) {
+	return login_again ? window.later_title : window.title;
+}
+
 Child secrets, notifications, mac, session, subscriber;
 std::string world_path, log_path, ssh_log_path, runtime_path, probe_path;
 std::string mac_command, python_command;
@@ -93,11 +132,19 @@ int masters_before = 0; // the ssh masters the first run started
 std::string ssh_before; // the ssh command lines the first run left
 std::string ssh_after_login; // the ssh command lines once the login's session has ended
 
+// The Mac's world: the screen's two windows, or with `one_by_one` its windows and menu bar. At the
+// login again the Finder's windows have swapped their titles and the Mac has opened a window.
 void write_world() {
+	std::string windows = std::string(windows_json);
+	if (one_by_one) {
+		windows = std::format("[{}, {}, {}{}]", finder_json(101, title_of(mac_windows[0]), 100, 80, 300, 200, "#3366cc"),
+			finder_json(104, title_of(mac_windows[1]), 30, 260, 260, 180, "#33aa55"), todo_json,
+			login_again ? std::string(", ") + photo_json : "");
+	}
 	std::string json = std::format(
-		R"({{"user": "marek", "password": "{}", "refuse-login": false, "screen": {{"width": {}, "height": {}, "scale": 1}}, )"
+		R"({{"user": "marek", "password": "{}", "refuse-login": false, "screen": {{"width": {}, "height": {}, "scale": 1}}, "menubar": {}, )"
 		R"("windows": {}, "pasteboard": "", "cut-text": null, "drop": false, "ssh": {{"refuse": false}}}})",
-		password, mac_w, mac_h, windows_json);
+		password, mac_w, mac_h, one_by_one, windows);
 	write_file(world_path + ".new", json);
 	std::filesystem::rename(world_path + ".new", world_path);
 }
@@ -130,8 +177,8 @@ std::string accounts_path() {
 
 void write_accounts() {
 	std::string json = std::format(
-		R"({{"version": 1, "accounts": [{{"id": "{}", "name": "{}", "system": "macos", "address": "{}", "user": "marek", "windows": "one-screen"}}]}})",
-		account_id, account_name, address);
+		R"({{"version": 1, "accounts": [{{"id": "{}", "name": "{}", "system": "macos", "address": "{}", "user": "marek", "windows": "{}"}}]}})",
+		account_id, account_name, address, one_by_one ? "one-by-one" : "one-screen");
 	std::string path = accounts_path();
 	mkdir_p(path.substr(0, path.rfind('/')));
 	write_file(path, json);
@@ -202,6 +249,19 @@ View *mac_view() {
 	return titled(account_name);
 }
 
+// Whether the account has a window open, the screen's or one of the Mac's.
+bool account_has_a_window() {
+	const std::string windows = std::string(app_key) + ".";
+	for (const View *view : server->views) {
+		const char *app_id = view->shell_app_id();
+		if (view->mapped && app_id != nullptr
+				&& (std::string_view(app_id) == app_key || std::string_view(app_id).starts_with(windows))) {
+			return true;
+		}
+	}
+	return false;
+}
+
 // ---- what the control socket and the files say ----
 
 struct Restore {
@@ -242,8 +302,14 @@ Restore restore_of_probe(std::string_view text) {
 	return restore_in(answer.object());
 }
 
+// A restore waits for the account's window, or with its windows one by one for each of them.
 bool waits_for_the_account(const Restore &restore) {
-	return std::ranges::contains(restore.waiting, std::string(app_key));
+	if (!one_by_one) {
+		return std::ranges::contains(restore.waiting, std::string(app_key));
+	}
+	return std::ranges::all_of(mac_windows, [&restore](const MacWindow &window) {
+		return std::ranges::contains(restore.waiting, std::string(window.app_id));
+	});
 }
 
 std::string list_of(const std::vector<std::string> &names) {
@@ -283,13 +349,13 @@ std::optional<restore::SavedSession> ended_session() {
 	return session.has_value() ? std::optional{std::move(*session)} : std::nullopt;
 }
 
-std::optional<restore::SavedToplevel> kept_window(std::string_view id) {
+std::optional<restore::SavedToplevel> kept_window(std::string_view id, std::string_view name) {
 	std::optional<std::string> text = fs::read_text_file(state_directory() + "/" + config::app_sessions_file);
 	if (!text.has_value()) {
 		return std::nullopt;
 	}
 	std::expected<restore::AppSessions, std::string> sessions = restore::app_sessions_from_json(*text);
-	const restore::SavedToplevel *window = sessions.has_value() ? sessions->find_toplevel(id, window_name)
+	const restore::SavedToplevel *window = sessions.has_value() ? sessions->find_toplevel(id, name)
 		: nullptr;
 	return window != nullptr ? std::optional{*window} : std::nullopt;
 }
@@ -395,7 +461,7 @@ void check_the_logout() {
 			"fullscreen, with the box it was moved to");
 	}
 	std::string id = remote::read_session_id(account_id);
-	std::optional<restore::SavedToplevel> kept = kept_window(id);
+	std::optional<restore::SavedToplevel> kept = kept_window(id, window_name);
 	check(kept.has_value(), "app-sessions.json holds the window named screen in the account's session");
 	if (kept.has_value()) {
 		check(kept->window.mode == WindowMode::fullscreen && kept->window.box == moved_box,
@@ -405,6 +471,95 @@ void check_the_logout() {
 	check(state && state->state == remote::State::ended && state->reason == "The window was closed",
 		"the program ended when the window was closed");
 	check(notifications.count("NOTIFY") == 0, "and said nothing of it");
+}
+
+// ---- the first run, the Mac's windows one by one ----
+
+bool mac_windows_are_open() {
+	return std::ranges::all_of(mac_windows, [](const MacWindow &window) { return titled(title_of(window)) != nullptr; });
+}
+
+Result the_windows_open() {
+	if (auto wait = wait_for(mac_windows_are_open() && settled() && state_is(remote::State::connected),
+			{.budget_ms = connect_budget_ms})) {
+		return *wait;
+	}
+	check(mac_windows_are_open(), "each of the Mac's windows and its menu bar is a window");
+	if (!mac_windows_are_open()) {
+		return finish();
+	}
+	check(mac_view() == nullptr, "the screen is not a window while the windows are shown");
+	for (MacWindow &window : mac_windows) {
+		View *view = titled(title_of(window));
+		check(std::string_view(view->shell_app_id()) == window.app_id,
+			std::format("{} has its app's id in the account", window.title));
+		window.opened = view->content_box();
+	}
+	check(remote::read_session_id(account_id).size() > 0, "the program kept the id of the account's session");
+	return after(100);
+}
+
+Result the_windows_are_moved() {
+	if (!mac_windows_are_open()) {
+		return finish();
+	}
+	for (const MacWindow &window : mac_windows) {
+		titled(title_of(window))->move(window.x, window.y);
+	}
+	return after(300);
+}
+
+bool windows_stand_where_moved() {
+	return std::ranges::all_of(mac_windows, [](const MacWindow &window) {
+		const View *view = titled(title_of(window));
+		return view != nullptr && view->content_box().x == window.x && view->content_box().y == window.y;
+	});
+}
+
+Result they_stand_where_they_were_moved() {
+	if (!mac_windows_are_open()) {
+		return finish();
+	}
+	if (auto wait = wait_for(windows_stand_where_moved() && settled())) {
+		return *wait;
+	}
+	for (MacWindow &window : mac_windows) {
+		window.box = titled(title_of(window))->content_box();
+		check(window.box.x == window.x && window.box.y == window.y && !wlr_box_empty(&window.box),
+			std::format("{} stands at the box it was moved to ({},{} {}x{})", window.title, window.box.x,
+				window.box.y, window.box.width, window.box.height));
+		check(!(window.box == window.opened), std::format("which is not where {} opened", window.title));
+	}
+	return after(100);
+}
+
+// The state is saved first and the session ends at once, with every window open.
+Result the_compositor_quits() {
+	return quit_by_msg();
+}
+
+// What the first run left: each window in both files, by its app id and its name, at its own box.
+void check_the_windows_are_kept() {
+	std::optional<restore::SavedSession> ended = ended_session();
+	check(ended.has_value() && ended->windows.size() == std::size(mac_windows),
+		std::format("session.json lists the Mac's windows ({})", ended ? ended->windows.size() : 0));
+	const std::string id = remote::read_session_id(account_id);
+	for (const MacWindow &window : mac_windows) {
+		if (ended.has_value()) {
+			const auto saved = std::ranges::find_if(ended->windows, [&window](const restore::SavedWindow &listed) {
+				return listed.app_id == window.app_id && listed.title == window.title;
+			});
+			check(saved != ended->windows.end() && saved->mode == WindowMode::normal && saved->box == window.box,
+				std::format("session.json has {} by its app id and title, at its box", window.title));
+		}
+		const std::optional<restore::SavedToplevel> kept = kept_window(id, window.name);
+		check(kept.has_value() && kept->window.box == window.box,
+			std::format("app-sessions.json names it {} in the account's session, at its box", window.name));
+	}
+	for (int i = 0; i < 100 && !state_is(remote::State::ended); i++) {
+		usleep(50'000);
+	}
+	check(state_is(remote::State::ended), "and the program ended with the session");
 }
 
 // ---- the second run: a login with the shell running ----
@@ -518,7 +673,7 @@ Result the_shell_has_had_time() {
 Result nothing_connected() {
 	check(!state_of().has_value(), "no state file: no session was started");
 	check(read_text(ssh_log_path) == ssh_before, "no ssh was run");
-	check(mac_view() == nullptr, "and no window of the Mac opened");
+	check(!account_has_a_window(), "and no window of the Mac opened");
 	check(count_of(subscriber.said(), "\"event\":\"restore\"") == 0, "the compositor told no restore event");
 	check(!server->session_keeper.brought_back().has_value(), "nothing was brought back at login");
 	return finish();
@@ -586,6 +741,63 @@ Result the_state_and_the_list() {
 	return after(100);
 }
 
+// ---- the second run, the Mac's windows one by one ----
+
+Result the_windows_take_their_places() {
+	if (auto wait = wait_for(mac_windows_are_open() && titled(photo_title) != nullptr && restore_over()
+			&& settled(), {.budget_ms = connect_budget_ms})) {
+		return *wait;
+	}
+	check(mac_windows_are_open(), "each of the Mac's windows and its menu bar is a window");
+	check(mac_view() == nullptr, "and the screen is not");
+	if (!mac_windows_are_open()) {
+		return finish();
+	}
+	for (const MacWindow &window : mac_windows) {
+		const View *view = titled(title_of(window));
+		check(std::string_view(view->shell_app_id()) == window.app_id, std::format("{} is its app's", title_of(window)));
+		const wlr_box box = view->content_box();
+		check(view->mode == WindowMode::normal && box == window.box,
+			std::format("{}, now titled {}, came back at its saved box ({},{} {}x{})", window.name,
+				title_of(window), box.x, box.y, box.width, box.height));
+	}
+	const View *photo = titled(photo_title);
+	check(photo != nullptr && std::string_view(photo->shell_app_id()) == photo_app_id,
+		"the window the Mac opened since is a window of its app");
+	if (photo != nullptr) {
+		const wlr_box box = photo->content_box();
+		const Rect shown = output().viewport();
+		check(std::ranges::none_of(mac_windows, [&box](const MacWindow &window) { return box == window.box; }),
+			"it took no saved box");
+		check(std::abs(box.x + box.width / 2.0 - shown.cx()) < 2 && std::abs(box.y + box.height / 2.0 - shown.cy()) < 2,
+			std::format("and opened as a new window does, centred in the viewport ({},{} {}x{})", box.x, box.y,
+				box.width, box.height));
+	}
+	check(server->session_keeper.brought_back().has_value(), "the login brought back the session");
+	return after(100);
+}
+
+Result the_state_and_the_windows() {
+	if (auto wait = wait_for(command_done("state-after"))) {
+		return *wait;
+	}
+	check(command_code("state-after") == 0, "`msg state` answered");
+	Restore restore = restore_of_state(command_out("state-after"));
+	check(restore.reported && !restore.active && restore.waiting.empty(),
+		"the state says no restore lasts");
+	std::vector<WindowRow> rows = window_rows(command_out("state-after"));
+	check(rows.size() == std::size(mac_windows) + 1,
+		std::format("the window list has the Mac's windows and the new one ({})", rows.size()));
+	for (const MacWindow &window : mac_windows) {
+		const auto row = std::ranges::find(rows, std::string(title_of(window)), &WindowRow::title);
+		check(row != rows.end() && row->app_id == window.app_id && row->entry.empty(),
+			std::format("{} is listed by its app id, which no desktop entry names", title_of(window)));
+	}
+	const auto row = std::ranges::find(rows, std::string(photo_title), &WindowRow::title);
+	check(row != rows.end() && row->app_id == photo_app_id, "and so is the new window");
+	return after(100);
+}
+
 Result the_screen_shows_the_mac() {
 	View *view = mac_view();
 	if (view == nullptr) {
@@ -637,7 +849,7 @@ Result nothing_went_wrong() {
 }
 
 Result the_session_ends() {
-	if (auto wait = wait_for(!remote::pid_alive(program_pid) && mac_view() == nullptr,
+	if (auto wait = wait_for(!remote::pid_alive(program_pid) && !account_has_a_window(),
 			{.budget_ms = gone_budget_ms})) {
 		return *wait;
 	}
@@ -674,7 +886,7 @@ Result it_connects_nothing() {
 	check(state && state->state == remote::State::ended && state->reason == "Disconnected",
 		"the account's state is still the one Disconnect left");
 	check(read_text(ssh_log_path) == ssh_after_login, "no ssh was run");
-	check(mac_view() == nullptr, "and no window of the Mac opened");
+	check(!account_has_a_window(), "and no window of the Mac opened");
 	return finish();
 }
 
@@ -729,19 +941,20 @@ void check_nothing_is_left() {
 
 int main(int argc, char **argv) {
 	std::string variant = argc > 1 ? argv[1] : "login";
-	if (variant != "login" && variant != "off") {
+	if (variant != "login" && variant != "off" && variant != "windows") {
 		std::fprintf(stderr, "remoterestore: no variant %s\n", variant.c_str());
 		return 2;
 	}
 	off = variant == "off";
-	if (!begin(off ? "remoterestore-off" : "remoterestore",
+	one_by_one = variant == "windows";
+	if (!begin(off ? "remoterestore-off" : one_by_one ? "remoterestore-windows" : "remoterestore",
 			{"WAYLAND_CANVAS_BIN", "CANVAS_REMOTE_SESSION", "CANVAS_STANDIN_PYTHON", "CANVAS_MAC_STANDIN",
 				"CANVAS_SECRETS_STANDIN", "CANVAS_NOTIFICATIONS_STANDIN", "CANVAS_SSH_STANDIN"})) {
 		return 2;
 	}
 	python_command = std::getenv("CANVAS_STANDIN_PYTHON");
 	mac_command = std::getenv("CANVAS_MAC_STANDIN");
-	std::string run_variant = off ? "off" : "in";
+	std::string run_variant = off ? "off" : one_by_one ? "windows" : "in";
 	// Before the server starts: it reads the files and the choice at start-up.
 	scratch_env("XDG_DATA_HOME", "xdg-data");
 
@@ -753,25 +966,44 @@ int main(int argc, char **argv) {
 	Options first;
 	first.start_bar = false; // no shell yet: the program is started by hand
 	first.own_session_files = true;
-	int status = run(first, {
-		{"devices and the session", devices_and_the_session},
-		{"the screen opens fullscreen", the_screen_opens_fullscreen},
-		{"the window leaves fullscreen", the_window_leaves_fullscreen},
-		{"the window is moved", the_window_is_moved},
-		{"the window goes fullscreen again", the_window_goes_fullscreen_again},
-		{"it is fullscreen with its box", it_is_fullscreen_with_its_box},
-		{"the session logs out", the_session_logs_out},
-	});
+	std::vector<Step> first_steps = {{"devices and the session", devices_and_the_session}};
+	if (one_by_one) {
+		first_steps.insert(first_steps.end(), {
+			{"the windows open", the_windows_open},
+			{"the windows are moved", the_windows_are_moved},
+			{"they stand where they were moved", they_stand_where_they_were_moved},
+			{"the compositor quits", the_compositor_quits},
+		});
+	} else {
+		first_steps.insert(first_steps.end(), {
+			{"the screen opens fullscreen", the_screen_opens_fullscreen},
+			{"the window leaves fullscreen", the_window_leaves_fullscreen},
+			{"the window is moved", the_window_is_moved},
+			{"the window goes fullscreen again", the_window_goes_fullscreen_again},
+			{"it is fullscreen with its box", it_is_fullscreen_with_its_box},
+			{"the session logs out", the_session_logs_out},
+		});
+	}
+	int status = run(first, std::move(first_steps));
 	stop_private_buses();
 	if (status == 2) {
 		return 2;
 	}
-	check_the_logout();
+	if (one_by_one) {
+		check_the_windows_are_kept();
+	} else {
+		check_the_logout();
+	}
 	if (failures() != 0) {
 		return 1;
 	}
 	ssh_before = read_text(ssh_log_path);
 	masters_before = masters();
+	// The Mac has opened a window since.
+	if (one_by_one) {
+		login_again = true;
+		write_world();
+	}
 
 	// The second run: the next login, with the shell.
 	if (!start_standins(run_variant)) {
@@ -789,6 +1021,19 @@ int main(int argc, char **argv) {
 		steps.insert(steps.end(), {
 			{"the shell has had time", the_shell_has_had_time},
 			{"nothing connected", nothing_connected},
+		});
+	} else if (one_by_one) {
+		steps.insert(steps.end(), {
+			{"the session connects by itself", the_session_connects_by_itself},
+			{"the windows take their places", the_windows_take_their_places},
+			{"the restore ends", the_restore_ends},
+			{"the state and the list", the_state_and_the_windows},
+			{"nothing went wrong", nothing_went_wrong},
+			{"the session ends", the_session_ends},
+			{"the shell reloads", the_shell_reloads},
+			{"the reloaded shell asks", the_reloaded_shell_asks},
+			{"the shell has had time", the_shell_has_had_time},
+			{"it connects nothing", it_connects_nothing},
 		});
 	} else {
 		steps.insert(steps.end(), {

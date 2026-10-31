@@ -1429,11 +1429,14 @@ if runnable.length() > 0
 				test('remotescreen-failures', exe, args: ['failures'], suite: 'scenarios',
 					depends: needs_built, timeout: 180, env: scenario_env)
 			endif
-			# remoterestore is a login that brings a remote session back; its variant is the
-			# login with restore = off, which brings nothing back
+			# remoterestore is a login that brings a remote session back; its variants are the
+			# login with restore = off, which brings nothing back, and an account that shows the
+			# Mac's windows one by one, each put back by its name
 			if scenario == 'remoterestore'
-				test('remoterestore-off', exe, args: ['off'], suite: 'scenarios',
-					depends: needs_built, timeout: 180, env: scenario_env)
+				foreach variant : ['off', 'windows']
+					test('remoterestore-' + variant, exe, args: [variant], suite: 'scenarios',
+						depends: needs_built, timeout: 180, env: scenario_env)
+				endforeach
 			endif
 			# remotepagelive is the Remote page over the real session program: a shell reload with
 			# a session connected; its variant is the ways a session fails, said on the page

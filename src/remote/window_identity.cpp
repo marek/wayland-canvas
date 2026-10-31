@@ -8,6 +8,8 @@ namespace remote {
 namespace {
 
 constexpr std::string_view prefix = "wayland-canvas-remote";
+constexpr std::string_view screen_name = "screen";
+constexpr std::string_view menu_bar_name = "menubar";
 constexpr std::string_view untitled = "Window";
 constexpr std::string_view nameless_app = "app";
 
@@ -38,7 +40,8 @@ std::string slug(std::string_view name) {
 } // namespace
 
 WindowIdentity screen_identity(std::string_view account_id, std::string_view account_name) {
-	return {.app_id = account_app_id(account_id), .title = std::string(account_name)};
+	return {.app_id = account_app_id(account_id), .title = std::string(account_name),
+		.name = std::string(screen_name)};
 }
 
 WindowIdentity window_identity(std::string_view account_id, const mac::Window &window) {
@@ -47,11 +50,13 @@ WindowIdentity window_identity(std::string_view account_id, const mac::Window &w
 	return {
 		.app_id = std::format("{}.{}", account_app_id(account_id), app),
 		.title = title.empty() ? std::string(untitled) : std::move(title),
+		.name = std::format("{}:{}", app, window.id),
 	};
 }
 
 WindowIdentity menu_bar_identity(std::string_view account_id) {
-	return {.app_id = std::format("{}.menubar", account_app_id(account_id)), .title = "Menu bar"};
+	return {.app_id = std::format("{}.menubar", account_app_id(account_id)), .title = "Menu bar",
+		.name = std::string(menu_bar_name)};
 }
 
 } // namespace remote
