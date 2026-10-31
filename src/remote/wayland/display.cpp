@@ -74,6 +74,9 @@ void Display::bind(std::uint32_t name, std::string_view interface, std::uint32_t
 	} else if (interface == xdg_session_manager_v1_interface.name) {
 		sessions_.reset(bind_global<xdg_session_manager_v1>(registry, name,
 			xdg_session_manager_v1_interface, version, 1));
+	} else if (interface == xdg_activation_v1_interface.name) {
+		activation_.reset(bind_global<xdg_activation_v1>(registry, name, xdg_activation_v1_interface,
+			version, 1));
 	}
 }
 
@@ -125,6 +128,7 @@ std::expected<std::unique_ptr<Display>, std::string> Display::connect(DisplayEve
 		.data_devices = display->data_devices_.get(),
 		.icons = display->icons_.get(),
 		.sessions = display->sessions_.get(),
+		.activation = display->activation_.get(),
 	};
 	display->seat_ = std::make_unique<Seat>(display->globals_, events);
 	display->clipboard_ = std::make_unique<Clipboard>(display->globals_, events);
@@ -146,6 +150,14 @@ void Display::forget(const SurfaceRoute *route) {
 
 void Display::set_cursor(const Cursor &cursor) {
 	seat_->set_cursor(cursor);
+}
+
+std::uint32_t Display::last_serial() const {
+	return seat_->last_serial();
+}
+
+std::uint32_t Display::recent_press_serial(std::chrono::milliseconds within) const {
+	return seat_->recent_press_serial(within);
 }
 
 void Display::own_clipboard(std::string text) {

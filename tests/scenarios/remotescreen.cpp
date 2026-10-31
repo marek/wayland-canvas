@@ -16,6 +16,7 @@
 #include <sys/stat.h>
 #include <unistd.h>
 
+#include <algorithm>
 #include <cerrno>
 #include <csignal>
 #include <cstdio>
@@ -41,14 +42,13 @@
 #include "harness/files.h"
 #include "harness/image.h"
 #include "harness/layout.h"
+#include "harness/mac_log.h"
 #include "harness/run.h"
+#include "harness/selection.h"
+#include "harness/standin_arrow.h"
 #include "platform/output.h"
 #include "remote/state_file.h"
 #include "windows/view.h"
-
-// wlroots' own initializer for a data source the compositor itself offers (see
-// apps/clipboard_image.cpp).
-void wlr_data_source_init(wlr_data_source *source, const wlr_data_source_impl *impl);
 
 using namespace harness;
 
@@ -72,7 +72,7 @@ struct Account {
 };
 constexpr Account accounts[] = {
 	{"mac-mini", "Mac mini", address, "one-screen", true},
-	{"studio", "Studio", address, "one-by-one", true},
+	{"studio", "Studio", address, "one-screen", true},
 	{"refused", "Refused Mac", address, "one-screen", true},
 	{"silent", "Silent Mac", address, "one-screen", true},
 	{"sshrefused", "Locked Mac", address, "one-screen", true},
@@ -93,80 +93,35 @@ std::size_t desktops_before = 0;
 
 struct World {
 	bool refuse_login = false, ssh_refuse = false, drop = false;
+	// The Mac's main display's scale, which the session draws the screen at
+	int scale = 1;
 	std::string pasteboard = "text from before";
 	std::optional<std::string> cut_text;
 } world;
 
 void write_world() {
 	std::string json = std::format(
-		R"({{"user": "marek", "password": "{}", "refuse-login": {}, "screen": {{"width": {}, "height": {}, "scale": 1}}, )"
+		R"({{"user": "marek", "password": "{}", "refuse-login": {}, "screen": {{"width": {}, "height": {}, "scale": {}}}, )"
 		R"("windows": {}, "pasteboard": "{}", "cut-text": {}, "drop": {}, "ssh": {{"refuse": {}}}}})",
-		password, world.refuse_login, mac_w, mac_h, windows_json, world.pasteboard,
+		password, world.refuse_login, mac_w, mac_h, world.scale, windows_json, world.pasteboard,
 		world.cut_text ? std::format("\"{}\"", *world.cut_text) : "null", world.drop, world.ssh_refuse);
 	write_file(world_path + ".new", json);
 	std::filesystem::rename(world_path + ".new", world_path);
 }
 
-// The Mac's input, as mac.py logged it.
-struct Input {
-	bool is_key = false;
-	int x = 0, y = 0, buttons = 0;
-	unsigned keysym = 0;
-	bool down = false;
-};
-
-std::vector<Input> mac_inputs() {
-	std::vector<Input> inputs;
-	std::string text = read_text(log_path);
-	std::string_view rest = text;
-	while (!rest.empty()) {
-		std::size_t end = rest.find('\n');
-		std::string line(rest.substr(0, end));
-		rest = end == std::string_view::npos ? std::string_view() : rest.substr(end + 1);
-		Input input;
-		char down[8] = {};
-		if (std::sscanf(line.c_str(), "{\"type\": \"pointer\", \"x\": %d, \"y\": %d, \"buttons\": %d}",
-				&input.x, &input.y, &input.buttons) == 3) {
-			inputs.push_back(input);
-		} else if (std::sscanf(line.c_str(), "{\"type\": \"key\", \"keysym\": %u, \"down\": %7[a-z]}",
-				&input.keysym, down) == 2) {
-			input.is_key = true;
-			input.down = std::string_view(down) == "true";
-			inputs.push_back(input);
-		}
-	}
-	return inputs;
+// The Mac's input, as mac.py logged it: how many events there are now.
+std::size_t mac_inputs() {
+	return mac_events(log_path).size();
 }
-
-using KeyRun = std::vector<std::pair<unsigned, bool>>;
 
 // Whether the keys logged after `from` hold `run` one right after the other.
 bool keys_hold(std::size_t from, const KeyRun &run) {
-	KeyRun keys;
-	std::vector<Input> inputs = mac_inputs();
-	for (std::size_t i = from; i < inputs.size(); i++) {
-		if (inputs[i].is_key) {
-			keys.emplace_back(inputs[i].keysym, inputs[i].down);
-		}
-	}
-	for (std::size_t at = 0; at + run.size() <= keys.size(); at++) {
-		if (std::equal(run.begin(), run.end(), keys.begin() + static_cast<std::ptrdiff_t>(at))) {
-			return true;
-		}
-	}
-	return false;
+	return harness::keys_hold(mac_events(log_path), from, run);
 }
 
 // Whether the pointer was logged after `from` at (x, y), give or take a pixel, with `buttons`.
 bool pointer_was(std::size_t from, int x, int y, int buttons) {
-	std::vector<Input> inputs = mac_inputs();
-	for (std::size_t i = from; i < inputs.size(); i++) {
-		if (!inputs[i].is_key && std::abs(inputs[i].x - x) <= 1 && std::abs(inputs[i].y - y) <= 1
-				&& inputs[i].buttons == buttons) {
-			return true;
-		}
-	}
-	return false;
+	return harness::pointer_was(mac_events(log_path), from, x, y, buttons);
 }
 
 // The output point where the Mac's pixel (x, y) is drawn.
@@ -240,77 +195,21 @@ void check_ended(std::string_view id, std::string_view reason, bool failure, boo
 	}
 }
 
-// What the compositor offers as the selection that is not the scenario's own.
-struct LocalText {
-	wlr_data_source base{};
-	std::string text;
-};
-LocalText *local_text = nullptr;
-
-void local_send(wlr_data_source *source, const char *, int32_t fd) {
-	auto *own = reinterpret_cast<LocalText *>(source);
-	if (write(fd, own->text.data(), own->text.size()) < 0) {
-		// the reader went; nothing to say
-	}
-	close(fd);
-}
-
-void local_destroy(wlr_data_source *source) {
-	delete reinterpret_cast<LocalText *>(source);
-	local_text = nullptr;
-}
-
-void own_local_text(std::string text) {
-	static const wlr_data_source_impl impl = {.send = &local_send, .accept = nullptr, .destroy = &local_destroy};
-	auto *own = new LocalText{};
-	own->text = std::move(text);
-	wlr_data_source_init(&own->base, &impl);
-	for (const char *mime : {"text/plain;charset=utf-8", "UTF8_STRING", "text/plain"}) {
-		*static_cast<char **>(wl_array_add(&own->base.mime_types, sizeof(char *))) = strdup(mime);
-	}
-	local_text = own;
-	wlr_seat_set_selection(server->seat, &own->base, wl_display_next_serial(server->display));
-}
-
-bool selection_is_the_scenarios() {
-	return local_text != nullptr && server->seat->selection_source == &local_text->base;
-}
-
-int selection_fd = -1;
-std::string selection_text;
-
-// Asks the selection's owner, the session, for its text; selection_read() collects it.
-void ask_selection() {
-	int fds[2];
-	if (server->seat->selection_source == nullptr || pipe2(fds, O_CLOEXEC) != 0) {
-		return;
-	}
-	fcntl(fds[0], F_SETFL, O_NONBLOCK);
-	selection_fd = fds[0];
-	selection_text.clear();
-	wlr_data_source_send(server->seat->selection_source, "text/plain;charset=utf-8", fds[1]);
-}
-
-bool selection_read() {
-	char buffer[256];
-	while (selection_fd >= 0) {
-		ssize_t n = read(selection_fd, buffer, sizeof buffer);
-		if (n > 0) {
-			selection_text.append(buffer, static_cast<std::size_t>(n));
-		} else if (n == 0) {
-			close(selection_fd);
-			selection_fd = -1;
-		} else {
-			return false;
-		}
-	}
-	return true;
-}
-
 // ---- the screen as one window ----
 
 View *mac_view() {
 	return titled("Mac mini");
+}
+
+// The buffer scale the picture is drawn at. The picture is a subsurface of the window's own
+// surface, which holds a one pixel bar colour at scale 1, so the highest of the tree is the picture's.
+int picture_scale(View &view) {
+	int scale = 0;
+	wlr_surface_for_each_surface(view.surface(), [](wlr_surface *surface, int, int, void *data) {
+		int &highest = *static_cast<int *>(data);
+		highest = std::max(highest, surface->current.scale);
+	}, &scale);
+	return scale;
 }
 
 Result devices_and_a_window() {
@@ -318,7 +217,7 @@ Result devices_and_a_window() {
 	attach_keyboard();
 	desktops_before = server->canvas.desktops.size();
 	spawn("foot -T other sh -c 'exec sleep 600'");
-	own_local_text("text from here");
+	own_selection_text("text from here");
 	return after(500);
 }
 
@@ -352,7 +251,9 @@ Result screen_opens_fullscreen() {
 		return finish();
 	}
 	check(std::string_view(view->shell_app_id()) == "wayland-canvas-remote.mac-mini",
-		"its app id is wayland-canvas-remote and the account's id");
+		"its app id is wayland-canvas-remote.mac-mini");
+	check(std::string_view(view->shell_title()) == "Mac mini", "its title is the account's name");
+	check(picture_scale(*view) == 1, "drawn at scale 1, the Mac's main display's");
 	check(view->mode == WindowMode::fullscreen, "it opened fullscreen");
 	Desktop *own = server->canvas.fullscreen_desktops.own_desktop(*view);
 	check(own != nullptr && server->canvas.desktops.size() == desktops_before + 1,
@@ -401,7 +302,7 @@ Result text_from_here_arrives() {
 }
 
 Result clicks() {
-	inputs_before = mac_inputs().size();
+	inputs_before = mac_inputs();
 	Point at = on_output(250, 175);
 	click(at.x, at.y);
 	at = on_output(100, 100);
@@ -421,7 +322,7 @@ Result clicks_arrived() {
 }
 
 Result keys_typed() {
-	inputs_before = mac_inputs().size();
+	inputs_before = mac_inputs();
 	tap(KEY_A);
 	chord(KEY_A, mods::shift);
 	chord(KEY_V, mods::super);
@@ -450,17 +351,17 @@ Result pasteboard_changes_silently() {
 }
 
 Result nothing_moved() {
-	check(selection_is_the_scenarios(), "the selection here is still the one it was: the Mac gave no hint");
+	check(selection_is_own(), "the selection here is still the one it was: the Mac gave no hint");
 	world.cut_text = "text on the Mac";
 	write_world();
 	return after(300);
 }
 
 Result text_from_the_mac_arrives() {
-	if (auto wait = wait_for(server->seat->selection_source != nullptr && !selection_is_the_scenarios())) {
+	if (auto wait = wait_for(selection_is_a_clients())) {
 		return *wait;
 	}
-	check(server->seat->selection_source != nullptr && !selection_is_the_scenarios(),
+	check(selection_is_a_clients(),
 		"the Mac's word that its clipboard changed made the session own the selection here");
 	ask_selection();
 	return after(100);
@@ -470,7 +371,76 @@ Result text_is_the_macs() {
 	if (auto wait = wait_for(selection_read())) {
 		return *wait;
 	}
-	check(selection_text == "text on the Mac", std::format("the text is the Mac's pasteboard ({})", selection_text));
+	check(selection_text() == "text on the Mac", std::format("the text is the Mac's pasteboard ({})", selection_text()));
+	return after(100);
+}
+
+// ---- the cursor and the scroll, over the screen window ----
+
+// The Mac's pixel the pointer is put on, and the output pixel it is drawn at, where the Mac's
+// arrow has its tip.
+constexpr int over_x = 250, over_y = 175;
+int pointer_px = 0, pointer_py = 0;
+std::size_t scroll_from = 0;
+
+bool arrow_at_pointer(const Image &screen) {
+	return standin_arrow_off_near(screen, pointer_px, pointer_py) == 0;
+}
+
+Result the_pointer_moves_over_the_screen() {
+	const Point at = on_output(over_x, over_y);
+	pointer_px = static_cast<int>(std::lround(at.x));
+	pointer_py = static_cast<int>(std::lround(at.y));
+	move_to(at.x, at.y);
+	return after(300);
+}
+
+Result it_is_the_macs_arrow() {
+	if (auto wait = shot_with_cursor_until("cursor", arrow_at_pointer)) {
+		return *wait;
+	}
+	std::optional<Image> screen = read_shot("cursor");
+	check(screen.has_value() && arrow_at_pointer(*screen),
+		"the pointer over the screen window is the Mac's arrow, tip at the pointer");
+	return after(100);
+}
+
+Result a_wheel_step_goes_down_and_up() {
+	scroll_from = mac_inputs();
+	wheel(120);
+	wheel(-120);
+	return after(500);
+}
+
+Result the_steps_arrive() {
+	auto arrived = [] {
+		const std::vector<MacEvent> events = mac_events(log_path);
+		return pointers_with(events, scroll_from, 16) >= 1 && pointers_with(events, scroll_from, 8) >= 1;
+	};
+	if (auto wait = wait_for(arrived())) {
+		return *wait;
+	}
+	const std::vector<MacEvent> events = mac_events(log_path);
+	check(pointers_with(events, scroll_from, 16) == 1 && pointers_with(events, scroll_from, 8) == 1,
+		"a wheel step down is the button mask 16 and one up is 8, once each");
+	check(pointers_all_at(events, scroll_from, over_x, over_y), "at the Mac pixel under the pointer");
+	return after(100);
+}
+
+Result a_touchpad_scrolls_three_steps() {
+	scroll_from = mac_inputs();
+	touchpad_scroll(45);
+	return after(500);
+}
+
+Result three_steps_arrive() {
+	if (auto wait = wait_for(pointers_with(mac_events(log_path), scroll_from, 16) >= 3)) {
+		return *wait;
+	}
+	const std::vector<MacEvent> events = mac_events(log_path);
+	check(pointers_with(events, scroll_from, 16) == 3 && pointers_with(events, scroll_from, 8) == 0,
+		"45 px of finger travel are three steps down");
+	check(pointers_all_at(events, scroll_from, over_x, over_y), "at the Mac pixel under the pointer");
 	return after(100);
 }
 
@@ -502,6 +472,8 @@ Result ssh_lines() {
 }
 
 Result second_session_starts() {
+	world.scale = 2;
+	write_world();
 	start_session("studio");
 	return after(300);
 }
@@ -512,9 +484,12 @@ Result second_screen_opens() {
 		return *wait;
 	}
 	check(view != nullptr, "an account's second session opens its window");
+	check(view != nullptr && std::string_view(view->shell_app_id()) == "wayland-canvas-remote.studio",
+		"with the app id of its account");
+	check(view != nullptr && picture_scale(*view) == 2, "drawn at scale 2, as the Mac's main display is");
 	std::optional<remote::SessionState> state = state_of("studio");
-	check(state && state->reason == "The screen is shown as one window: the window list is not read",
-		"an account that shows its windows one by one says its screen is one window for now");
+	check(state && state->state == remote::State::connected && state->reason.empty(),
+		"an account that shows its screen as one window has nothing to add to its row");
 	if (view != nullptr) {
 		view->close();
 	}
@@ -708,6 +683,12 @@ int main(int argc, char **argv) {
 			{"nothing moved", nothing_moved},
 			{"text from the Mac arrives", text_from_the_mac_arrives},
 			{"text is the Mac's", text_is_the_macs},
+			{"the pointer moves over the screen", the_pointer_moves_over_the_screen},
+			{"it is the Mac's arrow", it_is_the_macs_arrow},
+			{"a wheel step goes down and up", a_wheel_step_goes_down_and_up},
+			{"the steps arrive", the_steps_arrive},
+			{"a touchpad scrolls three steps", a_touchpad_scrolls_three_steps},
+			{"three steps arrive", three_steps_arrive},
 			{"disconnect", disconnect},
 			{"disconnected", disconnected},
 			{"the ssh command lines", ssh_lines},

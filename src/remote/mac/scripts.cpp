@@ -3,7 +3,9 @@
 #include <array>
 #include <format>
 #include <span>
+#include <string>
 #include <string_view>
+#include <utility>
 
 #include "core/json.h"
 #include "core/text.h"
@@ -14,6 +16,10 @@ namespace remote::mac {
 namespace {
 
 constexpr std::string_view interpreter = "osascript -l JavaScript -";
+// In front of the interpreter, it runs in the console user's desktop session: `sudo -S` reads
+// the password from the first line of standard input and `-p ''` keeps its prompt off the
+// output.
+constexpr std::string_view desktop_session = "sudo -S -p '' launchctl asuser \"$(id -u)\" ";
 
 // A script is the shared reading of the windows, then what its own work needs.
 std::span<const std::string_view> parts_of(Script script) {
@@ -37,9 +43,13 @@ std::span<const std::string_view> parts_of(Script script) {
 	return {};
 }
 
-Command command(Script script, std::string_view arguments = {}) {
-	return {std::format("{}{}{}", interpreter, arguments.empty() ? "" : " ", arguments),
-		script_source(script)};
+Command command(Script script, std::string_view arguments, std::string_view sudo_password) {
+	std::string line = std::format("{}{}{}", interpreter, arguments.empty() ? "" : " ", arguments);
+	if (sudo_password.empty()) {
+		return {std::move(line), script_source(script)};
+	}
+	return {std::string(desktop_session) + line,
+		std::format("{}\n{}", sudo_password, script_source(script))};
 }
 
 // The words after the interpreter: the app, then each size. A bundle identifier is the Mac's
@@ -79,28 +89,30 @@ std::string script_source(Script script) {
 	return text;
 }
 
-Command window_list_command() {
-	return command(Script::window_list);
+Command window_list_command(std::string_view sudo_password) {
+	return command(Script::window_list, {}, sudo_password);
 }
 
-Command raise_command(int pid, std::int64_t window) {
-	return command(Script::raise, std::format("{} {}", pid, window));
+Command raise_command(int pid, std::int64_t window, std::string_view sudo_password) {
+	return command(Script::raise, std::format("{} {}", pid, window), sudo_password);
 }
 
-Command close_command(int pid, std::int64_t window) {
-	return command(Script::close, std::format("{} {}", pid, window));
+Command close_command(int pid, std::int64_t window, std::string_view sudo_password) {
+	return command(Script::close, std::format("{} {}", pid, window), sudo_password);
 }
 
-Command resize_command(int pid, std::int64_t window, int width, int height) {
-	return command(Script::resize, std::format("{} {} {} {}", pid, window, width, height));
+Command resize_command(int pid, std::int64_t window, int width, int height,
+		std::string_view sudo_password) {
+	return command(Script::resize, std::format("{} {} {} {}", pid, window, width, height),
+		sudo_password);
 }
 
 Command app_icon_by_bundle_command(std::string_view bundle, std::span<const int> sizes) {
-	return command(Script::app_icon, app_icon_arguments("bundle " + text::shell_quote(bundle), sizes));
+	return command(Script::app_icon, app_icon_arguments("bundle " + text::shell_quote(bundle), sizes), {});
 }
 
 Command app_icon_by_pid_command(int pid, std::span<const int> sizes) {
-	return command(Script::app_icon, app_icon_arguments(std::format("pid {}", pid), sizes));
+	return command(Script::app_icon, app_icon_arguments(std::format("pid {}", pid), sizes), {});
 }
 
 Reply parse_reply(std::string_view line) {

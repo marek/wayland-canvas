@@ -6,6 +6,7 @@ const QUIET_SECONDS = 2
 const LOCK_LAYER = 2000
 
 const bundles = {}
+const regulars = {}
 
 // The bundle identifier of the app behind `pid`, remembered while the pid keeps its app.
 function bundleOf(pid, app) {
@@ -21,6 +22,23 @@ function bundleOf(pid, app) {
 	}
 	bundles[pid] = {app: app, bundle: bundle}
 	return bundle
+}
+
+// Whether the app behind `pid` is a regular one, with a Dock icon and a menu bar (activation
+// policy 0), remembered while the pid keeps its app.
+function isRegular(pid, app) {
+	const known = regulars[pid]
+	if (known !== undefined && known.app === app) {
+		return known.regular
+	}
+	let regular = false
+	try {
+		regular = $.NSRunningApplication.runningApplicationWithProcessIdentifier(pid).activationPolicy === 0
+	} catch (e) {
+		// a process that is no application has no policy
+	}
+	regulars[pid] = {app: app, regular: regular}
+	return regular
 }
 
 // The displays in points, the first screen the main one. NSScreen's origin is the main display's
@@ -59,24 +77,34 @@ function locked(list) {
 	return list.some(w => w.kCGWindowLayer >= LOCK_LAYER)
 }
 
+// One window of the list; `onscreen` says which of the two lists it came from.
+function entry(w, onscreen) {
+	return {
+		id: w.kCGWindowNumber,
+		pid: w.kCGWindowOwnerPID,
+		app: w.kCGWindowOwnerName || '',
+		bundle: bundleOf(w.kCGWindowOwnerPID, w.kCGWindowOwnerName || ''),
+		title: w.kCGWindowName || '',
+		x: w.kCGWindowBounds.X,
+		y: w.kCGWindowBounds.Y,
+		width: w.kCGWindowBounds.Width,
+		height: w.kCGWindowBounds.Height,
+		layer: w.kCGWindowLayer,
+		onscreen: onscreen,
+	}
+}
+
+// The on-screen windows front to back, then those off screen. Which of the latter are windows is
+// told by their level, alpha and size (offscreenWindows) and by their app being a regular one.
 function read() {
+	const onscreen = windows()
 	// a window that is not drawn at all is none
-	const list = windows().filter(w => w.kCGWindowAlpha > 0)
+	const list = onscreen.filter(w => w.kCGWindowAlpha > 0)
 	const ordinary = list.find(w => w.kCGWindowLayer === 0)
+	const away = offscreenWindows(onscreen).filter(w => isRegular(w.kCGWindowOwnerPID, w.kCGWindowOwnerName || ''))
 	return {
 		displays: displays(),
-		windows: list.map(w => ({
-			id: w.kCGWindowNumber,
-			pid: w.kCGWindowOwnerPID,
-			app: w.kCGWindowOwnerName || '',
-			bundle: bundleOf(w.kCGWindowOwnerPID, w.kCGWindowOwnerName || ''),
-			title: w.kCGWindowName || '',
-			x: w.kCGWindowBounds.X,
-			y: w.kCGWindowBounds.Y,
-			width: w.kCGWindowBounds.Width,
-			height: w.kCGWindowBounds.Height,
-			layer: w.kCGWindowLayer,
-		})),
+		windows: list.map(w => entry(w, true)).concat(away.map(w => entry(w, false))),
 		front: ordinary ? ordinary.kCGWindowOwnerPID : 0,
 		locked: locked(list),
 	}

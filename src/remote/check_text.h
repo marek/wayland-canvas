@@ -88,6 +88,10 @@ CheckPart titles_missing(int windows);
 // No ordinary window is open, so there is no title to read.
 CheckPart titles_no_window();
 
+// What lets the Mac's commands use Accessibility: the steps the raise part gives, and what a refused
+// close is told with.
+std::string accessibility_steps();
+
 // The raise part. `window` is window_words().
 CheckPart raise_done(std::string_view window);
 CheckPart raise_refused(std::string_view window, std::string_view reason);

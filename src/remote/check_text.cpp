@@ -242,13 +242,17 @@ CheckPart titles_no_window() {
 		"Open a window on the Mac, then check again.");
 }
 
+std::string accessibility_steps() {
+	return grant_steps("Accessibility", "Accessibility");
+}
+
 CheckPart raise_done(std::string_view window) {
 	return passed(MacPart::raise, std::format("Brought {} to the front", window));
 }
 
 CheckPart raise_refused(std::string_view window, std::string_view reason) {
 	return failed(MacPart::raise, std::format("The Mac refused to bring {} to the front: {}", window, reason),
-		grant_steps("Accessibility", "Accessibility"));
+		accessibility_steps());
 }
 
 CheckPart raise_no_command(const MacAccess &access, std::string_view window) {

@@ -20,12 +20,12 @@ const xdg_popup_listener Popup::popup_listener = {
 	.repositioned = [](void *, xdg_popup *, std::uint32_t) {},
 };
 
-Popup::Popup(Display &display, Window &parent, Point at, const Image &image, int scale,
+Popup::Popup(Display &display, const Window &parent, Point at, const Image &image, int scale,
 		PopupEvents &events, std::uint32_t grab_serial) :
 	Popup(display, parent.xdg(), at, image, scale, events, grab_serial) {
 }
 
-Popup::Popup(Display &display, Popup &parent, Point at, const Image &image, int scale,
+Popup::Popup(Display &display, const Popup &parent, Point at, const Image &image, int scale,
 		PopupEvents &events, std::uint32_t grab_serial) :
 	Popup(display, parent.xdg(), at, image, scale, events, grab_serial) {
 }
@@ -48,13 +48,14 @@ Popup::Popup(Display &display, xdg_surface *parent, Point at, const Image &image
 	xdg_positioner_set_anchor_rect(positioner, static_cast<int>(at.x), static_cast<int>(at.y), 1, 1);
 	xdg_positioner_set_anchor(positioner, XDG_POSITIONER_ANCHOR_TOP_LEFT);
 	xdg_positioner_set_gravity(positioner, XDG_POSITIONER_GRAVITY_BOTTOM_RIGHT);
-	xdg_positioner_set_constraint_adjustment(positioner,
-		XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_X | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_SLIDE_Y
-		| XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_X | XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_FLIP_Y);
+	// the remote placed the popup, and the compositor leaves it where it was asked
+	xdg_positioner_set_constraint_adjustment(positioner, XDG_POSITIONER_CONSTRAINT_ADJUSTMENT_NONE);
 	popup_.reset(xdg_surface_get_popup(xdg_.get(), parent, positioner));
 	xdg_positioner_destroy(positioner);
 	xdg_popup_add_listener(popup_.get(), &popup_listener, this);
-	xdg_popup_grab(popup_.get(), display.globals().seat, grab_serial);
+	if (grab_serial != 0) {
+		xdg_popup_grab(popup_.get(), display.globals().seat, grab_serial);
+	}
 	wl_surface_commit(surface_.get());
 }
 

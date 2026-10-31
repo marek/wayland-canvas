@@ -47,6 +47,17 @@ public:
 	// The colour of the bars, 0xRRGGBB; black until set.
 	void set_background(std::uint32_t xrgb);
 	void set_fullscreen(bool fullscreen);
+	// Asks the compositor to minimize the window. The compositor un-minimizes
+	// it by activating it, which `configure` tells.
+	void set_minimized();
+	// Asks the compositor to activate the window, which un-minimizes and
+	// focuses it, citing `serial`, the serial of an input event the
+	// compositor gave this client. Nothing when the compositor offers no
+	// activation; the compositor ignores a serial it does not know.
+	void activate(std::uint32_t serial);
+	// From now on the window is the picture's own size, whatever size the
+	// compositor configured last, until it configures another.
+	void keep_natural_size();
 	// The icon the compositor shows for the window, in the sizes given; none
 	// restores its default. False when the compositor offers no window icons
 	// or the pictures could not be made.
@@ -74,6 +85,9 @@ private:
 	void present();
 	void paint_background();
 
+	struct TokenRequest;
+	void token_done(const TokenRequest *request, const char *token);
+
 	Display &display_;
 	Role role_;
 	WindowEvents &events_;
@@ -92,9 +106,13 @@ private:
 	DecorationPtr decoration_;
 	std::unique_ptr<ShmBuffer> background_buffer_;
 	std::vector<std::unique_ptr<ShmBuffer>> icon_buffers_;
+	// Activation requests waiting for the compositor's token
+	std::vector<std::unique_ptr<TokenRequest>> tokens_;
 
 	std::uint32_t background_ = 0;
 	bool background_painted_ = false;
+	bool natural_ = false;
+	Size compositor_size_; // the size of the configure in effect, kept or not
 	Configure pending_;
 	bool configured_ = false;
 	Size configured_size_;

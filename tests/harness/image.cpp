@@ -45,6 +45,10 @@ void shot(std::string_view name, std::string_view geometry) {
 	}
 }
 
+void shot_with_cursor(std::string_view name) {
+	start_grim({"-c"}, name);
+}
+
 void shot_toplevel(std::string_view name, std::string_view identifier) {
 	start_grim({"-T", std::string{identifier}}, name);
 }
@@ -193,8 +197,10 @@ std::optional<Image> read_shot(std::string_view name) {
 	return Image::read(shot_path(name));
 }
 
-std::optional<Result> shot_until(std::string_view name,
-		const std::function<bool(const Image &)> &ready, Wait wait, std::source_location where) {
+namespace {
+
+std::optional<Result> shot_until_taking(void (*take)(std::string_view), std::string_view name,
+		const std::function<bool(const Image &)> &ready, Wait wait, const std::source_location &where) {
 	// A shot taken at an earlier poll of this wait is on disk by now: the driver
 	// holds the step back until grim has exited.
 	if (sequencer().polls_at(where) > 0) {
@@ -205,9 +211,25 @@ std::optional<Result> shot_until(std::string_view name,
 	}
 	std::optional<Result> more = sequencer().wait_for(false, wait, where);
 	if (more.has_value()) {
-		shot(name);
+		take(name);
 	}
 	return more;
+}
+
+void take_plain(std::string_view name) {
+	shot(name);
+}
+
+} // namespace
+
+std::optional<Result> shot_until(std::string_view name,
+		const std::function<bool(const Image &)> &ready, Wait wait, std::source_location where) {
+	return shot_until_taking(&take_plain, name, ready, wait, where);
+}
+
+std::optional<Result> shot_with_cursor_until(std::string_view name,
+		const std::function<bool(const Image &)> &ready, Wait wait, std::source_location where) {
+	return shot_until_taking(&shot_with_cursor, name, ready, wait, where);
 }
 
 } // namespace harness

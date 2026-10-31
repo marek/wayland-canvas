@@ -137,10 +137,23 @@ reopen one:
 | Opening | As any new window ([../windows/window-management.md](../windows/window-management.md)) |
 | Size | The remote window's, at the remote screen's density: a Retina Mac's windows are drawn one to one at 100 % on a 2x screen |
 | Following | A window that opens, closes, resizes or is retitled on the machine does the same on the canvas |
+| Off screen | A window the machine takes off its screen (a Mac's minimized to the Dock, its app hidden, or on another Space) is minimized on the canvas and keeps the last picture it had, since the machine's screen shows none of it. A window the machine's window list drops closes, off screen or not |
+| Back | A window that is back on the machine's screen on its own is shown on the canvas again, with nothing asked of the machine. A window restored on the canvas is restored on the machine and brought to the front there, and is shown once the machine lists it on its screen; a machine that refuses, or that does not show it within a second, leaves it minimized on the canvas again |
 | Moving | A move on the canvas moves nothing on the machine |
-| Input | A click or the keyboard on a window brings it to the front on the machine first; the input goes once it is there |
+| Input | The pointer, the wheel and the keys of a window go to the machine: the pointer lands on the pixel of the machine's screen under it, the wheel as wheel buttons there, the keys as the symbols they type. A button going down or a key going down on a window that is not in front on the machine first asks the machine to bring it to the front, once, and the input waits for the window list to show it in front; what comes after it, from any window, queues behind it in order, and nothing is dropped or reordered. The wait ends when the list shows the window in front, when the machine refuses the raise or does not run it, after a second, or when a press or a key for another window that is not in front begins its own wait; the input then goes as it is. A window whose raise failed or never showed is not waited for again until it is in front or another window's wait begins, so a machine that cannot raise costs one wait. A move, a release, the wheel and a key coming up never raise. The menu bar's input goes straight through, in order with the rest, with no raise |
+| Pointer image | Over a Mac's window the pointer is the Mac's own pointer image, its tip at the pointer, at the screen's density: a Retina Mac's arrow is drawn one to one on a 2x screen. Over any other window it is that window's |
 | Covered | On a Mac, a part another window covers keeps what it last showed until its window comes to the front |
-| Closing | Closing it on the canvas closes it on the machine |
+| List lag | The screen shows a window opening or moving before the window list says so. What the screen drew meanwhile into the windows below is taken back when the list arrives, within a second or two of the drawing: a window the list says is covered shows what it showed before |
+| Frame | A window is drawn as the machine drew it, with no title bar or border of the compositor's; its menu bar is the strip across the machine's screen |
+| Other outputs | A window is drawn the same on every output whose camera looks at it |
+| Row | The row says connected after the first picture, whichever way the session shows the machine, and names the reason when the screen is shown as one window for want of the list |
+| Closing | Closing a window on the canvas presses its close button on the machine, and the window stays until the machine's window list drops it. A machine that refuses sends a notification that names the account and the window and gives the machine's reason; for want of Accessibility it gives the steps the check gives. The menu bar cannot be closed: closing it does nothing |
+| Resizing | A size the compositor gives a window other than its own is the size asked of the machine's window, in points. One request is in flight per window and the latest waits behind it, so a drag asks the machine for its sizes one after another and ends on the last. The window takes the size the machine's list reports. A machine that refuses a size returns the window to the machine's size, with no notification, and the size is not asked again while the compositor repeats it, as it does when the focus moves. The menu bar is not resized |
+| Popups | A menu or a tooltip the machine lists is a popup of the frontmost window of its app, or of the menu bar when the app has no window of its own. It is drawn from the machine's screen as a window is, opens where the machine put it relative to what it hangs on, and closes when the machine stops listing it. One that moves or resizes on the machine opens again at its new place |
+| Popup chain | The first popup of a window hangs on the window and each next on the one before it, in the order the machine lists them back to front, so a submenu hangs on its menu and a tooltip on the menu it points at. A popup opens once what it hangs on is placed; the popups of a window close from the top down, and before the window itself closes or the session ends |
+| Popup grab | A menu opens under the grab of the press that came a moment before it, so a press on another client's window ends it, as it ends any popup ([../windows/window-management.md](../windows/window-management.md)); a menu that opens with no press before it takes no grab. A tooltip never grabs |
+| Popup ended | A popup the compositor ends is not opened again while the machine still lists it, nor are the popups above it; once the machine has stopped listing it and lists it again, it opens as a new one |
+| Popup input | The pointer, the wheel and the keys of a popup go to the machine at the pixels it shows, with no raise: a popup belongs to the window of the press that opened it |
 
 ### One screen
 
@@ -149,6 +162,7 @@ reopen one:
 | Window | The machine's screen as one window, with the compositor's title bar |
 | Opening | The screen opens as a window and then goes fullscreen, so the compositor's rule for an open window going fullscreen applies ([../windows/window-management.md](../windows/window-management.md)): a desktop of its own when the desktop it opens on holds other windows, in place when it is alone; leaving fullscreen leaves a window like any other |
 | Size | The screen scaled to the window, keeping its shape; at the screen's own size and density it is drawn one to one |
+| Pointer image | Over the screen's window the pointer is the Mac's own pointer image, its tip at the pointer, at the screen's density |
 
 ### Keys
 
@@ -218,9 +232,11 @@ process and no SSH connection behind.
   connection dropped; a session that was never up says what failed instead.
 - **No window list** (Remote Login refused, off for a direct account, or the
   list unreadable): a session set to one by one shows the screen as one
-  window, and the row says why. Where only the Mac's desktop session can
-  read the list, an account whose switch allows it (off by default) reads it
-  there through `sudo` with the account's password.
+  window, and the row says why. A line of the list that cannot be read, or the
+  script ending while the session lasts, does the same: the windows close, the
+  screen opens as one window and the session stays connected. Where only the
+  Mac's desktop session can read the list, an account whose switch allows it
+  (off by default) reads it there through `sudo` with the account's password.
 - **No keyring** (no Secret Service, or one that refuses): the page keeps no
   password and says so.
 - **The Mac locked or at its login window**: there are no windows to list; the

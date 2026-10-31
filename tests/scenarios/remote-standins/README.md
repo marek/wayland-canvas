@@ -46,7 +46,7 @@ not for the commands.
 
 ```json
 {
-  "user": "marek", "password": "secret",
+  "user": "marek", "password": "secret", "uid": 501,
   "refuse-login": false,
   "dh-group": 1024,
   "screen": {"width": 1280, "height": 800, "scale": 2},
@@ -61,20 +61,21 @@ not for the commands.
   "encoding": null,
   "front": 400,
   "locked": false,
-  "ssh": {"refuse": false, "accessibility": true}
+  "ssh": {"refuse": false, "accessibility": true, "list-needs-sudo": false}
 }
 ```
 
 | Field | Default | Rule |
 |---|---|---|
-| `user`, `password` | `""` | What Apple's login accepts, compared as UTF-8 |
+| `user`, `password` | `""` | What Apple's login accepts, compared as UTF-8; `password` is also what `sudo` accepts |
+| `uid` | `501` | The login user's uid, 0 to 4294967295: what `id -u` prints and the only one `launchctl asuser` takes |
 | `refuse-login` | `false` | `true` fails every login, the right password too |
 | `dh-group` | `1024` | The group Apple's login is served in, by the bits of its prime: `1024` or `4096`. A world naming another is not a world |
 | `screen` | 1280 x 800, scale 1 | `width` and `height` are pixels, 1 to 65535; `scale` is the Retina factor |
 | `menubar` | `false` | Draws the menu bar strip |
-| `windows` | none | Listed front to back. `id` (0 to 4294967295), `x`, `y`, `width`, `height` (points) and `color` (`#rrggbb`) draw the picture. `pid` (0 to 2147483647), `app`, `bundle`, `title` (all empty or 0 by default) and `layer` (0) are what the window list says. `resizable` and `closable` (both `true`) say whether a resize and a close are taken. `icon` (`#rrggbb`, none by default) is the colour of its app's icon. A window id is listed once |
+| `windows` | none | Listed front to back. `id` (0 to 4294967295), `x`, `y`, `width`, `height` (points) and `color` (`#rrggbb`) draw the picture. `pid` (0 to 2147483647), `app`, `bundle`, `title` (all empty or 0 by default) and `layer` (0) are what the window list says. `resizable` and `closable` (both `true`) say whether a resize and a close are taken. `minimized` (`false`) puts the window in the Dock: it is not drawn, and the window list gives it after every on-screen window, off screen. `icon` (`#rrggbb`, none by default) is the colour of its app's icon. A window id is listed once |
 | `displays` | the screen as one display | Each `{"id", "x", "y", "width", "height", "scale", "main"}` in points, `id` from 1 and unique, `scale` above 0, exactly one `main`. Without it the window list has one main display at the origin, as large as `screen` in points |
-| `front` | the pid of the first layer 0 window, else 0 | The frontmost app's pid in the window list |
+| `front` | the pid of the first on-screen layer 0 window, else 0 | The frontmost app's pid in the window list |
 | `locked` | `false` | The window list's `locked` |
 | `pasteboard` | `""` | What `pbpaste` prints, until a `pbcopy` after it |
 | `cut-text` | `null` | A string is sent as ServerCutText: once to each connected client when it changes to that string, and once to a client that connects while it is set. Back to `null` and then to the same string is a change |
@@ -82,6 +83,8 @@ not for the commands.
 | `encoding` | `null` | `"raw"`, `"zlib"` or `"zrle"` picks the encoding of ordinary rectangles when the client listed it (raw always); otherwise the client's first choice among them |
 | `ssh.refuse` | `false` | `true` makes `bin/ssh` refuse every connection and command |
 | `ssh.accessibility` | `true` | `false` makes raise, close and resize answer that Accessibility is not granted to the SSH side |
+| `ssh.list-needs-sudo` | `false` | `true` makes a plain `osascript` run of `window-list`, `raise`, `close` or `resize` act as an SSH session with no desktop session; only the `sudo` path works |
+| `ssh.list-lag` | `0` | Seconds, 0 to 10, from a change of the world or the state to the line `window-list` prints for it: the Mac draws a change at once and its list script reads it a poll later. The picture is not delayed |
 | `ssh.window-list` | `null` | A string is what the window-list script prints in place of its line, for a scenario that needs a line the parser refuses |
 
 A change of `screen.width` or `screen.height` sends DesktopSize to the clients
@@ -184,7 +187,7 @@ per input the clients send and in the order they arrive:
 
 `buttons` is the RFB button mask (bit 0 left, 1 middle, 2 right, 3 and 4
 wheel up and down, 5 and 6 wheel left and right). `text` is the
-ClientCutText's Latin-1 bytes decoded. `bin/ssh` appends the lines for raise,
+ClientCutText's Latin-1 bytes decoded. `bin/ssh` appends the lines for sudo, raise,
 close, resize and app-icon that the Mac's scripts section describes.
 
 ## `bin/ssh`
@@ -204,6 +207,8 @@ nothing else (a real ssh prefixes `user@host: `).
 | `pbpaste` | Prints the pasteboard |
 | `pbcopy` | Sets the pasteboard to its stdin |
 | `osascript -l JavaScript - <argument>...` | Runs one of the five scripts below |
+| `id -u` | Prints the world's `uid` |
+| `sudo -S [-p <prompt>] launchctl asuser <uid> osascript -l JavaScript - <argument>...` | Reads one line of stdin a byte at a time, as sudo does, for the password and leaves the rest for the script. A line that is not the world's `password` prints `Sorry, try again.` and `sudo: 1 incorrect password attempt` on stderr and exits 1. Then `launchctl asuser` takes the world's `uid` or the word `$(id -u)`, which a Mac's shell turns into it, and runs the script as `osascript` does; any other uid prints `launchctl asuser: no such user` and exits 1. Another command, or `sudo` without `-S`, is refused |
 | anything else | `zsh:1: command not found: <name>` on stderr, exit 127 |
 | `-O check`, `-O exit` or `-O stop` with `-S path` or `-o ControlPath=path` | `check` prints `Master running (pid=N)` and exits 0; `exit` and `stop` end the master and exit 0; with no master they print `Control socket connect(path): No such file or directory` and exit 255 |
 | `-M`, or `-o ControlMaster=yes|ask|auto|autoask`, with a ControlPath | Makes this process the master: a file at ControlPath holding its pid while it lives. With `-N` it stays up until it is killed (it prints `Killed by signal 15.` and exits 255) or `-O exit` ends it (exit 0); with a command, only for the command. With `-o ControlPersist=<time>` a detached master is started instead and the invocation goes on as its client; the master leaves when `-O exit` says, or after the time without a client (each invocation, and a tunnel every second, touches the file). With `auto`, a live master is used, not replaced |
@@ -244,17 +249,20 @@ numbers (a wrong count exits 1).
 | Script | Arguments | Does |
 |---|---|---|
 | `window-list` | none | Prints the window list's line now, and another on each change of the world or the state, until its stdout closes; after two silent seconds it prints an empty line instead, as the Mac's script does |
-| `raise` | `pid window` | Moves the window to the front of its layer and makes `pid` the front app |
-| `close` | `pid window` | Removes the window |
-| `resize` | `pid window width height` | Gives the window that size, in points |
+| `raise` | `pid window` | Moves the window to the front of its layer and makes `pid` the front app; a minimized window is restored first |
+| `close` | `pid window` | Removes the window, a minimized one too |
+| `resize` | `pid window width height` | Gives the window that size, in points, a minimized one too |
 | `app-icon` | `bundle <identifier>` or `pid <number>`, then each size | Prints the app's icon at each size; see The icons |
 
+With `ssh.list-needs-sudo` set, a plain run of any of the first four (not through `sudo`) behaves as an SSH session with no desktop session: `window-list` prints `{"displays":[],"windows":[],"front":0,"locked":false}` and then only its quiet lines, whatever the world holds, and the others answer `no GUI session`.
+
 **The line** is `{"displays": [...], "windows": [...], "front": <pid>, "locked": <bool>}`,
-compact on one line, from the world: its displays, its windows front to back with
-the menu bar's window when `menubar` is set (id 4294967295, pid 150, app `Window
-Server`, title `Menubar`, layer 24, the top 24 points of the main display, in
-front of the windows of lower layers), `front` and `locked`. A window's members
-are `id`, `pid`, `app`, `bundle`, `title`, `x`, `y`, `width`, `height` and `layer`.
+compact on one line, from the world: its displays, its windows with the menu bar's window
+when `menubar` is set (id 4294967295, pid 150, app `Window Server`, title `Menubar`, layer 24,
+the top 24 points of the main display, in front of the on-screen windows of lower layers),
+`front` and `locked`. The on-screen windows come first, front to back, the minimized ones
+after them in the world's order. A window's members are `id`, `pid`, `app`, `bundle`, `title`,
+`x`, `y`, `width`, `height`, `layer` and `onscreen` (`false` for a minimized window).
 When `ssh.window-list` is text, that text is printed in place of the line.
 
 **The answer** of `raise`, `close` and `resize` is one line, `{"ok":true}` or
@@ -262,8 +270,9 @@ When `ssh.window-list` is text, that text is printed in place of the line.
 
 | Reason | When |
 |---|---|
-| `Accessibility is not granted to the SSH side` | `ssh.accessibility` is `false`; checked first |
-| `no window <window> of pid <pid> on screen` | No layer 0 window of that id and pid is in the world |
+| `no GUI session` | `ssh.list-needs-sudo` is `true` and the run is plain; checked first |
+| `Accessibility is not granted to the SSH side` | `ssh.accessibility` is `false` |
+| `no window <window> of pid <pid> on screen` | No layer 0 window of that id and pid is in the world, a minimized one included |
 | `the window has no close button` | `close`, and the window's `closable` is `false` |
 | `AXSize was refused (-25205)` | `resize`, and the window's `resizable` is `false` |
 | `<width> x <height> is no size` | `resize` with a side that is not above 0; checked before the window |
@@ -271,11 +280,27 @@ When `ssh.window-list` is text, that text is printed in place of the line.
 Each command, refused ones too, is appended to `mac.py`'s `--log` as one line:
 
 ```json
+{"type": "unminimize", "pid": 401, "window": 102, "ok": true}
 {"type": "raise", "pid": 401, "window": 102, "ok": true}
 {"type": "close", "pid": 400, "window": 101, "ok": false}
 {"type": "resize", "pid": 401, "window": 102, "width": 100, "height": 40, "ok": true}
 {"type": "app-icon", "arguments": ["bundle", "com.apple.finder", "32", "64"], "ok": true}
 ```
+
+A `raise` of a minimized window logs `unminimize` first, then its own `raise` line: the Mac's
+script sets the window's minimized state to false before it raises. A window that is not minimized
+logs the `raise` alone.
+
+A run through `sudo` first logs one line of its own, whether or not the password was right, and
+then the script's lines when it ran:
+
+```json
+{"type": "sudo", "uid": 501, "script": "raise", "ok": true}
+```
+
+`uid` is the one `launchctl asuser` was given, the world's for `$(id -u)`; `script` is the
+script's name, `null` when its first line names none of the five; `ok` is whether the password
+was right. The password is never logged.
 
 `bin/ssh` finds the log through `<world>.logpath`, which `mac.py` writes at the
 start; with no `mac.py` running before it, nothing is logged.
@@ -284,13 +309,14 @@ start; with no `mac.py` running before it, nothing is logged.
 written whole through a lock (`<world>.state.lock`) and renamed into place:
 
 ```json
-{"raised": [102], "closed": [101], "sizes": {"102": {"width": 100, "height": 40}}, "front": 401}
+{"raised": [102], "closed": [101], "restored": [103], "sizes": {"102": {"width": 100, "height": 40}}, "front": 401}
 ```
 
 It is laid over the world each time either is read, by `mac.py` for the picture
 and by `bin/ssh` for the line and the answers: closed windows are gone, sized
-ones have their new size, raised ones come first among the windows of their layer
-(the latest raise first), and `front` replaces the world's. A change to either
+ones have their new size, restored ones (a raise of a minimized window) are no longer
+minimized, raised ones come first among the windows of their layer (the latest raise first),
+and `front` replaces the world's. A change to either
 file is taken at once. The state lasts until it is deleted: a scenario that
 reuses a window id after closing it, or wants its sizes back, removes
 `<world>.state`.

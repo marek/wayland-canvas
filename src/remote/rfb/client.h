@@ -77,6 +77,8 @@ public:
 	// What to write to the connection since the last call; empty when nothing.
 	std::vector<std::uint8_t> take_output();
 	bool failed() const;
+	// The screen as the last call to the events left it; it changes only inside `receive`.
+	const Framebuffer &screen() const;
 
 	// The input methods send nothing before ready() and after a failure.
 	// Bit 0 left, 1 middle, 2 right, 3 and 4 wheel up and down, 5 and 6 wheel

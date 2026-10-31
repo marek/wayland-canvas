@@ -135,6 +135,9 @@ void Pointer::motion(wl_fixed_t x, wl_fixed_t y) {
 
 void Pointer::button(std::uint32_t serial, std::uint32_t button, std::uint32_t state) {
 	seat_.note_serial(serial);
+	if (state == WL_POINTER_BUTTON_STATE_PRESSED) {
+		seat_.note_press(serial);
+	}
 	if (focus_ != nullptr) {
 		focus_->events().pointer_button(button, state == WL_POINTER_BUTTON_STATE_PRESSED, serial);
 	}

@@ -45,6 +45,14 @@ QUIET_SECONDS = 2
 ACCESSIBILITY_REFUSAL = "Accessibility is not granted to the SSH side"
 AX_UNSUPPORTED = -25205
 DURATION_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
+# what the Mac's shell turns `$(id -u)` into: the login user's uid
+SHELL_UID_WORD = "$(id -u)"
+NO_GUI_REASON = "no GUI session"
+NO_GUI_LINE = '{"displays":[],"windows":[],"front":0,"locked":false}'
+SUDO_NO_TERMINAL = (
+    "sudo: a terminal is required to read the password; either use the -S option to read from "
+    "standard input or configure an askpass helper\nsudo: a password is required"
+)
 
 
 class Invocation:
@@ -375,6 +383,10 @@ def run_command(world_path, world, command, control):
     if name == "pbcopy":
         pbcopy(world_path, world)
         return 0
+    if name == "id":
+        return print_uid(world, words[1:])
+    if name == "sudo":
+        return sudo(world_path, world, words[1:], control)
     if name == "osascript":
         return osascript(world_path, words[1:], control)
     print(f"zsh:1: command not found: {words[0]}", file=sys.stderr)
@@ -384,17 +396,28 @@ def run_command(world_path, world, command, control):
 # The Mac's scripts
 
 
-def osascript(world_path, words, control):
+def osascript(world_path, words, control, via_sudo=False):
     """`osascript -l JavaScript - <argument>...`: the script is on stdin, and runs once it has
     been read to its end, as on the Mac. Its first line names it."""
     arguments = osascript_arguments(words)
+    first, name = read_script()
+    return run_script(world_path, arguments, first, name, control, via_sudo)
+
+
+def read_script():
+    """The script on stdin read to its end: its first line, and its name when that line gives
+    one of the five."""
     script = sys.stdin.buffer.read().decode("utf-8", "replace")
     first = script.split("\n", 1)[0].rstrip("\r")
-    handler = SCRIPTS.get(first.removeprefix(SCRIPT_MARKER)) if first.startswith(SCRIPT_MARKER) else None
-    if handler is None:
+    name = first.removeprefix(SCRIPT_MARKER) if first.startswith(SCRIPT_MARKER) else None
+    return first, name if name in SCRIPTS else None
+
+
+def run_script(world_path, arguments, first, name, control, via_sudo):
+    if name is None:
         print(f"osascript: the stand-in does not know the script that starts {first[:60]!r}", file=sys.stderr)
         return 1
-    return handler(world_path, arguments, control)
+    return SCRIPTS[name](world_path, arguments, control, via_sudo)
 
 
 def osascript_arguments(words):
@@ -423,20 +446,33 @@ def effective_world(world_path):
     return mac_world.apply_state(mac_world.read_world(world_path), mac_world.read_state(world_path))
 
 
-def window_list_line(world_path):
+def has_gui(settings, via_sudo):
+    """Whether a script runs in the Mac's desktop session: through sudo always, and as the SSH
+    session unless the world says that session has none."""
+    return via_sudo or not settings["list-needs-sudo"]
+
+
+def window_list_line(world_path, via_sudo):
     raw = effective_world(world_path)
-    text = mac_world.ssh_settings(raw)["window-list"]
-    if text is not None:
-        return text
+    settings = mac_world.ssh_settings(raw)
+    if not has_gui(settings, via_sudo):
+        return NO_GUI_LINE
+    if settings["window-list"] is not None:
+        return settings["window-list"]
     return json.dumps(mac_world.mac_list(raw), separators=(",", ":"))
 
 
-def stream_window_list(world_path, arguments, control):
+def list_lag(world_path):
+    """How long after a change of the world the window list reads it: ssh.list-lag, in seconds."""
+    return mac_world.ssh_settings(effective_world(world_path))["list-lag"]
+
+
+def stream_window_list(world_path, arguments, control, via_sudo):
     """What window-list prints: a line now and one on each change of the world or the state, and
     an empty line after QUIET_SECONDS of silence, until its output is closed."""
     signal.signal(signal.SIGTERM, lambda number, frame: die(f"Killed by signal {number}."))
     try:
-        line = window_list_line(world_path)
+        line = window_list_line(world_path, via_sudo)
     except (OSError, ValueError) as error:
         die(f"ssh: the stand-in world has no window list: {error}")
     closed = select.poll()
@@ -463,7 +499,10 @@ def stream_window_list(world_path, arguments, control):
         if current != signature:
             signature = current
             try:
-                line = window_list_line(world_path)
+                # a poll that runs a while after the change, as the Mac's script does
+                if closed.poll(list_lag(world_path) * 1000):
+                    return 0
+                line = window_list_line(world_path, via_sudo)
             except (OSError, ValueError):
                 pass
 
@@ -491,35 +530,46 @@ def log_action(world_path, entry):
         die(f"ssh: cannot write the stand-in log {log}: {error}")
 
 
-def run_action(world_path, kind, pid, window_id, extra, work):
+def run_action(world_path, kind, pid, window_id, extra, work, via_sudo):
     """One raise, close or resize: `work(world)` does it and returns why not, or None. It is
     logged, and its answer line printed, as the Mac's script does."""
     raw = effective_world(world_path)
-    reason = work(raw) if mac_world.ssh_settings(raw)["accessibility"] else ACCESSIBILITY_REFUSAL
+    settings = mac_world.ssh_settings(raw)
+    if not has_gui(settings, via_sudo):
+        reason = NO_GUI_REASON
+    elif not settings["accessibility"]:
+        reason = ACCESSIBILITY_REFUSAL
+    else:
+        reason = work(raw)
     log_action(world_path, {"type": kind, "pid": pid, "window": window_id, **extra, "ok": reason is None})
     answer = {"ok": True} if reason is None else {"ok": False, "reason": reason}
     write_all(1, (json.dumps(answer, separators=(",", ":")) + "\n").encode("utf-8"))
     return 0
 
 
-def raise_window(world_path, arguments, control):
+def raise_window(world_path, arguments, control, via_sudo):
     pid, window_id = numbers(arguments, 2)
 
-    def raised(state):
+    def raised(state, minimized):
+        if minimized and window_id not in state["restored"]:
+            state["restored"].append(window_id)
         if window_id in state["raised"]:
             state["raised"].remove(window_id)
         state["raised"].insert(0, window_id)
         state["front"] = pid
 
     def work(raw):
-        if command_window(raw, pid, window_id) is None:
+        window = command_window(raw, pid, window_id)
+        if window is None:
             return missing_window(pid, window_id)
-        mac_world.change_state(world_path, raised)
+        if window["minimized"]:
+            log_action(world_path, {"type": "unminimize", "pid": pid, "window": window_id, "ok": True})
+        mac_world.change_state(world_path, lambda state: raised(state, window["minimized"]))
 
-    return run_action(world_path, "raise", pid, window_id, {}, work)
+    return run_action(world_path, "raise", pid, window_id, {}, work, via_sudo)
 
 
-def close_window(world_path, arguments, control):
+def close_window(world_path, arguments, control, via_sudo):
     pid, window_id = numbers(arguments, 2)
 
     def closed(state):
@@ -534,10 +584,10 @@ def close_window(world_path, arguments, control):
             return "the window has no close button"
         mac_world.change_state(world_path, closed)
 
-    return run_action(world_path, "close", pid, window_id, {}, work)
+    return run_action(world_path, "close", pid, window_id, {}, work, via_sudo)
 
 
-def resize_window(world_path, arguments, control):
+def resize_window(world_path, arguments, control, via_sudo):
     pid, window_id, width, height = numbers(arguments, 4)
 
     def resized(state):
@@ -553,12 +603,12 @@ def resize_window(world_path, arguments, control):
             return f"AXSize was refused ({AX_UNSUPPORTED})"
         mac_world.change_state(world_path, resized)
 
-    return run_action(world_path, "resize", pid, window_id, {"width": width, "height": height}, work)
+    return run_action(world_path, "resize", pid, window_id, {"width": width, "height": height}, work, via_sudo)
 
 
-def app_icon(world_path, arguments, control):
+def app_icon(world_path, arguments, control, via_sudo):
     """`app-icon bundle <identifier>|pid <number> <size>...`: the line the Mac's script prints, from
-    the world. It is logged, refused answers too."""
+    the world, the same through sudo or not. It is logged, refused answers too."""
     try:
         answer = mac_world.app_icon_answer(effective_world(world_path), arguments)
     except (OSError, ValueError) as error:
@@ -575,6 +625,85 @@ SCRIPTS = {
     "resize": resize_window,
     "app-icon": app_icon,
 }
+
+
+# The desktop session
+
+
+def world_account(world):
+    try:
+        return mac_world.account(world)
+    except ValueError as error:
+        die(f"ssh: the stand-in world has no account: {error}")
+
+
+def print_uid(world, words):
+    """`id -u`: the login user's uid."""
+    if words != ["-u"]:
+        print("id: the stand-in answers only `id -u`", file=sys.stderr)
+        return 1
+    print(world_account(world)[0])
+    return 0
+
+
+def sudo_command(words):
+    """The command `sudo -S [-p <prompt>]` is given, which the stand-in runs only as
+    `launchctl asuser <uid> osascript ...`."""
+    position = 0
+    from_stdin = False
+    while position < len(words) and words[position].startswith("-"):
+        if words[position] == "-S":
+            from_stdin = True
+            position += 1
+        elif words[position] == "-p" and position + 1 < len(words):
+            position += 2
+        else:
+            die(f"sudo: the stand-in takes only -S and -p <prompt>, not {words[position]}", 1)
+    if not from_stdin:
+        die(SUDO_NO_TERMINAL, 1)
+    command = words[position:]
+    shaped = len(command) >= 4 and command[:2] == ["launchctl", "asuser"]
+    if not shaped or command[3].removeprefix("/usr/bin/") != "osascript":
+        die("sudo: the stand-in runs only `launchctl asuser <uid> osascript ...`", 1)
+    return command
+
+
+def read_line(descriptor):
+    """One line from `descriptor`, a byte at a time as sudo reads a password: what follows the
+    newline is left unread for the command."""
+    line = bytearray()
+    while True:
+        byte = os.read(descriptor, 1)
+        if not byte or byte == b"\n":
+            return bytes(line)
+        line += byte
+
+
+def asked_uid(word, own):
+    """The uid `launchctl asuser` is given: the user's own for the word the shell expands."""
+    if word == SHELL_UID_WORD:
+        return own
+    return int(word) if word.isascii() and word.isdigit() else word
+
+
+def sudo(world_path, world, words, control):
+    """`sudo -S [-p <prompt>] launchctl asuser <uid> osascript ...`: the first line of stdin is
+    the password, and the rest is the script. The run is logged, the password never."""
+    command = sudo_command(words)
+    uid, password = world_account(world)
+    given = read_line(0)
+    first, name = read_script()
+    asked = asked_uid(command[2], uid)
+    right = given == password.encode("utf-8")
+    log_action(world_path, {"type": "sudo", "uid": asked, "script": name, "ok": right})
+    if not right:
+        print("Sorry, try again.", file=sys.stderr)
+        print("sudo: 1 incorrect password attempt", file=sys.stderr)
+        return 1
+    if asked != uid:
+        print("launchctl asuser: no such user", file=sys.stderr)
+        return 1
+    return run_script(world_path, osascript_arguments(command[4:]), first, name, control, True)
 
 
 def main(argv):

@@ -2,9 +2,9 @@
 
 namespace remote {
 
-ScreenWindow::ScreenWindow(wl::Display &display, const wl::Identity &identity, Keys keys,
+ScreenWindow::ScreenWindow(wl::Display &display, const wl::Identity &identity, int scale, Keys keys,
 		RemoteInput &input, ScreenEvents &events)
-	: input_(input), events_(events), key_mapper_(keys),
+	: scale_(scale), events_(events), input_(pointer_mapper_, keys, input),
 	  window_(display, wl::Role::screen, *this, identity) {
 }
 
@@ -16,8 +16,7 @@ void ScreenWindow::show(const rfb::Framebuffer &screen, std::span<const rfb::Rec
 		damage_.push_back({rect.x, rect.y, rect.width, rect.height});
 	}
 	const wl::Image image{.pixels = screen.pixels.data(), .width = screen.width, .height = screen.height};
-	// a scale of 1: the Mac's density is not known from its screen alone
-	window_.show(image, 1, damage_);
+	window_.show(image, scale_, damage_);
 }
 
 PointerView ScreenWindow::view() const {
@@ -31,32 +30,23 @@ PointerView ScreenWindow::view() const {
 }
 
 void ScreenWindow::pointer_enter(wl::Point at) {
-	pointer_motion(at);
+	input_.pointer_enter(view(), at);
 }
 
 void ScreenWindow::pointer_leave() {
-	if (const std::optional<RemotePointer> lifted = pointer_mapper_.release_buttons()) {
-		send_pointer(*lifted);
-	}
+	input_.pointer_leave();
 }
 
 void ScreenWindow::pointer_motion(wl::Point at) {
-	const PointerView shown = view();
-	if (shown.content.empty()) {
-		return;
-	}
-	send_pointer(pointer_mapper_.motion(shown, at.x, at.y));
+	input_.pointer_motion(view(), at);
 }
 
 void ScreenWindow::pointer_button(std::uint32_t button, bool pressed, std::uint32_t) {
-	if (const std::optional<RemotePointer> changed = pointer_mapper_.button(button, pressed)) {
-		send_pointer(*changed);
-	}
+	input_.pointer_button(button, pressed);
 }
 
 void ScreenWindow::scroll(wl::Axis axis, int steps) {
-	pointer_mapper_.wheel(axis == wl::Axis::vertical ? WheelAxis::vertical : WheelAxis::horizontal,
-		steps, [this](const RemotePointer &pointer) { send_pointer(pointer); });
+	input_.scroll(axis, steps);
 }
 
 void ScreenWindow::keyboard_enter() {
@@ -64,16 +54,12 @@ void ScreenWindow::keyboard_enter() {
 }
 
 void ScreenWindow::keyboard_leave(std::span<const std::uint32_t>) {
-	// the mapper knows which keys it sent down, and lifts those
-	key_mapper_.release_all([this](RemoteKey key) { input_.key(key); });
+	input_.keyboard_leave();
 	events_.screen_keyboard_left();
 }
 
 void ScreenWindow::key(const wl::Key &key) {
-	if (key.state == nullptr) {
-		return;
-	}
-	key_mapper_.key(*key.state, key.xkb_code, key.pressed, [this](RemoteKey sent) { input_.key(sent); });
+	input_.key(key);
 }
 
 // The first configure comes with the picture on screen, so the window is mapped by the time it

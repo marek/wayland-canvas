@@ -14,6 +14,7 @@
 #include "remote/glib_async.h"
 #include "remote/keyring.h"
 #include "remote/mac_shell.h"
+#include "remote/mac_windows.h"
 #include "remote/notifier.h"
 #include "remote/rfb/client.h"
 #include "remote/rfb_link.h"
@@ -23,17 +24,19 @@
 #include "remote/state_reporter.h"
 #include "remote/wayland/app_session.h"
 #include "remote/wayland/display.h"
+#include "remote/window_list_probe.h"
 
 namespace remote {
 
 // One account's session with a Mac (docs/intents/apps/remote-desktops.md, A session): the Mac's
-// screen as one window on the canvas, from the password in the keyring to the Mac's answer, until
-// the session ends and says why in its state file and, when it failed, in a notification. The
-// caller holds the account's lock for the session's life. The window is named `screen` in the
-// account's session of xdg-session-management-v1, whose id is kept between runs
+// screen as one window on the canvas, or its windows one by one, from the password in the keyring
+// to the Mac's answer, until the session ends and says why in its state file and, when it failed,
+// in a notification. The caller holds the account's lock for the session's life. Each window is
+// named in the account's session of xdg-session-management-v1, whose id is kept between runs
 // (session_id.h), so a restore at login places it.
 class Session : public rfb::Events, public wl::DisplayEvents, public RfbLinkEvents,
-		public SshMasterEvents, public ScreenEvents, public wl::AppSessionEvents {
+		public SshMasterEvents, public ScreenEvents, public MacWindowsEvents,
+		public wl::AppSessionEvents {
 public:
 	// Called once, from the main loop, when the session is over and nothing of it is left:
 	// 0 for an end the user chose, 1 for a failure.
@@ -53,6 +56,22 @@ private:
 	void reach();
 	void open_connection();
 	void open_window(const rfb::Framebuffer &screen);
+	bool wants_windows() const { return account_.windows == WindowMode::one_by_one; }
+	void open_windows();
+	void read_window_list();
+	void window_list_read(WindowListProbe::Outcome outcome);
+	// The screen shows as one window for good, the account's windows being out of reach for the
+	// reason given, a clause for the row: the windows are closed and not tried again.
+	void fall_back(std::string reason);
+	// Opens the screen's window when the screen is what the session shows, its picture is there
+	// and its scale is final.
+	void show_screen();
+	// The screen's scale is final: the window list gave it, will not, or took too long.
+	void settle_scale();
+	// The screen's scale as the window list gave it; the Mac's pointer image is at that density.
+	void set_screen_scale(int scale);
+	// Gives the compositor the Mac's pointer image, at the screen's scale.
+	void apply_cursor();
 	void end(std::string reason, bool failure);
 	void teardown(const std::string &reason, bool failure);
 	void part_done();
@@ -81,6 +100,13 @@ private:
 	void screen_keyboard_left() override;
 
 	void session_created(std::string_view id) override;
+	void windows_scale(int scale) override;
+	void windows_shown() override;
+	void windows_locked() override;
+	void windows_lost(std::string why) override;
+	void close_refused(std::string sentence) override;
+	void remote_keyboard_entered() override;
+	void remote_keyboard_left() override;
 
 	Account account_;
 	std::string directory_;
@@ -100,10 +126,27 @@ private:
 	std::unique_ptr<ClipboardBridge> bridge_;
 	std::unique_ptr<SshMaster> master_;
 	std::unique_ptr<MacShell> shell_;
+	std::unique_ptr<WindowListProbe> list_probe_;
 	std::unique_ptr<RfbLink> link_;
 	std::unique_ptr<ScreenWindow> window_;
+	std::unique_ptr<MacWindows> windows_;
+	// What the session shows: nothing yet while the window list is waited for to say which, the
+	// Mac's windows, the screen as one window while the Mac is locked and its windows come back
+	// after, or the screen as one window for good
+	enum class Showing { deciding, windows, locked, screen };
+	Showing showing_ = Showing::screen;
+	// Why the screen is one window though the account asks for its windows: what the row says
+	std::string screen_reason_;
 	// What the row says while connected, besides that: why there is no clipboard
 	std::string clipboard_note_;
+	// The buffer scale of the screen's window: the Mac's main display's when the window list gave
+	// it before the window opened, else 1
+	int screen_scale_ = 1;
+	// The Mac's latest pointer image, in the screen's pixels
+	std::optional<rfb::Cursor> cursor_;
+	bool scale_settled_ = false;
+	// The Mac has drawn a picture, which waits for the scale
+	bool picture_seen_ = false;
 	bool master_up_ = false;
 	bool screen_ready_ = false;
 	bool connected_ = false;
@@ -111,6 +154,12 @@ private:
 	int pending_ = 0;
 	int status_ = 0;
 	Timer teardown_timer_;
+	// How long the window waits for the window list's line
+	Timer scale_timer_;
+	// Destroys the probe once its callback is over
+	Timer probe_timer_;
+	// Destroys the windows once the call that told they are lost is over
+	Timer windows_timer_;
 };
 
 } // namespace remote

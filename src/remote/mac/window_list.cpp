@@ -13,7 +13,7 @@ namespace {
 
 // The first thing wrong with one object's members. Once something is, the reads that follow
 // leave it alone, so the problem is the first in the order the members are read. Every member
-// the script prints is required.
+// the script prints is required, but those read with `optional_flag`.
 class Fields {
 public:
 	Fields(JsonObject *object, std::string where) : object_(object), where_(std::move(where)) {}
@@ -67,16 +67,13 @@ public:
 	}
 
 	bool flag(const char *field) {
-		JsonNode *node = member(field);
-		if (node == nullptr) {
-			return false;
-		}
-		if (json_node_get_node_type(node) != JSON_NODE_VALUE
-				|| json_node_get_value_type(node) != G_TYPE_BOOLEAN) {
-			fail_field(field, "must be true or false");
-			return false;
-		}
-		return json_node_get_boolean(node);
+		return boolean(member(field), field, false);
+	}
+
+	// A flag the object may leave out, which says `otherwise`; present, it is true or false.
+	bool optional_flag(const char *field, bool otherwise) {
+		JsonNode *node = problem_.empty() ? json_object_get_member(object_, field) : nullptr;
+		return boolean(node, field, otherwise);
 	}
 
 	JsonArray *array(const char *field) {
@@ -100,6 +97,19 @@ public:
 private:
 	void fail_field(const char *field, std::string_view message) {
 		fail(std::format("\"{}\" {}", field, message));
+	}
+
+	// `node` as true or false; `otherwise` for none.
+	bool boolean(JsonNode *node, const char *field, bool otherwise) {
+		if (node == nullptr) {
+			return otherwise;
+		}
+		if (json_node_get_node_type(node) != JSON_NODE_VALUE
+				|| json_node_get_value_type(node) != G_TYPE_BOOLEAN) {
+			fail_field(field, "must be true or false");
+			return otherwise;
+		}
+		return json_node_get_boolean(node);
 	}
 
 	// The member; absent or null is a problem, and so is any read after one.
@@ -185,6 +195,7 @@ std::string read_windows(JsonArray *entries, WindowList &list) {
 		window.bounds.width = fields.number("width");
 		window.bounds.height = fields.number("height");
 		window.layer = static_cast<int>(fields.integer("layer", INT_MIN, INT_MAX));
+		window.onscreen = fields.optional_flag("onscreen", true);
 		if (fields.problem().empty() && (window.bounds.width < 0 || window.bounds.height < 0)) {
 			fields.fail("has a negative size");
 		}

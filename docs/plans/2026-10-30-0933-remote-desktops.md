@@ -211,10 +211,10 @@ The test Mac and what the two passes found:
 ## The session program
 
 - [x] `wayland-canvas-remote`: the meson target in `src/remote/`, built on the wlroots-free core helpers and installed beside the compositor; a glib main loop carrying the Wayland socket; one process per account, its state file, and its end when its last window closes, on Disconnect or when the compositor goes
-- [ ] Windows: one xdg toplevel per remote window, double-buffered shm with only the damage copied, the remote screen's density as the buffer scale so a Retina Mac is sharp at 1:1 on a 2x screen, the viewport scaling it otherwise; no decoration negotiated for a window the remote drew, server-side for the screen as one window
-- [ ] The pointer: motion, buttons and scrolling, touchpad scrolling gathered into wheel steps, at the remote point under it
+- [x] Windows: one xdg toplevel per remote window, double-buffered shm with only the damage copied, the remote screen's density as the buffer scale so a Retina Mac is sharp at 1:1 on a 2x screen, the viewport scaling it otherwise; no decoration negotiated for a window the remote drew, server-side for the screen as one window
+- [x] The pointer: motion, buttons and scrolling, touchpad scrolling gathered into wheel steps, at the remote point under it
 - [x] Keys: xkbcommon keysyms to the remote, the account's modifier option, Ctrl+Insert and Shift+Insert as Command+C and Command+V
-- [ ] The remote cursor's shape as the pointer's image over a remote window
+- [x] The remote cursor's shape as the pointer's image over a remote window
 - [x] Text on the clipboard both ways while a remote window has the keyboard
 - [x] The password read from the Secret Service through libsecret; a failure said in the state file and in a notification
 - [x] Restore at login ([2026-10-30-1010-restore-at-login.md](2026-10-30-1010-restore-at-login.md)): an account connected when the session was saved reconnects at login when the Session page's choice reopens it, its screen window taking its saved place through xdg-session-management (a session per account); a named place holds the restore until its window comes back
@@ -225,7 +225,7 @@ The test Mac and what the two passes found:
 - [x] Our RFB 3.8 client in `src/remote/rfb/`: the version and security handshake, Apple's login (type 30: Diffie-Hellman on the group the Mac sends, MD5 of the shared secret as the AES-128 key, the credential block under AES-128-ECB) on OpenSSL's libcrypto, ServerInit, the pixel format and encodings, framebuffer update requests and desktop size changes; over the SSH connection or directly, as the account says
 - [x] The decoders: Raw, CopyRect, zlib and ZRLE (zlib and ZRLE are what the Mac sends at full quality), and the cursor pseudo-encoding; a rectangle in any other encoding ends the session with its name, never a wrong picture
 - [x] Input and cut text: pointer events with the wheel as buttons, key events by keysym, ClientCutText and ServerCutText
-- [ ] One SSH connection per session (`BatchMode`, the user's own keys and config) carrying the RFB tunnel unless the account connects directly, the window-list script and the clipboard
+- [x] One SSH connection per session (`BatchMode`, the user's own keys and config) carrying the RFB tunnel unless the account connects directly, the window-list script and the clipboard
 - [x] A direct connection, for an account set to it: RFB straight to Screen Sharing's port, the page saying that keys and picture travel in the clear after the login; the window list and the clipboard still over Remote Login where it is on, else the screen as one window
 - [x] The Mac's screen as one window with the compositor's title bar, opening fullscreen (on a desktop of its own when its desktop holds other windows), scaled to fit and keeping its shape
 - [x] `check`: the address reached, the login, Remote Login, the window list, titles, raising a window, each with what to change on the Mac when it fails
@@ -234,22 +234,22 @@ The test Mac and what the two passes found:
 
 ## macOS: windows one by one
 
-- [ ] The window-list script over SSH: the Mac's displays and on-screen windows (id, app, title, bounds, layer, order) as one JSON line on each change, in a plain SSH session or by the built-in way the measurement found, running only while the session lasts
-- [ ] The desktop session through `sudo`, where the measurement needs it: a per-account switch, off by default, letting the session run the window-list script in the Mac's desktop session with `sudo launchctl asuser` and the account's password from the keyring; the page says what it allows
-- [ ] Which remote windows become windows, which become popups of which window (menus, tooltips) and which are left out: the Mac's menu bar as a window of its own, the Dock left out
-- [ ] Cutting: each window from the screen at its bounds and its display's density; a covered part keeps its last pixels
-- [ ] Bringing to the front: a click or the keyboard on a window raises it on the Mac first, by the means the measurement found, and the input goes once the screen shows it in front
-- [ ] Following the Mac: windows opening, closing, resizing and retitled there do the same here; a move on the canvas moves nothing on the Mac
-- [ ] From the canvas: closing a window closes it on the Mac; a resize resizes the Mac's window where Accessibility allows it, else the window keeps the Mac's size
-- [ ] Menus and tooltips as xdg popups of their window, exactly where the Mac put them, under the grab of the press that opened them
-- [ ] A window that leaves the Mac's screen (minimized to the Dock, its app hidden, on another Space) and comes back
-- [ ] The Mac locked or at its login window: its screen as one window until it is unlocked, then the windows one by one again
-- [ ] No window list (Remote Login refused or off on a direct account, the list unreadable): the screen as one window, the reason on the page
+- [x] The window-list script over SSH: the Mac's displays and on-screen windows (id, app, title, bounds, layer, order) as one JSON line on each change, in a plain SSH session or by the built-in way the measurement found, running only while the session lasts
+- [ ] The desktop session through `sudo`, where the measurement needs it: a per-account switch, off by default, letting the session run the window-list script in the Mac's desktop session with `sudo launchctl asuser` and the account's password from the keyring; the page says what it allows (built, and its command line unit-tested; no scenario drives it yet, and the test Mac does not need it)
+- [x] Which remote windows become windows, which become popups of which window (menus, tooltips) and which are left out: the Mac's menu bar as a window of its own, the Dock left out
+- [x] Cutting: each window from the screen at its bounds and its display's density; a covered part keeps its last pixels
+- [x] Bringing to the front: a click or the keyboard on a window raises it on the Mac first, by the means the measurement found, and the input goes once the screen shows it in front
+- [x] Following the Mac: windows opening, closing, resizing and retitled there do the same here; a move on the canvas moves nothing on the Mac
+- [x] From the canvas: closing a window closes it on the Mac; a resize resizes the Mac's window where Accessibility allows it, else the window keeps the Mac's size
+- [x] Menus and tooltips as xdg popups of their window, exactly where the Mac put them, under the grab of the press that opened them
+- [x] A window that leaves the Mac's screen (minimized to the Dock, its app hidden, on another Space) and comes back
+- [x] The Mac locked or at its login window: its screen as one window until it is unlocked, then the windows one by one again
+- [x] No window list (Remote Login refused or off on a direct account, the list unreadable): the screen as one window, the reason on the page
 
 ## Icons
 
 - [x] xdg-toplevel-icon-v1 in the compositor, on wlroots' helper: a window's own icon, drawn by the switcher and handed to the app bar through the window list; its rows in the protocols and Globals tables, and `shell/app-bar.md` and `windows/switcher.md` saying where an icon comes from
-- [ ] The Mac apps' icons: each remote app's icon read over Remote Login with the tools macOS ships (`sips` makes a PNG of an app's icon), kept per account, and set on its windows
+- [x] The Mac apps' icons: each remote app's icon read over Remote Login with the tools macOS ships (`sips` makes a PNG of an app's icon), kept per account, and set on its windows
 
 ## Apple's own revision of RFB (3.889)
 
@@ -276,11 +276,11 @@ it. Each box keeps RFB 3.8 working where the revision is refused.
 
 ## Verification
 
-- [ ] Unit: Apple's login against fixed vectors (the Diffie-Hellman exchange, MD5 of the secret, AES-128-ECB of the credential block), the RFB decoders against captured rectangles, the window-list parser, the classification, cutting and the covered-part bookkeeping, the key mapping, the accounts file
+- [x] Unit: Apple's login against fixed vectors (the Diffie-Hellman exchange, MD5 of the secret, AES-128-ECB of the credential block), the RFB decoders against captured rectangles, the window-list parser, the classification, cutting and the covered-part bookkeeping, the key mapping, the accounts file
 - [x] A stand-in Mac: an RFB server with Apple's login serving a drawn screen of windows and logging the input it gets, an `ssh` stand-in first on PATH that tunnels to it and serves its window list and pasteboard, and a Secret Service stand-in on the private bus, never the user's keyring
 - [x] Scenario: the Remote page adds, edits and removes an account by pointer and keys; the file and the keyring stand-in hold what they should; the screenshot shows it
 - [x] Scenario: the screen as one window: connect, the Mac's screen on a desktop of its own in the screenshot, a click and typed keys reaching the stand-in at the right point and as the right keysyms, Super+V pasting as Command+V
-- [ ] Scenario: windows one by one: two stand-in windows as two windows with their own pixels, a click on the covered one raising it first, a window opening and closing on the stand-in opening and closing here, a menu as a popup, on a second output too
+- [x] Scenario: windows one by one: two stand-in windows as two windows with their own pixels, a click on the covered one raising it first, a window opening and closing on the stand-in opening and closing here, a menu as a popup, on a second output too
 - [x] Scenario: a refused login, an unreachable address and SSH refused each say why on the page, and no process is left behind
 - [x] Scenario: a shell reload with a session connected leaves it connected, and its row says so
 - [x] Sanitizers over the session program: the buffers handed between the RFB decoders and the Wayland side

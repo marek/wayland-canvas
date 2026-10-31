@@ -3,9 +3,12 @@
 #include <cstdio>
 #include <format>
 
+#include "remote/mac/window_list.h"
 #include "remote/screen_link.h"
 #include "remote/sentences.h"
 #include "remote/session_id.h"
+#include "remote/window_cut.h"
+#include "remote/window_identity.h"
 
 namespace remote {
 
@@ -17,6 +20,11 @@ constexpr unsigned grace_ms = 2000;
 // What the screen window is called in the account's session, which a restore places it by.
 constexpr std::string_view screen_name = "screen";
 
+// How long the screen waits for its density: for the master to come up, and then for the window
+// list's first line, which the script prints a second or two after it starts. A Mac that has said
+// nothing by then is shown at scale 1 rather than waited for.
+constexpr unsigned scale_wait_ms = 5000;
+
 } // namespace
 
 Session::Session(Account account, std::string directory, Finished finished)
@@ -25,6 +33,7 @@ Session::Session(Account account, std::string directory, Finished finished)
 
 void Session::start() {
 	state_.connecting();
+	showing_ = wants_windows() ? Showing::deciding : Showing::screen;
 	if (account_.system != System::macos) {
 		end("Windows machines are not supported yet: this session has no RDP client", true);
 		return;
@@ -72,7 +81,8 @@ void Session::password_found(Password password) {
 }
 
 // Through Remote Login the connection waits for the master to be up, as the tunnel runs over
-// it. A direct one opens at once, and asks for the master only for the clipboard.
+// it. A direct one opens at once, and asks for the master for the clipboard and for the window
+// list, which an account that shows the Mac's windows reads.
 void Session::reach() {
 	const bool direct = account_.connection == Connection::direct;
 	target_ = {
@@ -82,10 +92,17 @@ void Session::reach() {
 		.port = direct ? 0 : endpoint_->port,
 		.control_path = control_path(directory_, account_.id),
 	};
+	// without the master there is no window list, so the screen's scale is final
+	const bool master = !direct || account_.clipboard || wants_windows();
+	scale_settled_ = !master;
+	// the windows are waited for by the window list itself
+	if (master && !wants_windows()) {
+		scale_timer_.after(scale_wait_ms, [this] { settle_scale(); });
+	}
 	if (direct) {
 		open_connection();
 	}
-	if (!direct || account_.clipboard) {
+	if (master) {
 		master_ = std::make_unique<SshMaster>(children_, target_, *this);
 	}
 }
@@ -100,20 +117,90 @@ void Session::open_connection() {
 }
 
 void Session::open_window(const rfb::Framebuffer &screen) {
-	const std::string app_id = std::format("wayland-canvas-remote.{}", account_.id);
-	const wl::Identity identity{.title = account_.name, .app_id = app_id,
+	const WindowIdentity named = screen_identity(account_.id, account_.name);
+	const wl::Identity identity{.title = named.title, .app_id = named.app_id,
 		.session = app_session_.get(), .name = screen_name};
-	window_ = std::make_unique<ScreenWindow>(*display_, identity, account_.keys, *link_, *this);
+	window_ = std::make_unique<ScreenWindow>(*display_, identity, screen_scale_, account_.keys, *link_, *this);
 	window_->show(screen, {});
 	connected_ = true;
+	state_.connected(note());
+}
+
+// The window list script runs over the master for as long as the windows are shown, and says
+// what the screen's scale is with each line.
+void Session::open_windows() {
+	windows_ = std::make_unique<MacWindows>(children_, *shell_, target_, *display_, account_.id, *link_,
+		account_.keys, *this);
+	if (picture_seen_) {
+		windows_->picture(link_->screen(), {});
+	}
+}
+
+// The Mac's density is its main display's, from one line of the window list, read at connect.
+void Session::read_window_list() {
+	scale_timer_.after(scale_wait_ms, [this] { settle_scale(); });
+	list_probe_ = std::make_unique<WindowListProbe>(children_, target_,
+		[this](WindowListProbe::Outcome outcome) { window_list_read(std::move(outcome)); });
+}
+
+// A line that comes after the window opened, or that cannot be read, leaves the scale as it is.
+void Session::window_list_read(WindowListProbe::Outcome outcome) {
+	if (ending_) {
+		return;
+	}
+	// the probe is deep in its own callback
+	probe_timer_.after(0, [this] { list_probe_.reset(); });
+	if (!scale_settled_ && outcome.line) {
+		if (const std::expected<mac::WindowList, mac::Refused> list = mac::parse_window_list(*outcome.line)) {
+			set_screen_scale(main_scale(*list));
+		}
+	}
+	settle_scale();
+}
+
+void Session::settle_scale() {
+	scale_timer_.cancel();
+	scale_settled_ = true;
+	show_screen();
+}
+
+void Session::set_screen_scale(int scale) {
+	if (scale == screen_scale_) {
+		return;
+	}
+	screen_scale_ = scale;
+	apply_cursor();
+}
+
+void Session::show_screen() {
+	const bool shown = showing_ == Showing::screen || showing_ == Showing::locked;
+	if (ending_ || !shown || !scale_settled_ || !picture_seen_ || window_ != nullptr) {
+		return;
+	}
+	open_window(link_->screen());
+}
+
+// The call that tells is MacWindows' own, which is destroyed after it.
+void Session::fall_back(std::string reason) {
+	if (ending_ || showing_ == Showing::screen) {
+		return;
+	}
+	showing_ = Showing::screen;
+	screen_reason_ = std::move(reason);
+	scale_settled_ = true;
+	windows_timer_.after(0, [this] { windows_.reset(); });
+	if (window_ == nullptr) {
+		show_screen();
+		return;
+	}
 	state_.connected(note());
 }
 
 // What the row says while connected, besides that.
 std::string Session::note() const {
 	std::string text;
-	if (account_.windows == WindowMode::one_by_one) {
-		text = "The screen is shown as one window: the window list is not read";
+	if (!screen_reason_.empty()) {
+		text = "The screen is shown as one window: " + screen_reason_;
 	}
 	if (!clipboard_note_.empty()) {
 		text += text.empty() ? clipboard_note_ : ". " + clipboard_note_;
@@ -133,12 +220,14 @@ void Session::end(std::string reason, bool failure) {
 	teardown_timer_.after(0, [this, reason = std::move(reason), failure] { teardown(reason, failure); });
 }
 
-// Nothing of the session stays: the window, the link, then every program it started.
+// Nothing of the session stays: the windows, the link, then every program it started.
 void Session::teardown(const std::string &reason, bool failure) {
+	windows_.reset();
 	window_.reset();
 	bridge_.reset();
 	link_.reset();
 	shell_.reset();
+	list_probe_.reset();
 	app_session_.reset();
 	display_.reset();
 	pending_ = failure ? 2 : 1;
@@ -163,30 +252,48 @@ void Session::ready(const rfb::Framebuffer &, std::string_view) {
 }
 
 void Session::resized(const rfb::Framebuffer &screen) {
+	if (windows_ != nullptr && picture_seen_) {
+		windows_->picture(screen, {});
+	}
 	if (window_ != nullptr) {
 		window_->show(screen, {});
 	}
 }
 
+// The windows are cut from the screen as it changes; the screen's own window is drawn when that
+// is what is shown.
 void Session::updated(const rfb::Framebuffer &screen, std::span<const rfb::Rect> damage) {
 	if (ending_) {
 		return;
 	}
+	picture_seen_ = true;
+	if (windows_ != nullptr) {
+		windows_->picture(screen, damage);
+	}
+	if (showing_ == Showing::deciding || showing_ == Showing::windows) {
+		return;
+	}
 	if (window_ == nullptr) {
-		open_window(screen);
+		show_screen();
 		return;
 	}
 	window_->show(screen, damage);
 }
 
-// The mask leaves a pixel's alpha at 0 or 255 and a hidden pixel at 0, so what comes is already
-// premultiplied.
+// The pointer image is in the screen's pixels as RFB has it, so it is drawn at the density the
+// screen is: a Retina Mac's arrow is as small beside its windows as on the Mac. The mask leaves a
+// pixel's alpha at 0 or 255 and a hidden pixel at 0, so what comes is already premultiplied.
 void Session::cursor(const rfb::Cursor &cursor) {
-	if (display_ == nullptr) {
+	cursor_ = cursor;
+	apply_cursor();
+}
+
+void Session::apply_cursor() {
+	if (display_ == nullptr || !cursor_) {
 		return;
 	}
-	display_->set_cursor({.width = cursor.width, .height = cursor.height, .hot_x = cursor.hot_x,
-		.hot_y = cursor.hot_y, .scale = 1, .argb = cursor.argb});
+	display_->set_cursor({.width = cursor_->width, .height = cursor_->height, .hot_x = cursor_->hot_x,
+		.hot_y = cursor_->hot_y, .scale = screen_scale_, .argb = cursor_->argb});
 }
 
 void Session::cut_text(std::string_view) {
@@ -232,12 +339,19 @@ void Session::master_ready() {
 	master_up_ = true;
 	shell_ = std::make_unique<MacShell>(children_, target_);
 	bridge_->set_shell(shell_.get());
+	if (!wants_windows()) {
+		read_window_list();
+	}
 	if (account_.connection == Connection::ssh) {
 		open_connection();
 	}
+	if (wants_windows()) {
+		open_windows();
+	}
 }
 
-// Through Remote Login, losing it is losing the Mac. Direct, it is losing the clipboard.
+// Through Remote Login, losing it is losing the Mac. Direct, it is losing the clipboard and the
+// window list.
 void Session::master_ended(std::string error_text, int exit_status) {
 	if (ending_) {
 		return;
@@ -245,14 +359,23 @@ void Session::master_ended(std::string error_text, int exit_status) {
 	const bool was_up = master_up_;
 	master_up_ = false;
 	bridge_->set_shell(nullptr);
+	windows_.reset();
 	shell_.reset();
+	list_probe_.reset();
 	const std::string reason = was_up ? dropped_sentence(account_.address, error_text)
 		: ssh_failure(error_text, account_.address, exit_status);
 	if (account_.connection == Connection::ssh) {
 		end(reason, true);
 		return;
 	}
-	clipboard_note_ = "No clipboard: " + reason;
+	if (showing_ != Showing::screen) {
+		fall_back(std::format("no window list{}: {}", account_.clipboard ? " and no clipboard" : "", reason));
+		return;
+	}
+	if (account_.clipboard) {
+		clipboard_note_ = "No clipboard: " + reason;
+	}
+	settle_scale();
 	if (connected_) {
 		state_.connected(note());
 	}
@@ -275,6 +398,50 @@ void Session::session_created(std::string_view id) {
 		std::fprintf(stderr, "wayland-canvas-remote: %s: cannot keep the session id in %s\n",
 			account_.id.c_str(), session_id_path(account_.id).c_str());
 	}
+}
+
+void Session::windows_scale(int scale) {
+	set_screen_scale(scale);
+	scale_settled_ = true;
+}
+
+// The screen's window, when there is one, goes with the Mac's windows coming.
+void Session::windows_shown() {
+	if (ending_) {
+		return;
+	}
+	showing_ = Showing::windows;
+	window_.reset();
+	connected_ = true;
+	state_.connected(note());
+}
+
+void Session::windows_locked() {
+	if (ending_) {
+		return;
+	}
+	showing_ = Showing::locked;
+	show_screen();
+}
+
+void Session::windows_lost(std::string why) {
+	fall_back(std::move(why));
+}
+
+// The notification does not wait for anything: there is nothing to do when it is shown.
+void Session::close_refused(std::string sentence) {
+	if (ending_) {
+		return;
+	}
+	notifier_.send(account_.name, std::move(sentence), [] {});
+}
+
+void Session::remote_keyboard_entered() {
+	bridge_->keyboard_entered();
+}
+
+void Session::remote_keyboard_left() {
+	bridge_->keyboard_left();
 }
 
 } // namespace remote

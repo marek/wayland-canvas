@@ -1,7 +1,7 @@
 // Arguments: pid, window id.
 function closeWindow(pid, id) {
 	const found = find(pid, id)
-	if (found === null) {
+	if (found === null || !found.onscreen) {
 		return `no window ${id} of pid ${pid} on screen`
 	}
 	const target = axWindow($.AXUIElementCreateApplication(pid), found)

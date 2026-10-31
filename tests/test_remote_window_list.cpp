@@ -5,6 +5,7 @@
 #include <array>
 #include <cstdint>
 #include <format>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -27,13 +28,23 @@ struct Spec {
 	std::string title;
 	Rect bounds;
 	int layer = layer::normal;
+	// Absent leaves the member out of the line, as most fixtures do.
+	std::optional<bool> onscreen = std::nullopt;
 };
 
 std::string window_json(const Spec &spec) {
+	const std::string onscreen = spec.onscreen.has_value()
+		? std::format(R"(, "onscreen": {})", *spec.onscreen) : std::string();
 	return std::format(R"({{"id": {}, "pid": {}, "app": "{}", "bundle": "{}", "title": "{}",
-		"x": {}, "y": {}, "width": {}, "height": {}, "layer": {}}})", spec.id, spec.pid,
+		"x": {}, "y": {}, "width": {}, "height": {}, "layer": {}{}}})", spec.id, spec.pid,
 		spec.app, spec.bundle, spec.title, spec.bounds.x, spec.bounds.y, spec.bounds.width,
-		spec.bounds.height, spec.layer);
+		spec.bounds.height, spec.layer, onscreen);
+}
+
+// A window the Mac lists after the on-screen ones: minimized, of a hidden app or on another Space.
+Spec off_screen(Spec spec) {
+	spec.onscreen = false;
+	return spec;
 }
 
 constexpr std::string_view one_display =
@@ -213,7 +224,7 @@ void test_malformed_lines() {
 
 // One window with `member` replaced by `text`, refused.
 std::string window_refusal(std::string_view member, std::string_view text) {
-	std::string json = window_json({7, 3, "App", "b", "T", {1, 2, 3, 4}});
+	std::string json = window_json({7, 3, "App", "b", "T", {1, 2, 3, 4}, layer::normal, true});
 	const std::string key = std::format("\"{}\": ", member);
 	const std::size_t at = json.find(key);
 	check(at != std::string::npos, std::format("{} is a member", member));
@@ -244,6 +255,41 @@ void test_malformed_windows() {
 	check(window_refusal("height", "-0.5") == "window 1: has a negative size");
 	check(window_refusal("layer", "1.5") == "window 1: \"layer\" must be a whole number");
 	check(window_refusal("layer", "2147483648").starts_with("window 1: \"layer\" must be from "));
+}
+
+void test_onscreen_may_be_left_out() {
+	const Spec absent{1, 7, "A", "", "", {0, 0, 100, 100}};
+	Spec shown = absent;
+	shown.id = 2;
+	shown.onscreen = true;
+	const Spec away = off_screen({3, 7, "A", "", "", {0, 0, 100, 100}});
+	check(window_json(absent).find("onscreen") == std::string::npos, "the fixture leaves it out");
+	const WindowList list = parsed(line_of({absent, shown, away}));
+	check(list.windows.size() == 3);
+	if (list.windows.size() != 3) {
+		return;
+	}
+	check(list.windows[0].onscreen, "left out says on screen");
+	check(list.windows[1].onscreen);
+	check(!list.windows[2].onscreen);
+	check(Window{}.onscreen);
+}
+
+void test_a_non_boolean_onscreen_is_refused() {
+	for (const std::string_view text : {"\"false\"", "\"true\"", "0", "1", "null", "[]", "{}"}) {
+		check(window_refusal("onscreen", text) == "window 1: \"onscreen\" must be true or false",
+			std::format("onscreen {}", text));
+	}
+}
+
+void test_a_wrong_onscreen_applies_nothing() {
+	// the second window's flag is wrong; the first is not returned
+	const std::string good = window_json(off_screen({1, 1, "A", "", "", {0, 0, 1, 1}}));
+	std::string bad = window_json({2, 1, "A", "", "", {0, 0, 1, 1}, layer::normal, true});
+	bad.replace(bad.rfind("true"), 4, "\"no\"");
+	const std::string reason = refusal(std::format(
+		R"({{"displays": [], "windows": [{}, {}], "front": 1, "locked": false}})", good, bad));
+	check(reason == "window 2: \"onscreen\" must be true or false", reason);
 }
 
 void test_a_window_listed_twice() {
@@ -479,6 +525,93 @@ void test_the_lock_screens_layers_are_left_out_when_not_locked() {
 	check(!result.locked && result.windows.size() == 11);
 }
 
+void test_an_off_screen_window_is_hidden_and_none_of_the_rest() {
+	std::vector<Spec> specs = measured_windows();
+	specs.push_back(off_screen({201, 401, "Safari", "com.apple.Safari", "Minimized",
+		{0, 0, 500, 400}}));
+	specs.push_back(off_screen({202, 410, "Pages", "com.apple.iWork.Pages", "Other Space",
+		{10, 10, 500, 400}}));
+	const WindowList list = parsed(line_of(specs));
+	const Classification result = classify(list);
+	const Classification before = classified(measured_windows());
+	check(ids_of(list, result.hidden) == std::vector<std::int64_t>({201, 202}));
+	check(before.hidden.empty());
+	check(result.windows == before.windows);
+	check(result.popups.size() == 1 && before.popups.size() == 1);
+	check(result.menu_bar.has_value() && before.menu_bar.has_value());
+	if (result.menu_bar.has_value() && before.menu_bar.has_value()) {
+		check(result.menu_bar->bounds == before.menu_bar->bounds);
+		check(result.menu_bar->windows == before.menu_bar->windows);
+	}
+}
+
+void test_an_off_screen_window_of_another_layer_is_left_out() {
+	// a bar, a status item, a menu or a tooltip that is off screen is none of them
+	const std::vector<Spec> specs{
+		{700, 150, "Window Server", "", "Menubar", {0, 0, 1680, 24}, layer::menu_bar},
+		off_screen({901, 7, "Item", "", "", {1660, 0, 40, 24}, layer::status_item}),
+		off_screen({902, 150, "Window Server", "", "", {1660, 0, 40, 24}, layer::menu_bar}),
+		off_screen({903, 7, "A", "", "", {5, 5, 50, 20}, layer::popup_menu}),
+		off_screen({904, 7, "A", "", "", {5, 5, 50, 20}, layer::tooltip}),
+		off_screen({905, 17, "loginwindow", "", "", {0, 0, 1680, 1050}, layer::login_window}),
+		off_screen({906, 7, "A", "", "", {0, 0, 100, 100}, 3}),
+	};
+	const Classification result = classified(specs);
+	check(result.windows.empty() && result.hidden.empty() && result.popups.empty());
+	check(result.menu_bar.has_value());
+	if (result.menu_bar.has_value()) {
+		check(result.menu_bar->bounds == Rect{0, 0, 1680, 24});
+		check(result.menu_bar->windows.size() == 1 && result.menu_bar->windows[0] == 0);
+	}
+}
+
+void test_an_off_screen_window_that_would_be_none_on_screen_is_not_hidden() {
+	const std::vector<Spec> specs{
+		{1, 7, "A", "", "A", {0, 0, 100, 100}},
+		off_screen({120, 90, "Dock", "com.apple.dock", "Dock", {0, 1000, 1680, 50}}),
+		off_screen({121, 91, "Dock", "", "", {0, 0, 10, 10}}),
+		off_screen({122, 150, "Window Server", "", "Desktop", {0, 0, 1680, 1050}}),
+		off_screen({123, 7, "A", "", "", {0, 0, 0, 100}}),
+		off_screen({124, 7, "A", "", "", {0, 0, 100, 0}}),
+		off_screen({2, 7, "A", "", "B", {0, 0, 100, 100}}),
+	};
+	const WindowList list = parsed(line_of(specs));
+	const Classification result = classify(list);
+	check(ids_of(list, result.windows) == std::vector<std::int64_t>({1}));
+	check(ids_of(list, result.hidden) == std::vector<std::int64_t>({2}));
+}
+
+void test_an_off_screen_window_is_no_popup_parent() {
+	// the on-screen window is the parent, though an off-screen one of its app is listed first
+	const std::vector<Spec> shown{
+		{900, 401, "Safari", "", "", {5, 5, 50, 20}, layer::popup_menu},
+		off_screen({5, 401, "Safari", "", "Old", {0, 0, 100, 100}}),
+		{1, 401, "Safari", "", "S", {0, 0, 100, 100}},
+	};
+	const WindowList shown_list = parsed(line_of(shown));
+	const Classification with_window = classify(shown_list);
+	check(with_window.popups.size() == 1 && parent_of(shown_list, with_window, 900) == 1);
+	// with none of its app's windows on screen the menu hangs from the menu bar
+	const std::vector<Spec> away{
+		{900, 401, "Safari", "", "", {5, 5, 50, 20}, layer::popup_menu},
+		{700, 150, "Window Server", "", "Menubar", {0, 0, 1680, 24}, layer::menu_bar},
+		off_screen({5, 401, "Safari", "", "Old", {0, 0, 100, 100}}),
+	};
+	const WindowList away_list = parsed(line_of(away));
+	const Classification without_window = classify(away_list);
+	check(without_window.popups.size() == 1 && parent_of(away_list, without_window, 900) == 700);
+	check(ids_of(away_list, without_window.hidden) == std::vector<std::int64_t>({5}));
+}
+
+void test_locked_leaves_nothing_hidden() {
+	std::vector<Spec> specs = locked_windows();
+	specs.push_back(off_screen({201, 401, "Safari", "com.apple.Safari", "Minimized",
+		{0, 0, 500, 400}}));
+	const Classification locked = classify(parsed(line_of(specs, 17, true)));
+	check(locked.locked && locked.hidden.empty() && locked.windows.empty());
+	check(classify(parsed(line_of(specs, 17, false))).hidden.size() == 1);
+}
+
 void test_layer_constants() {
 	check(layer::normal == 0 && layer::menu_bar == 24 && layer::status_item == 25
 		&& layer::popup_menu == 101);
@@ -524,6 +657,8 @@ void test_scripts_use_what_was_measured() {
 	check(has(Script::window_list, "CGSessionCopyCurrentDictionary"));
 	check(has(Script::window_list, "fileHandleWithStandardOutput"));
 	check(has(Script::window_list, "delay("));
+	check(has(Script::raise, accessibility_refusal) && has(Script::close, accessibility_refusal)
+		&& has(Script::resize, accessibility_refusal), "the refusal the session recognises is the scripts'");
 	check(has(Script::raise, "AXRaise") && has(Script::raise, "AXFrontmost")
 		&& has(Script::raise, "activateWithOptions"));
 	check(has(Script::close, "AXCloseButton") && has(Script::close, "AXPress"));
@@ -538,6 +673,18 @@ void test_scripts_use_what_was_measured() {
 	// the icon is drawn in memory: no file is written, and sips is not run
 	check(!has(Script::app_icon, "sips") && !has(Script::app_icon, "writeToFile")
 		&& !has(Script::app_icon, "NSTask") && !has(Script::app_icon, "createFileAtPath"));
+}
+
+void test_the_scripts_list_and_raise_off_screen_windows() {
+	const auto has = [](Script script, std::string_view text) {
+		return script_source(script).find(text) != std::string::npos;
+	};
+	check(has(Script::window_list, "kCGWindowListOptionAll")
+		&& has(Script::window_list, "activationPolicy")
+		&& has(Script::window_list, "const MIN_OFFSCREEN_POINTS = 40"));
+	check(has(Script::raise, "unhide") && has(Script::raise, "AXMinimized"));
+	check(!has(Script::close, "unhide") && !has(Script::resize, "unhide")
+		&& !has(Script::window_list, "unhide"));
 }
 
 void test_commands() {
@@ -559,6 +706,48 @@ void test_commands() {
 	check(icon.input == script_source(Script::app_icon));
 	check(app_icon_by_pid_command(321, sizes).line == "osascript -l JavaScript - pid 321 32 64 128");
 	check(app_icon_by_bundle_command("it's", sizes).line == R"(osascript -l JavaScript - bundle 'it'\''s' 32 64 128)");
+}
+
+void test_commands_through_sudo() {
+	// the password is the first line of standard input, ahead of the script, and in no argument
+	constexpr std::string_view sudo =
+		"sudo -S -p '' launchctl asuser \"$(id -u)\" osascript -l JavaScript -";
+	const std::string password = "p@ss word'\"$1";
+	const auto shown = [&](const Command &command, Script script, std::string_view arguments) {
+		const std::string name(script_name(script));
+		check(command.line == std::format("{}{}", sudo, arguments),
+			std::format("{}: {}", name, command.line));
+		check(command.line.find(password) == std::string::npos, name + " keeps the password out");
+		check(command.input == std::format("{}\n{}", password, script_source(script)),
+			name + " input");
+		const std::string text = command.input.substr(password.size() + 1);
+		check(text.starts_with(std::format("{}{}\n", marker_prefix, name)), name + " marker first");
+	};
+	shown(window_list_command(password), Script::window_list, "");
+	shown(raise_command(400, 101, password), Script::raise, " 400 101");
+	shown(close_command(400, 4000000000, password), Script::close, " 400 4000000000");
+	shown(resize_command(400, 101, 640, 480, password), Script::resize, " 400 101 640 480");
+}
+
+void test_an_empty_password_runs_the_script_in_the_ssh_session() {
+	const std::vector<Command> commands{
+		window_list_command(""),
+		raise_command(400, 101, ""),
+		close_command(400, 101, ""),
+		resize_command(400, 101, 640, 480, ""),
+	};
+	const std::vector<Script> scripts{Script::window_list, Script::raise, Script::close,
+		Script::resize};
+	check(commands.size() == scripts.size());
+	for (std::size_t i = 0; i < commands.size() && i < scripts.size(); i++) {
+		check(commands[i].line.starts_with("osascript -l JavaScript -"), commands[i].line);
+		check(!commands[i].line.contains("sudo"), commands[i].line);
+		check(commands[i].input == script_source(scripts[i]), std::string(script_name(scripts[i])));
+	}
+	check(commands.size() == 4 && commands[1].line == "osascript -l JavaScript - 400 101"
+		&& commands[3].line == "osascript -l JavaScript - 400 101 640 480");
+	check(window_list_command("").line == window_list_command().line
+		&& raise_command(400, 101, "").input == raise_command(400, 101).input);
 }
 
 void test_replies() {
@@ -591,6 +780,9 @@ int main() {
 	test_nothing_is_half_applied();
 	test_malformed_lines();
 	test_malformed_windows();
+	test_onscreen_may_be_left_out();
+	test_a_non_boolean_onscreen_is_refused();
+	test_a_wrong_onscreen_applies_nothing();
 	test_a_window_listed_twice();
 	test_malformed_displays();
 	test_ordinary_windows_are_windows();
@@ -611,11 +803,19 @@ int main() {
 	test_popups_keep_their_order();
 	test_locked_is_one_screen();
 	test_the_lock_screens_layers_are_left_out_when_not_locked();
+	test_an_off_screen_window_is_hidden_and_none_of_the_rest();
+	test_an_off_screen_window_of_another_layer_is_left_out();
+	test_an_off_screen_window_that_would_be_none_on_screen_is_not_hidden();
+	test_an_off_screen_window_is_no_popup_parent();
+	test_locked_leaves_nothing_hidden();
 	test_layer_constants();
 	test_rects();
 	test_scripts_carry_their_name();
 	test_scripts_use_what_was_measured();
+	test_the_scripts_list_and_raise_off_screen_windows();
 	test_commands();
+	test_commands_through_sudo();
+	test_an_empty_password_runs_the_script_in_the_ssh_session();
 	test_replies();
 	return unit::summary();
 }

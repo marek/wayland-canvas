@@ -81,11 +81,14 @@ struct Window {
 	std::string title;
 	Rect bounds;
 	int layer = layer::normal;
+	// On the Mac's on-screen list. A window minimized to the Dock, of a hidden app or on another
+	// Space is not, and the list gives it after every on-screen window.
+	bool onscreen = true;
 };
 
 struct WindowList {
 	std::vector<Display> displays;
-	// Every on-screen window, front to back.
+	// Every on-screen window front to back, then the off-screen ones.
 	std::vector<Window> windows;
 	// The pid of the frontmost app; 0 when none has a window.
 	int front = 0;
@@ -99,7 +102,8 @@ struct Refused {
 
 // Reads one line of the script's output. A line that is not JSON, lacks a member or holds one of
 // the wrong kind, or lists a window or a display twice is refused with the first thing wrong
-// and yields nothing, so a list is never half-applied.
+// and yields nothing, so a list is never half-applied. A window's `onscreen` is the one member
+// that may be left out: it then says true.
 std::expected<WindowList, Refused> parse_window_list(std::string_view line);
 
 } // namespace remote::mac

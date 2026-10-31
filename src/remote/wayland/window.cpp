@@ -23,6 +23,12 @@ const xdg_toplevel_listener Window::toplevel_listener = {
 	.wm_capabilities = [](void *, xdg_toplevel *, wl_array *) {},
 };
 
+// An activation request: the compositor's token for it is a callback away.
+struct Window::TokenRequest {
+	Window *window = nullptr;
+	ActivationTokenPtr token;
+};
+
 Window::Window(Display &display, Role role, WindowEvents &events, const Identity &identity) :
 	display_(display), role_(role), events_(events),
 	surface_(wl_compositor_create_surface(display.globals().compositor)),
@@ -79,6 +85,43 @@ void Window::set_fullscreen(bool fullscreen) {
 		return;
 	}
 	xdg_toplevel_unset_fullscreen(toplevel_.get());
+}
+
+void Window::set_minimized() {
+	xdg_toplevel_set_minimized(toplevel_.get());
+}
+
+void Window::activate(std::uint32_t serial) {
+	xdg_activation_v1 *manager = display_.globals().activation;
+	if (manager == nullptr) {
+		return;
+	}
+	static const xdg_activation_token_v1_listener listener = {
+		.done = [](void *data, xdg_activation_token_v1 *, const char *token) {
+			const auto *request = static_cast<const TokenRequest *>(data);
+			request->window->token_done(request, token);
+		},
+	};
+	tokens_.push_back(std::make_unique<TokenRequest>());
+	TokenRequest &request = *tokens_.back();
+	request.window = this;
+	request.token.reset(xdg_activation_v1_get_activation_token(manager));
+	xdg_activation_token_v1_add_listener(request.token.get(), &listener, &request);
+	xdg_activation_token_v1_set_serial(request.token.get(), serial, display_.globals().seat);
+	xdg_activation_token_v1_commit(request.token.get());
+}
+
+void Window::token_done(const TokenRequest *request, const char *token) {
+	xdg_activation_v1_activate(display_.globals().activation, token, surface_.get());
+	std::erase_if(tokens_, [request](const std::unique_ptr<TokenRequest> &held) {
+		return held.get() == request;
+	});
+}
+
+void Window::keep_natural_size() {
+	natural_ = true;
+	configured_size_ = {};
+	present();
 }
 
 bool Window::set_icon(std::span<const Icon> icons) {
@@ -138,7 +181,12 @@ void Window::configure_toplevel(Size size, const wl_array *states) {
 void Window::configure_surface(std::uint32_t serial) {
 	xdg_surface_ack_configure(xdg_.get(), serial);
 	configured_ = true;
-	configured_size_ = pending_.size;
+	// the compositor's size is repeated by every later configure: only a new one overrides
+	if (pending_.size != compositor_size_) {
+		natural_ = false;
+	}
+	compositor_size_ = pending_.size;
+	configured_size_ = natural_ ? Size{} : pending_.size;
 	present();
 	events_.configure(pending_);
 }

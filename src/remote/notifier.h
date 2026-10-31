@@ -3,6 +3,7 @@
 #include <gio/gio.h>
 
 #include <functional>
+#include <list>
 #include <string>
 
 #include "core/handle.h"
@@ -22,17 +23,25 @@ public:
 	Notifier &operator=(const Notifier &) = delete;
 
 	// Sends one notification. `done` runs once, from the main loop, when it has been handed to the
-	// server, when that failed, or after a couple of seconds, whichever comes first.
+	// server, when that failed, or after a couple of seconds, whichever comes first. Sends may
+	// overlap: each has its own `done`.
 	void send(std::string summary, std::string body, std::function<void()> done);
 
 private:
-	void call(GDBusConnection *bus, const std::string &summary, const std::string &body);
-	void finish();
+	// One notification on its way.
+	struct Send {
+		std::function<void()> done;
+		Timer timeout;
+		Handle<GDBusConnection, g_object_unref> bus;
+		bool finished = false;
+	};
+
+	void call(Send &send, const std::string &summary, const std::string &body);
+	void finish(Send &send);
 
 	Handle<GCancellable, g_object_unref> cancel_;
-	Handle<GDBusConnection, g_object_unref> bus_;
-	std::function<void()> done_;
-	Timer timeout_;
+	// The finished ones go at the next send: a timeout runs inside its own Timer
+	std::list<Send> sending_;
 	Lifetime life_;
 };
 

@@ -22,6 +22,8 @@ namespace harness {
 // form) in the scratch directory as <name>.png. grim runs beside the
 // compositor, so the driver holds the next step back until it has exited.
 void shot(std::string_view name, std::string_view geometry = {});
+// The same with the pointer's image drawn in (`grim -c`), which a shot leaves out.
+void shot_with_cursor(std::string_view name);
 // The same of one window, named by its ext-foreign-toplevel identifier
 // (`grim -T`).
 void shot_toplevel(std::string_view name, std::string_view identifier);
@@ -96,6 +98,11 @@ std::optional<Image> read_shot(std::string_view name);
 // budget is spent as any wait's is (steps.h), and then the checks that
 // follow report what the screen showed.
 std::optional<Result> shot_until(std::string_view name,
+	const std::function<bool(const Image &)> &ready, Wait wait = {},
+	std::source_location where = std::source_location::current());
+
+// shot_until, with the pointer's image drawn into each shot.
+std::optional<Result> shot_with_cursor_until(std::string_view name,
 	const std::function<bool(const Image &)> &ready, Wait wait = {},
 	std::source_location where = std::source_location::current());
 

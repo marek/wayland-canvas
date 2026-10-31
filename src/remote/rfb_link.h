@@ -32,6 +32,8 @@ public:
 
 	void pointer(const RemotePointer &pointer) override;
 	void key(RemoteKey key) override;
+	// The screen as the RFB client last left it.
+	const rfb::Framebuffer &screen() const { return client_.screen(); }
 
 private:
 	void received(std::span<const std::uint8_t> bytes) override;

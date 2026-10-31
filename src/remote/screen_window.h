@@ -4,12 +4,12 @@
 #include <string_view>
 #include <vector>
 
-#include "remote/key_mapper.h"
 #include "remote/pointer_mapper.h"
 #include "remote/remote_input.h"
 #include "remote/rfb/client.h"
-#include "remote/wayland/display.h"
+#include "remote/surface_input.h"
 #include "remote/wayland/window.h"
+#include "remote/window_identity.h"
 
 namespace remote {
 
@@ -28,8 +28,9 @@ public:
 // window that was open on a desktop with others a desktop of its own.
 class ScreenWindow : public wl::WindowEvents {
 public:
-	ScreenWindow(wl::Display &display, const wl::Identity &identity, Keys keys, RemoteInput &input,
-		ScreenEvents &events);
+	// `scale` is the density the screen is drawn at: the Mac's main display's.
+	ScreenWindow(wl::Display &display, const wl::Identity &identity, int scale, Keys keys,
+		RemoteInput &input, ScreenEvents &events);
 
 	// Shows the screen; `damage` is what changed since the last call, empty for all of it.
 	void show(const rfb::Framebuffer &screen, std::span<const rfb::Rect> damage);
@@ -47,12 +48,11 @@ public:
 
 private:
 	PointerView view() const;
-	void send_pointer(const RemotePointer &pointer) { input_.pointer(pointer); }
 
-	RemoteInput &input_;
+	int scale_;
 	ScreenEvents &events_;
-	KeyMapper key_mapper_;
 	PointerMapper pointer_mapper_;
+	SurfaceInput input_;
 	wl::Window window_;
 	std::vector<wl::Rect> damage_;
 	int screen_width_ = 0, screen_height_ = 0;

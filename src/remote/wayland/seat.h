@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <memory>
 #include "remote/wayland/cursor_image.h"
@@ -25,6 +26,14 @@ public:
 	// The serial of the latest event that can start something: a grab, a selection.
 	std::uint32_t last_serial() const { return serial_; }
 	void note_serial(std::uint32_t serial) { serial_ = serial; }
+	// The serial of the latest pointer button press, when it came within `within` of now; else 0.
+	std::uint32_t recent_press_serial(std::chrono::milliseconds within) const {
+		return std::chrono::steady_clock::now() - press_time_ <= within ? press_serial_ : 0;
+	}
+	void note_press(std::uint32_t serial) {
+		press_serial_ = serial;
+		press_time_ = std::chrono::steady_clock::now();
+	}
 
 private:
 	static const wl_seat_listener listener;
@@ -37,6 +46,8 @@ private:
 	std::unique_ptr<Pointer> pointer_;
 	std::unique_ptr<Keyboard> keyboard_;
 	std::uint32_t serial_ = 0;
+	std::uint32_t press_serial_ = 0;
+	std::chrono::steady_clock::time_point press_time_;
 };
 
 } // namespace remote::wl

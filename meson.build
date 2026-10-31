@@ -118,6 +118,7 @@ foreach xml : [
 	wl_protocol_dir / 'staging/security-context/security-context-v1.xml',
 	wl_protocol_dir / 'unstable/text-input/text-input-unstable-v3.xml',
 	wl_protocol_dir / 'staging/xdg-toplevel-icon/xdg-toplevel-icon-v1.xml',
+	wl_protocol_dir / 'staging/xdg-activation/xdg-activation-v1.xml',
 	'protocols/input-method-unstable-v2.xml',
 	'protocols/wlr-foreign-toplevel-management-unstable-v1.xml',
 	'protocols/wlr-gamma-control-unstable-v1.xml',
@@ -414,6 +415,24 @@ remote_mac_lib = static_library(
 	dependencies: [glib, gio, json_glib],
 )
 
+# What a session decides about a Mac's windows one by one, with no glib and no Wayland: the
+# arithmetic on pixel areas, each window's picture cut from the screen, what the compositor is
+# told a window is, the input held until a window is in front, and which windows are minimized
+# while the Mac has them off its screen. They read the window list's and the RFB client's value
+# types, and link neither.
+remote_windows_lib = static_library(
+	'canvas-remote-windows',
+	'src/remote/input_hold.cpp',
+	'src/remote/off_screen_windows.cpp',
+	'src/remote/pixel_journal.cpp',
+	'src/remote/pixel_regions.cpp',
+	'src/remote/popup_stacks.cpp',
+	'src/remote/window_cut.cpp',
+	'src/remote/window_identity.cpp',
+	include_directories: src_inc,
+	dependencies: [xkbcommon],
+)
+
 # The session's and the check's parts that touch glib and the network but no Wayland: the ssh they
 # run, its tunnel and commands, the Mac's address, the login and the window list as the check
 # reads them, the notification and the state file's keeper.
@@ -425,6 +444,7 @@ remote_session_lib = static_library(
 	'src/remote/children.cpp',
 	'src/remote/line_command.cpp',
 	'src/remote/login_probe.cpp',
+	'src/remote/mac_commands.cpp',
 	'src/remote/mac_shell.cpp',
 	'src/remote/notifier.cpp',
 	'src/remote/own_address.cpp',
@@ -449,12 +469,18 @@ remote_session_lib = static_library(
 wayland_canvas_remote = executable(
 	'wayland-canvas-remote',
 	'src/remote/clipboard_bridge.cpp',
+	'src/remote/mac_popups.cpp',
+	'src/remote/mac_windows.cpp',
 	'src/remote/main.cpp',
+	'src/remote/popup_place.cpp',
+	'src/remote/remote_popup.cpp',
+	'src/remote/remote_window.cpp',
 	'src/remote/screen_window.cpp',
 	'src/remote/session.cpp',
+	'src/remote/surface_input.cpp',
 	client_protocols,
 	include_directories: src_inc,
-	link_with: [remote_session_lib, remote_wl_lib, remote_rfb_lib, remote_lib, fs_lib],
+	link_with: [remote_session_lib, remote_windows_lib, remote_wl_lib, remote_rfb_lib, remote_lib, fs_lib],
 	dependencies: [glib, gio, json_glib, libcrypto, libsecret, wayland_client, xkbcommon, zlib],
 	install: true,
 )
@@ -703,6 +729,10 @@ unit_tests = {
 		'link_with': remote_session_lib,
 		'dependencies': [glib, gio],
 	},
+	'remote-mac-commands': {
+		'link_with': remote_session_lib,
+		'dependencies': [glib, gio],
+	},
 	'remote-line-command': {
 		'link_with': remote_session_lib,
 		'dependencies': [glib, gio],
@@ -779,6 +809,23 @@ unit_tests = {
 		'dependencies': [glib, gio, json_glib],
 	},
 	'remote-wayland': {'link_with': remote_wl_lib},
+	'remote-popup-place': {
+		'sources': 'src/remote/popup_place.cpp',
+		'link_with': remote_wl_lib,
+	},
+	'remote-regions': {'link_with': remote_windows_lib},
+	'remote-identity': {'link_with': remote_windows_lib},
+	'remote-input-hold': {'link_with': remote_windows_lib},
+	'remote-off-screen': {'link_with': remote_windows_lib},
+	'remote-pixel-journal': {'link_with': remote_windows_lib},
+	'remote-popup-stacks': {
+		'link_with': [remote_windows_lib, remote_mac_lib],
+		'dependencies': [glib, gio, json_glib],
+	},
+	'remote-window-cut': {
+		'link_with': [remote_windows_lib, remote_mac_lib],
+		'dependencies': [glib, gio, json_glib],
+	},
 }
 foreach name, unit : unit_tests
 	test(
@@ -811,7 +858,9 @@ harness_lib = static_library(
 		'tests/harness/files.cpp',
 		'tests/harness/image.cpp',
 		'tests/harness/layout.cpp',
+		'tests/harness/mac_log.cpp',
 		'tests/harness/run.cpp',
+		'tests/harness/selection.cpp',
 		'tests/harness/steps.cpp',
 	),
 	protocol_headers,
@@ -952,6 +1001,9 @@ scenarios = ['gestures', 'input',
 	'remotescreen',
 	'remoterestore',
 	'remotepagelive',
+	'remotewindows',
+	'remotepopups',
+	'remoteoffscreen',
 	'remotecheck',
 	# adds the capture core, the capture protocols and the portal; skips its
 	# portal phase itself when the tooling is missing
@@ -963,7 +1015,7 @@ shell_scenarios = {'bar': [], 'session': ['notify-send']}
 bus_scenarios = ['lid', 'shutdown']
 # The session program and its check against the stand-in Mac, Secret Service and notification
 # server: they need a dbus-daemon and what the stand-ins need of the system python.
-remote_scenarios = ['remotescreen', 'remoterestore', 'remotepagelive', 'remotecheck']
+remote_scenarios = ['remotescreen', 'remotewindows', 'remotepopups', 'remoteoffscreen', 'remoterestore', 'remotepagelive', 'remotecheck']
 # The ones that run the real shell, for the plugin that reconnects and the page that connects.
 remote_shell_scenarios = ['remoterestore', 'remotepagelive']
 remote_scenario_lacks = remote_keyring_lacks
@@ -1351,7 +1403,7 @@ if runnable.length() > 0
 			scenario_sources,
 			protocol_headers,
 			include_directories: [src_inc, harness_inc],
-			link_with: ['remotescreen', 'remoterestore', 'remotepagelive'].contains(scenario) ? [harness_lib, core_lib, remote_lib] : [harness_lib, core_lib],
+			link_with: ['remotescreen', 'remotewindows', 'remotepopups', 'remoteoffscreen', 'remoterestore', 'remotepagelive'].contains(scenario) ? [harness_lib, core_lib, remote_lib] : [harness_lib, core_lib],
 			dependencies: core_deps,
 		)
 		# Scenarios run side by side: each has its own display, control
@@ -1362,8 +1414,10 @@ if runnable.length() > 0
 			needs_built = remote_scenarios.contains(scenario) ? [wayland_canvas_remote, connect_redirect] : []
 			# session waits for the wall clock's next minute (the lock's clock),
 			# so it gets the bar phases' time on a loaded machine
-			test(scenario, exe, suite: 'scenarios', depends: needs_built,
-				timeout: scenario == 'session' ? 300 : 180, env: scenario_env)
+			# remotepopups (the Mac's menus and tooltips as popups) and remoteoffscreen (its windows
+			# that leave its screen) are variants of remotewindows
+			test({'remotepopups': 'remotewindows-popups', 'remoteoffscreen': 'remotewindows-offscreen'}.get(scenario, scenario), exe, suite: 'scenarios',
+				depends: needs_built, timeout: scenario == 'session' ? 300 : 180, env: scenario_env)
 			# savedstate also runs the way a nested or headless compositor
 			# does, which owns no session files
 			if scenario == 'savedstate'
@@ -1386,6 +1440,15 @@ if runnable.length() > 0
 			if scenario == 'remotepagelive'
 				test('remotepagelive-failures', exe, args: ['failures'], suite: 'scenarios',
 					depends: needs_built, timeout: 180, env: scenario_env)
+			endif
+			# remotewindows is the Mac's windows one by one; its variants are a Retina Mac on an
+			# output of scale 2, the ways the windows are out of reach, and what the user does to
+			# a window: clicks, keys, scroll, closing, sizing, the clipboard and the cursor
+			if scenario == 'remotewindows'
+				foreach variant : ['scale2', 'fallbacks', 'input']
+					test('remotewindows-' + variant, exe, args: [variant], suite: 'scenarios',
+						depends: needs_built, timeout: 180, env: scenario_env)
+				endforeach
 			endif
 			# restorecanvas runs with both screens, with one of them, and with
 			# no session file

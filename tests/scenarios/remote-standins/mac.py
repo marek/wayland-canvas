@@ -200,16 +200,17 @@ def parse_world(raw):
     for entry in typed(raw, "windows", list, []):
         if not isinstance(entry, dict):
             raise ValueError("a window is not an object")
-        windows.append(
-            Window(
-                typed(entry, "id", int, 0),
-                typed(entry, "x", (int, float), 0),
-                typed(entry, "y", (int, float), 0),
-                typed(entry, "width", (int, float), 0),
-                typed(entry, "height", (int, float), 0),
-                parse_color(entry.get("color", "#808080")),
-            )
+        window = Window(
+            typed(entry, "id", int, 0),
+            typed(entry, "x", (int, float), 0),
+            typed(entry, "y", (int, float), 0),
+            typed(entry, "width", (int, float), 0),
+            typed(entry, "height", (int, float), 0),
+            parse_color(entry.get("color", "#808080")),
         )
+        # a minimized window is in the Dock, not on the screen
+        if not typed(entry, "minimized", bool, False):
+            windows.append(window)
     cut_text = raw.get("cut-text")
     if cut_text is not None and not isinstance(cut_text, str):
         raise ValueError("cut-text must be text or null")

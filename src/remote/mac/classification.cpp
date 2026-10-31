@@ -7,7 +7,7 @@ namespace remote::mac {
 
 namespace {
 
-enum class Fate { window, popup, menu_bar, status_item, left_out };
+enum class Fate { window, hidden, popup, menu_bar, status_item, left_out };
 
 constexpr std::string_view dock_app = "Dock";
 constexpr std::string_view dock_bundle = "com.apple.dock";
@@ -18,13 +18,23 @@ bool owned_by_system(const Window &window) {
 		|| window.app == window_server_app;
 }
 
+// What a layer 0 window or a menu needs to be kept: an area, and an owner that is neither the
+// Dock nor the Window Server.
+bool kept(const Window &window) {
+	return !owned_by_system(window) && !window.bounds.empty();
+}
+
 Fate fate_of(const Window &window) {
+	// off screen, a window is no more than one that would be a window on screen
+	if (!window.onscreen) {
+		return window.layer == layer::normal && kept(window) ? Fate::hidden : Fate::left_out;
+	}
 	switch (window.layer) {
 	case layer::normal:
-		return owned_by_system(window) || window.bounds.empty() ? Fate::left_out : Fate::window;
+		return kept(window) ? Fate::window : Fate::left_out;
 	case layer::popup_menu:
 	case layer::tooltip:
-		return owned_by_system(window) || window.bounds.empty() ? Fate::left_out : Fate::popup;
+		return kept(window) ? Fate::popup : Fate::left_out;
 	case layer::menu_bar:
 		return Fate::menu_bar;
 	case layer::status_item:
@@ -46,22 +56,31 @@ const Display *main_display(const WindowList &list) {
 // list puts a higher layer first, so the status items come before the bar they sit on.
 std::optional<MenuBar> menu_bar_of(const WindowList &list, const Display &display) {
 	std::optional<MenuBar> strip;
-	for (const Window &window : list.windows) {
+	for (std::size_t i = 0; i < list.windows.size(); i++) {
+		const Window &window = list.windows[i];
 		if (fate_of(window) != Fate::menu_bar || !window.bounds.intersects(display.bounds)) {
 			continue;
 		}
-		// the frontmost bar names the strip
-		strip = strip.has_value() ? MenuBar{strip->id, strip->bounds.united(window.bounds)}
-			: MenuBar{window.id, window.bounds};
+		if (!strip.has_value()) {
+			// the frontmost bar names the strip
+			strip = MenuBar{window.id, window.bounds, {}};
+		} else {
+			strip->bounds = strip->bounds.united(window.bounds);
+		}
+		strip->windows.push_back(i);
 	}
 	if (!strip.has_value()) {
 		return strip;
 	}
-	for (const Window &window : list.windows) {
+	for (std::size_t i = 0; i < list.windows.size(); i++) {
+		const Window &window = list.windows[i];
 		if (fate_of(window) == Fate::status_item && window.bounds.intersects(display.bounds)) {
 			strip->bounds = strip->bounds.united(window.bounds);
+			strip->windows.push_back(i);
 		}
 	}
+	// the bars and the items were gathered apart
+	std::ranges::sort(strip->windows);
 	return strip;
 }
 
@@ -74,8 +93,11 @@ Classification classify(const WindowList &list) {
 		return result;
 	}
 	for (std::size_t i = 0; i < list.windows.size(); i++) {
-		if (fate_of(list.windows[i]) == Fate::window) {
+		const Fate fate = fate_of(list.windows[i]);
+		if (fate == Fate::window) {
 			result.windows.push_back(i);
+		} else if (fate == Fate::hidden) {
+			result.hidden.push_back(i);
 		}
 	}
 	if (const Display *display = main_display(list); display != nullptr) {
@@ -86,8 +108,8 @@ Classification classify(const WindowList &list) {
 			continue;
 		}
 		const int pid = list.windows[i].pid;
-		const auto parent = std::ranges::find_if(result.windows, [&](std::size_t kept) {
-			return list.windows[kept].pid == pid;
+		const auto parent = std::ranges::find_if(result.windows, [&](std::size_t window) {
+			return list.windows[window].pid == pid;
 		});
 		if (parent != result.windows.end()) {
 			result.popups.push_back({i, list.windows[*parent].id});

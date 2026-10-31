@@ -2,8 +2,8 @@
 commands have changed in it.
 
 mac.py draws this and bin/ssh answers from it. The world file is the scenario's alone. A window
-raised, closed or resized over ssh is kept in a state file beside it, `<world>.state`, which
-`apply_state` lays over the world; README.md describes both.
+raised, restored, closed or resized over ssh is kept in a state file beside it,
+`<world>.state`, which `apply_state` lays over the world; README.md describes both.
 """
 
 import base64
@@ -26,6 +26,7 @@ MENUBAR_TITLE = "Menubar"
 
 ID_LIMIT = 0xFFFFFFFF
 PID_LIMIT = 0x7FFFFFFF
+DEFAULT_UID = 501
 
 # The icons the app-icon script draws: the sizes it takes, the alpha of the outermost ring of the
 # icon's square, and the cells a colourless icon's pattern has to a side.
@@ -82,7 +83,7 @@ def state_path(world_path):
 
 
 def read_state(world_path):
-    state = {"raised": [], "closed": [], "sizes": {}, "front": None}
+    state = {"raised": [], "closed": [], "restored": [], "sizes": {}, "front": None}
     try:
         with open(state_path(world_path), encoding="utf-8") as handle:
             stored = json.load(handle)
@@ -113,7 +114,8 @@ def log_path_file(world_path):
 
 def apply_state(raw, state):
     """The world with the state over it: closed windows gone, resized ones at their new size,
-    raised ones first among the windows of their layer, and the app a raise named in front."""
+    restored ones no longer minimized, raised ones first among the windows of their layer, and
+    the app a raise named in front."""
     if not isinstance(raw, dict):
         return raw
     entries = []
@@ -126,6 +128,8 @@ def apply_state(raw, state):
         size = state["sizes"].get(str(entry.get("id")))
         if size:
             entry["width"], entry["height"] = size["width"], size["height"]
+        if entry.get("id") in state["restored"]:
+            entry["minimized"] = False
     for window_id in reversed(state["raised"]):
         raise_first_of_layer(entries, window_id)
     result = dict(raw)
@@ -164,6 +168,7 @@ def window_entry(entry):
         "layer": typed(entry, "layer", int, 0),
         "resizable": typed(entry, "resizable", bool, True),
         "closable": typed(entry, "closable", bool, True),
+        "minimized": typed(entry, "minimized", bool, False),
         "icon": icon_color(entry),
     }
 
@@ -175,8 +180,8 @@ def icon_color(entry):
     return color
 
 
-def bounded(entry, key, limit):
-    value = typed(entry, key, int, 0)
+def bounded(entry, key, limit, default=0):
+    value = typed(entry, key, int, default)
     if not 0 <= value <= limit:
         raise ValueError(f"{key} must be from 0 to {limit}")
     return value
@@ -259,23 +264,30 @@ LINE_WINDOW_KEYS = ("id", "pid", "app", "bundle", "title", "x", "y", "width", "h
 
 
 def mac_list(raw):
-    """What the Mac's window-list script reads in `raw`: its displays, its windows front to back,
-    the frontmost app's pid and whether the screen is locked. A world with `menubar` set lists
-    the menu bar's window, in front of the windows of lower layers."""
+    """What the Mac's window-list script reads in `raw`: its displays, its windows, the frontmost
+    app's pid and whether the screen is locked. The on-screen windows come front to back, with
+    `onscreen` true, then the minimized ones, with it false. A world with `menubar` set lists the
+    menu bar's window, in front of the on-screen windows of lower layers."""
     displays = world_displays(raw)
     windows = world_windows(raw)
+    shown = [window for window in windows if not window["minimized"]]
+    away = [window for window in windows if window["minimized"]]
     bar = menubar_window(displays) if typed(raw, "menubar", bool, False) else None
     if bar is not None:
-        index = next((i for i, w in enumerate(windows) if w["layer"] < MENUBAR_LAYER), len(windows))
-        windows.insert(index, bar)
+        index = next((i for i, w in enumerate(shown) if w["layer"] < MENUBAR_LAYER), len(shown))
+        shown.insert(index, bar)
     front = raw.get("front")
     if front is None:
-        front = next((w["pid"] for w in windows if w["layer"] == 0), 0)
+        front = next((w["pid"] for w in shown if w["layer"] == 0), 0)
     elif isinstance(front, bool) or not isinstance(front, int) or not 0 <= front <= PID_LIMIT:
         raise ValueError("front must be a process id")
+    listed = [(window, True) for window in shown] + [(window, False) for window in away]
     return {
         "displays": displays,
-        "windows": [{key: window[key] for key in LINE_WINDOW_KEYS} for window in windows],
+        "windows": [
+            {**{key: window[key] for key in LINE_WINDOW_KEYS}, "onscreen": onscreen}
+            for window, onscreen in listed
+        ],
         "front": front,
         "locked": typed(raw, "locked", bool, False),
     }
@@ -286,9 +298,14 @@ def ssh_settings(raw):
     text = ssh.get("window-list")
     if text is not None and not isinstance(text, str):
         raise ValueError("ssh.window-list must be text or null")
+    lag = ssh.get("list-lag", 0)
+    if isinstance(lag, bool) or not isinstance(lag, (int, float)) or not 0 <= lag <= 10:
+        raise ValueError("ssh.list-lag must be a number of seconds from 0 to 10")
     return {
         "refuse": typed(ssh, "refuse", bool, False),
         "accessibility": typed(ssh, "accessibility", bool, True),
+        "list-needs-sudo": typed(ssh, "list-needs-sudo", bool, False),
+        "list-lag": lag,
         "window-list": text,
     }
 
@@ -369,8 +386,14 @@ def app_icon_answer(raw, arguments):
     return {"ok": True, "icons": icons}
 
 
+def account(raw):
+    """The Mac's login account as a command sees it: its uid and the password sudo takes."""
+    return bounded(raw, "uid", ID_LIMIT, DEFAULT_UID), typed(raw, "password", str, "")
+
+
 def check(raw):
     """Raises ValueError when what the Mac answers cannot be made from `raw`."""
     if isinstance(raw, dict):
         mac_list(raw)
         ssh_settings(raw)
+        account(raw)

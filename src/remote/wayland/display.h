@@ -1,5 +1,6 @@
 #pragma once
 
+#include <chrono>
 #include <cstdint>
 #include <expected>
 #include <functional>
@@ -30,6 +31,7 @@ struct Globals {
 	wl_data_device_manager *data_devices = nullptr;
 	xdg_toplevel_icon_manager_v1 *icons = nullptr; // null when the compositor offers none
 	xdg_session_manager_v1 *sessions = nullptr; // null when the compositor offers none
+	xdg_activation_v1 *activation = nullptr; // null when the compositor offers none
 };
 
 // The connection to the compositor, on the default glib main context, with the
@@ -50,6 +52,13 @@ public:
 	// The pointer's image over every surface of the display. A cursor of no
 	// size hides it; until one is set the compositor's own shows.
 	void set_cursor(const Cursor &cursor);
+	// The serial of the latest input event the compositor gave this client:
+	// what an activation request cites. 0 before any.
+	std::uint32_t last_serial() const;
+	// The serial of the latest pointer button press, which a popup's grab
+	// names, when the press came within `within` of now; 0 when it did not or
+	// there was none.
+	std::uint32_t recent_press_serial(std::chrono::milliseconds within) const;
 
 	// Makes `text` the selection. Called while one of the display's windows
 	// has the keyboard, which is what the compositor wants of a client that
@@ -85,6 +94,7 @@ private:
 	DataDeviceManagerPtr data_devices_;
 	IconManagerPtr icons_;
 	SessionManagerPtr sessions_;
+	ActivationPtr activation_;
 	Globals globals_;
 	std::unique_ptr<Seat> seat_;
 	std::unique_ptr<Clipboard> clipboard_;

@@ -109,6 +109,8 @@ public:
 
 	bool failed() const { return failed_; }
 
+	const Framebuffer &screen() const { return screen_; }
+
 	void pointer(int x, int y, std::uint8_t buttons) {
 		if (!ready_ || failed_) {
 			return;
@@ -480,6 +482,10 @@ std::vector<std::uint8_t> Client::take_output() {
 
 bool Client::failed() const {
 	return machine_->failed();
+}
+
+const Framebuffer &Client::screen() const {
+	return machine_->screen();
 }
 
 void Client::pointer(int x, int y, std::uint8_t buttons) {

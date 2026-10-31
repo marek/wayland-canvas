@@ -10,22 +10,29 @@
 
 namespace remote {
 
-// The commands the session runs on the Mac over its ssh connection, one at a time in the order
-// they were asked for, each with a time to finish in.
-class MacShell {
+// What runs a command on the Mac: the session's shell, or a test's stand-in for it.
+class MacRunner {
 public:
 	// The command's standard output when it ended with status 0; null when it did not start,
 	// failed or took too long.
 	using Done = std::function<void(std::optional<std::string>)>;
 
+	virtual ~MacRunner() = default;
+	// Runs `command` as the Mac's shell reads it, with `input` on its standard input.
+	virtual void run(std::string command, std::string input, Done done) = 0;
+};
+
+// The commands the session runs on the Mac over its ssh connection, one at a time in the order
+// they were asked for, each with a time to finish in.
+class MacShell : public MacRunner {
+public:
 	MacShell(Children &children, SshTarget target);
 	// A command under way is left to Children to end, and its `done` never runs.
-	~MacShell() = default;
+	~MacShell() override = default;
 	MacShell(const MacShell &) = delete;
 	MacShell &operator=(const MacShell &) = delete;
 
-	// Runs `command` as the Mac's shell reads it, with `input` on its standard input.
-	void run(std::string command, std::string input, Done done);
+	void run(std::string command, std::string input, Done done) override;
 
 private:
 	struct Job {

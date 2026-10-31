@@ -3,6 +3,7 @@
 #include <wayland-client.h>
 #include "core/handle.h"
 #include "viewporter-client-protocol.h"
+#include "xdg-activation-v1-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
 #include "xdg-session-management-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
@@ -20,6 +21,8 @@ using DecorationManagerPtr = Handle<zxdg_decoration_manager_v1, zxdg_decoration_
 using DataDeviceManagerPtr = Handle<wl_data_device_manager, wl_data_device_manager_destroy>;
 using IconManagerPtr = Handle<xdg_toplevel_icon_manager_v1, xdg_toplevel_icon_manager_v1_destroy>;
 using SessionManagerPtr = Handle<xdg_session_manager_v1, xdg_session_manager_v1_destroy>;
+using ActivationTokenPtr = Handle<xdg_activation_token_v1, xdg_activation_token_v1_destroy>;
+using ActivationPtr = Handle<xdg_activation_v1, xdg_activation_v1_destroy>;
 using RegistryPtr = Handle<wl_registry, wl_registry_destroy>;
 
 using SurfacePtr = Handle<wl_surface, wl_surface_destroy>;

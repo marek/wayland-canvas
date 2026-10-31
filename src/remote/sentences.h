@@ -25,4 +25,8 @@ std::string unreachable_sentence(std::string_view address, std::string_view what
 // "The connection to <address> dropped", then the last line of `detail` when it has one.
 std::string dropped_sentence(std::string_view address, std::string_view detail);
 
+// "The Mac did not close <window>: <reason>", and what to grant when the reason is that
+// Accessibility is not. `window` is window_words().
+std::string close_refused_sentence(std::string_view window, std::string_view reason);
+
 } // namespace remote

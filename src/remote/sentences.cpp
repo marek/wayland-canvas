@@ -3,6 +3,9 @@
 #include <cctype>
 #include <format>
 
+#include "remote/check_text.h"
+#include "remote/mac/scripts.h"
+
 namespace remote {
 
 namespace {
@@ -62,6 +65,14 @@ std::string dropped_sentence(std::string_view address, std::string_view detail) 
 		return std::format("The connection to {} dropped", address);
 	}
 	return std::format("The connection to {} dropped: {}", address, words);
+}
+
+std::string close_refused_sentence(std::string_view window, std::string_view reason) {
+	std::string sentence = std::format("The Mac did not close {}: {}", window, reason);
+	if (reason == mac::accessibility_refusal) {
+		sentence += ". " + accessibility_steps();
+	}
+	return sentence;
 }
 
 } // namespace remote

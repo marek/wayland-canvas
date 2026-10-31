@@ -19,9 +19,11 @@ Notifier::~Notifier() {
 }
 
 void Notifier::send(std::string summary, std::string body, std::function<void()> done) {
-	done_ = std::move(done);
-	timeout_.after(give_up_ms, [this] { finish(); });
-	const AsyncCallback got = completion([this, token = life_.token(), summary = std::move(summary),
+	sending_.remove_if([](const Send &sent) { return sent.finished; });
+	Send &send = sending_.emplace_back();
+	send.done = std::move(done);
+	send.timeout.after(give_up_ms, [this, &send] { finish(send); });
+	const AsyncCallback got = completion([this, token = life_.token(), &send, summary = std::move(summary),
 			body = std::move(body)](GObject *, GAsyncResult *result) {
 		GDBusConnection *bus = g_bus_get_finish(result, nullptr);
 		if (token.expired()) {
@@ -31,45 +33,49 @@ void Notifier::send(std::string summary, std::string body, std::function<void()>
 			return;
 		}
 		if (bus == nullptr) {
-			finish();
+			finish(send);
 			return;
 		}
-		bus_.reset(bus);
+		send.bus.reset(bus);
 		// a vanished bus is the session ending, not this program's reason to exit
 		g_dbus_connection_set_exit_on_close(bus, FALSE);
-		call(bus, summary, body);
+		call(send, summary, body);
 	});
 	g_bus_get(G_BUS_TYPE_SESSION, cancel_.get(), got.function, got.data);
 }
 
-void Notifier::call(GDBusConnection *bus, const std::string &summary, const std::string &body) {
+void Notifier::call(Send &send, const std::string &summary, const std::string &body) {
 	GVariantBuilder actions;
 	g_variant_builder_init(&actions, G_VARIANT_TYPE("as"));
 	GVariantBuilder hints;
 	g_variant_builder_init(&hints, G_VARIANT_TYPE("a{sv}"));
 	GVariant *arguments = g_variant_new("(susssasa{sv}i)", application, 0u, "", summary.c_str(),
 		body.c_str(), &actions, &hints, no_expiry_choice);
-	const AsyncCallback sent = completion([this, token = life_.token()](GObject *source, GAsyncResult *result) {
+	const AsyncCallback sent = completion([this, token = life_.token(), &send](GObject *source, GAsyncResult *result) {
 		GVariant *reply = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, nullptr);
 		if (reply != nullptr) {
 			g_variant_unref(reply);
 		}
 		if (!token.expired()) {
-			finish();
+			finish(send);
 		}
 	});
-	g_dbus_connection_call(bus, service, object_path, service, "Notify", arguments, nullptr,
+	g_dbus_connection_call(send.bus.get(), service, object_path, service, "Notify", arguments, nullptr,
 		G_DBUS_CALL_FLAGS_NONE, give_up_ms, cancel_.get(), sent.function, sent.data);
 }
 
-void Notifier::finish() {
-	timeout_.cancel();
-	if (!done_) {
+void Notifier::finish(Send &send) {
+	if (send.finished) {
 		return;
 	}
-	std::function<void()> done = std::move(done_);
-	done_ = nullptr;
-	done();
+	send.finished = true;
+	send.timeout.cancel();
+	send.bus.reset();
+	std::function<void()> done = std::move(send.done);
+	send.done = nullptr;
+	if (done) {
+		done();
+	}
 }
 
 } // namespace remote

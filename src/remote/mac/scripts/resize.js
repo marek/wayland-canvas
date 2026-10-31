@@ -10,7 +10,7 @@ function resize(pid, id, width, height) {
 		return `${width} x ${height} is no size`
 	}
 	const found = find(pid, id)
-	if (found === null) {
+	if (found === null || !found.onscreen) {
 		return `no window ${id} of pid ${pid} on screen`
 	}
 	const target = axWindow($.AXUIElementCreateApplication(pid), found)

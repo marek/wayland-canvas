@@ -8,6 +8,8 @@
 #include <vector>
 
 #include "check.h"
+#include "remote/check_text.h"
+#include "remote/mac/scripts.h"
 #include "remote/own_address.h"
 #include "remote/sentences.h"
 #include "remote/ssh_command.h"
@@ -43,6 +45,16 @@ void a_dropped_connection_names_the_address() {
 	check(unreachable_sentence("mac.local", "the name does not resolve")
 			== "mac.local cannot be reached: the name does not resolve", "an unreachable address");
 	check(capitalized("the window") == "The window", "a clause starts a sentence");
+}
+
+void a_refused_close_gives_the_reason_and_the_grant() {
+	check(close_refused_sentence(R"("Documents" of Finder)", "the window has no close button")
+			== R"(The Mac did not close "Documents" of Finder: the window has no close button)",
+		"the window and the Mac's reason");
+	const std::string sentence = close_refused_sentence(R"("Todo" of Notes)", mac::accessibility_refusal);
+	check(sentence.starts_with(R"(The Mac did not close "Todo" of Notes: Accessibility is not granted to the SSH side. )")
+			&& sentence.ends_with(accessibility_steps()),
+		"a refusal for want of Accessibility carries the steps the check gives");
 }
 
 void ssh_failures_say_what_failed() {
@@ -117,6 +129,7 @@ int main() {
 	the_last_line_has_no_space_and_no_full_stop();
 	words_after_the_last_colon_go_on_a_sentence();
 	a_dropped_connection_names_the_address();
+	a_refused_close_gives_the_reason_and_the_grant();
 	ssh_failures_say_what_failed();
 	the_commands_run_over_one_master();
 	a_control_path_is_short_and_stable();
