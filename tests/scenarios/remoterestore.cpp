@@ -594,7 +594,11 @@ void write_shell_world() {
 	for (const std::string &id : ids) {
 		disabled += std::format("{}\"{}\": {{\"enabled\": false}}", disabled.empty() ? "" : ", ", id);
 	}
-	write_file(config_dir + "/shell.json", std::format("{{\"plugins\": {{{}}}}}\n", disabled));
+	// canvas.remote: windows one by one is experimental and off by default
+	// (docs/intents/apps/remote-desktops.md, Accounts); this scenario is what tests it restores.
+	write_file(config_dir + "/shell.json", std::format(
+		"{{\"plugins\": {{\"canvas.remote\": {{\"settings\": {{\"windowsOneByOne\": true}}}}, {}}}}}\n",
+		disabled));
 	if (off) {
 		write_file(config_dir + "/canvas.conf", "[session]\nrestore = off\n");
 	}
