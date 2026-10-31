@@ -335,6 +335,36 @@ Three things every run does for the one debugging it:
   compositor's title bar and, fullscreen, is drawn scaled to the output with
   its shape kept between black bars.
 
+- **`remotescreen.cpp`** — the `remotescreen` and `remotescreen-failures` tests of
+  `wayland-canvas-remote` against a stand-in Mac (`remote-standins/mac.py`),
+  running a session fullscreen with input redirected, and validating that
+  various session failures are reported and cleanly exited.
+- **`remotecheck.cpp`** — the `remotecheck` test of `wayland-canvas-remote check`
+  against the stand-in Mac (`remote-standins/mac.py`), asserting the JSON output,
+  exit status, and successful cleanup of processes and SSH sockets for both
+  successful and failing connection attempts.
+- **`remotewindows.cpp`** — the `remotewindows`, `remotewindows-input`,
+  `remotewindows-scale2`, and `remotewindows-fallbacks` tests showing individual
+  Mac windows against the stand-in Mac (`remote-standins/mac.py`), validating
+  pixel accuracy, window management (resize/retitle/close), Retina scaling, and
+  error handling when windows are unreachable.
+- **`remotepopups.cpp`** — the `remotewindows-popups` test of Mac menus and
+  tooltips as Wayland xdg popups against the stand-in Mac (`remote-standins/mac.py`),
+  validating correct positioning, grabs, and opening/closing behavior as the
+  Mac lists them.
+- **`remoteoffscreen.cpp`** — the `remotewindows-offscreen` test of window
+  management for off-screen or minimized windows against the stand-in Mac
+  (`remote-standins/mac.py`), validating that minimizing, restoring, and hiding
+  behavior in the compositor matches the Mac's state.
+- **`remoterestore.cpp`** — the `remoterestore` and `remoterestore-off` tests of
+  session restoration at login against the stand-in Mac (`remote-standins/mac.py`),
+  validating that the shell correctly reconnects to a previously-active session,
+  or avoids doing so when restoration is disabled.
+- **`remotepagelive.cpp`** — the `remotepagelive` and `remotepagelive-failures`
+  tests of the Shell's Remote page against the stand-in Mac (`remote-standins/mac.py`),
+  validating that settings for connection, reload, and error states are
+  accurately reflected and that connections end cleanly.
+
 - **`restorecanvas.cpp`** — the desktops and views a login brings back, from
   a session.json written into the run's scratch state before the compositor
   starts (three desktops, one at scale 2 and tiled, and the views of two
