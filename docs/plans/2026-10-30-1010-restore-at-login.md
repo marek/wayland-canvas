@@ -223,3 +223,7 @@ The review of the first landing found these; each is fixed with a test that woul
 - [x] A fullscreen window that maps after the restore ended never gets its desktop; a saved file with no desktops empties the canvas; the ending write and Save now are not synced to disk (the sync has no test; the late fullscreen window's scenario is the box above)
 - [x] The Log out switch sends `reopen: false` when the settings were never read: it sends nothing then, and the choice decides
 - [x] Small ones: the guide's restore row twice, two restore times that must be equal kept as separate literals, the mode names without a size check, the state directory's fallback for a relative path, a comment naming "today's rules"
+
+## Found later
+
+- [x] The Log out switch widened the power panel to 310 px, but the bar scenarios kept a second copy of its width at 260, so bar-shared read an empty card: one width, the one it is drawn at
