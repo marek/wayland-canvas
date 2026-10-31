@@ -94,8 +94,13 @@ bool WaylandSource::prepare() {
 		return true;
 	}
 	// A socket too full to take the requests is waited on for writing as well.
-	auto events = static_cast<GIOCondition>(G_IO_IN | G_IO_ERR | G_IO_HUP | (flushed < 0 ? G_IO_OUT : 0));
-	g_source_modify_unix_fd(source_, fd_tag_, events);
+	const auto events = static_cast<GIOCondition>(G_IO_IN | G_IO_ERR | G_IO_HUP | (flushed < 0 ? G_IO_OUT : 0));
+	// g_source_modify_unix_fd wakes the context on every call, mask unchanged
+	// or not: calling it every prepare would spin the loop at full speed.
+	if (events != watched_events_) {
+		g_source_modify_unix_fd(source_, fd_tag_, events);
+		watched_events_ = events;
+	}
 	return false;
 }
 

@@ -38,6 +38,10 @@ private:
 	std::function<void(std::string)> lost_;
 	GSource *source_ = nullptr;
 	gpointer fd_tag_ = nullptr;
+	// Set only when it differs from this: g_source_modify_unix_fd wakes the
+	// context on every call regardless, so calling it with an unchanged mask
+	// every prepare spins the loop at full speed for no reason.
+	GIOCondition watched_events_{};
 	bool reading_ = false;
 	bool failed_ = false;
 };
