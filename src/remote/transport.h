@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <functional>
 #include <span>
 #include <string>
 
@@ -23,6 +24,11 @@ class Transport {
 public:
 	virtual ~Transport() = default;
 	virtual void write(std::span<const std::uint8_t> bytes) = 0;
+	// Ends the way to the machine politely, for a session that is over: what was written is
+	// written, then the sending side is closed, and `done` runs once the machine has closed its
+	// side too, or at once when the way is closed already. How long to wait for a machine that
+	// never answers is the caller's to decide. `done` may run inside this call.
+	virtual void finish(std::function<void()> done) = 0;
 };
 
 } // namespace remote

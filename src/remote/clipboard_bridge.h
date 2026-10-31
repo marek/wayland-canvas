@@ -36,6 +36,7 @@ private:
 
 	wl::Display &display_;
 	ClipboardSync sync_;
+	bool shared_;
 	MacShell *shell_ = nullptr;
 	bool keyboard_in_ = false;
 	// Which entry's read of the selection an answer belongs to

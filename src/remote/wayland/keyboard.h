@@ -19,6 +19,8 @@ public:
 	Keyboard(Seat &seat, wl_keyboard *keyboard, DisplayEvents &events);
 
 	void forget(const SurfaceRoute *route);
+	// The surface that has the keyboard; null when none of the display's has it.
+	wl_surface *focused_surface() const { return focus_ != nullptr ? focus_->surface() : nullptr; }
 
 private:
 	static const wl_keyboard_listener listener;
@@ -29,8 +31,10 @@ private:
 	};
 
 	void keymap(std::uint32_t format, int fd, std::uint32_t size);
-	void enter(std::uint32_t serial, wl_surface *surface);
+	void enter(std::uint32_t serial, wl_surface *surface, const wl_array *keys);
 	void leave(std::uint32_t serial, wl_surface *surface);
+	// Tells the surface that has the keyboard it has lost it, with the keys pressed there.
+	void let_go();
 	void key(std::uint32_t serial, std::uint32_t code, std::uint32_t state);
 	void modifiers(std::uint32_t depressed, std::uint32_t latched, std::uint32_t locked,
 		std::uint32_t group);

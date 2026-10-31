@@ -25,11 +25,13 @@ struct OwnText {
 };
 OwnText *own_text = nullptr;
 
+int sends_asked = 0;
 int answer_fd = -1;
 std::string answer;
 
 void send(wlr_data_source *source, const char *, int32_t fd) {
 	auto *own = reinterpret_cast<OwnText *>(source);
+	sends_asked++;
 	if (write(fd, own->text.data(), own->text.size()) < 0) {
 		// the reader went; nothing to say
 	}
@@ -53,6 +55,10 @@ void own_selection_text(std::string text) {
 	}
 	own_text = own;
 	wlr_seat_set_selection(server->seat, &own->base, wl_display_next_serial(server->display));
+}
+
+int selection_sends() {
+	return sends_asked;
 }
 
 bool selection_is_own() {

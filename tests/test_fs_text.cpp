@@ -4,6 +4,8 @@
 
 #include <sys/stat.h>
 
+#include <glib.h>
+
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -164,6 +166,125 @@ void test_text_helpers() {
 	check(text::split_list("", ';').empty(), "an empty list has no items");
 }
 
+// Whether `text` is well-formed UTF-8: no stray continuation byte and no sequence cut short.
+bool utf8_whole(std::string_view text) {
+	for (std::size_t i = 0; i < text.size();) {
+		const auto lead = static_cast<unsigned char>(text[i]);
+		const std::size_t length = lead < 0x80 ? 1 : (lead & 0xe0) == 0xc0 ? 2 : (lead & 0xf0) == 0xe0 ? 3
+			: (lead & 0xf8) == 0xf0 ? 4 : 0;
+		if (length == 0 || i + length > text.size()) {
+			return false;
+		}
+		for (std::size_t next = 1; next < length; next++) {
+			if ((static_cast<unsigned char>(text[i + next]) & 0xc0) != 0x80) {
+				return false;
+			}
+		}
+		i += length;
+	}
+	return true;
+}
+
+void test_replace_invalid_utf8() {
+	const std::string bad = "\xef\xbf\xbd";
+	check(text::replace_invalid_utf8("plain text") == "plain text", "ASCII is as it was");
+	check(text::replace_invalid_utf8("\xc3\xa9\xe6\x97\xa5\xf0\x9f\x98\x80") == "\xc3\xa9\xe6\x97\xa5\xf0\x9f\x98\x80",
+		"2-, 3- and 4-byte characters stay");
+	check(text::replace_invalid_utf8("a\xff"
+			"b") == "a" + bad + "b", "a byte UTF-8 never uses is replaced");
+	check(text::replace_invalid_utf8("\x80\xbf") == bad + bad, "stray continuation bytes are replaced one each");
+	check(text::replace_invalid_utf8("ab\xe6\x97") == "ab" + bad + bad, "a character cut short at the end");
+	check(text::replace_invalid_utf8("\xe6\x97x") == bad + bad + "x", "a character cut short before ASCII");
+	check(text::replace_invalid_utf8("\xe6\xe6\x97\xa5") == bad + "\xe6\x97\xa5",
+		"a lead byte before a whole character is replaced alone");
+	check(text::replace_invalid_utf8("\xc0\x80") == bad + bad && text::replace_invalid_utf8("\xe0\x80\x80") == bad + bad + bad,
+		"overlong forms are replaced");
+	check(text::replace_invalid_utf8("\xed\xa0\x80") == bad + bad + bad, "a surrogate is replaced");
+	check(text::replace_invalid_utf8("\xf4\x90\x80\x80") == bad + bad + bad + bad
+			&& text::replace_invalid_utf8("\xf5\x80\x80\x80") == bad + bad + bad + bad,
+		"a value past U+10FFFF is replaced");
+	check(text::replace_invalid_utf8("\xf4\x8f\xbf\xbf") == "\xf4\x8f\xbf\xbf", "U+10FFFF stays");
+	check(text::replace_invalid_utf8("").empty(), "nothing in, nothing out");
+
+	// every one- and two-byte string and every three-byte one that GLib reads as a character comes out
+	// as GLib reads it, and every result is UTF-8
+	const auto agrees = [](const std::string &in) {
+		const std::string out = text::replace_invalid_utf8(in);
+		const bool valid = g_utf8_validate(out.data(), static_cast<gssize>(out.size()), nullptr);
+		const bool whole = g_utf8_validate(in.data(), static_cast<gssize>(in.size()), nullptr);
+		return valid && (!whole || out == in);
+	};
+	bool all = true;
+	for (int a = 1; a < 256; a++) {
+		all = all && agrees(std::string(1, static_cast<char>(a)));
+		for (int b = 1; b < 256; b++) {
+			all = all && agrees({static_cast<char>(a), static_cast<char>(b)});
+			for (const int c : {0x41, 0x80, 0x9f, 0xa0, 0xbf, 0xc2, 0xff}) {
+				all = all && agrees({static_cast<char>(a), static_cast<char>(b), static_cast<char>(c)});
+			}
+		}
+	}
+	check(all, "what GLib reads as UTF-8 is kept, and nothing else comes out");
+}
+
+void test_strip_controls() {
+	check(text::strip_controls("plain text") == "plain text", "text without controls is as it was");
+	check(text::strip_controls("a\x1b[31mred\x1b]0;title\x07") == "a[31mred]0;title",
+		"ESC and BEL go, so an escape sequence is plain letters");
+	check(text::strip_controls(std::string_view("a\0b", 3)) == "ab", "NUL goes");
+	check(text::strip_controls("a\tb\nc\rd\x7f"
+			"e") == "abcde",
+		"tab, newline, carriage return and DEL go");
+	check(text::strip_controls("x\xc2\x9b"
+			"31m\xc2\x85y\xc2\x80\xc2\x9f") == "x31my",
+		"the C1 characters U+0080 to U+009F go, CSI among them");
+	check(text::strip_controls("\xc2\xa0\xc3\xa9\xc3\x82\xe6\x97\xa5") == "\xc2\xa0\xc3\xa9\xc3\x82\xe6\x97\xa5",
+		"U+00A0, \xc3\xa9, \xc3\x82 and a CJK character stay: only U+0080 to U+009F are C1");
+	check(text::strip_controls("").empty(), "nothing in, nothing out");
+}
+
+void test_truncate_utf8() {
+	check(text::truncate_utf8("short", 80) == "short" && text::truncate_utf8("exact", 5) == "exact",
+		"text within the limit is whole");
+	check(text::truncate_utf8("abcdef", 3) == "abc" && text::truncate_utf8("abcdef", 0).empty(),
+		"ASCII is cut where asked");
+	check(text::truncate_utf8("a\xc3\xa9", 2) == "a" && text::truncate_utf8("a\xc3\xa9", 3) == "a\xc3\xa9",
+		"a two-byte character straddling the cut is dropped whole");
+	const std::string_view three = "\xe6\x97\xa5\xe6\x9c\xac\xe8\xaa\x9e"; // three CJK characters
+	check(text::truncate_utf8(three, 4) == three.substr(0, 3) && text::truncate_utf8(three, 5) == three.substr(0, 3)
+			&& text::truncate_utf8(three, 6) == three.substr(0, 6),
+		"a three-byte character straddling the cut is dropped whole");
+	const std::string_view emoji = "a\xf0\x9f\x98\x80"; // a, then one four-byte character
+	check(text::truncate_utf8(emoji, 2) == "a" && text::truncate_utf8(emoji, 3) == "a"
+			&& text::truncate_utf8(emoji, 4) == "a" && text::truncate_utf8(emoji, 5) == emoji,
+		"a four-byte character straddling the cut is dropped whole");
+	check(text::truncate_utf8(std::string(5, '\x80') + "x", 5).size() == 5,
+		"a run of stray continuation bytes is not UTF-8 and is cut where it is");
+
+	std::string title;
+	while (title.size() < 10000) {
+		title += "\xe6\x97\xa5";
+	}
+	for (const std::size_t limit : std::vector<std::size_t>{1, 2, 3, 80, 1000, 1001, 1002}) {
+		const std::string_view cut = text::truncate_utf8(title, limit);
+		check(cut.size() <= limit && limit - cut.size() < 3 && utf8_whole(cut),
+			std::format("a title of {} bytes cut to {} is {} bytes of whole characters", title.size(), limit,
+				cut.size()));
+	}
+}
+
+void test_escape_markup() {
+	check(text::escape_markup("plain text, \"quoted\" and 'single'") == "plain text, \"quoted\" and 'single'",
+		"text without & < > is as it was");
+	check(text::escape_markup("Tom & Jerry <b>x</b>") == "Tom &amp; Jerry &lt;b&gt;x&lt;/b&gt;",
+		"& < > are entities");
+	check(text::escape_markup("<a href=\"https://example.invalid\">Sign in</a>")
+			== "&lt;a href=\"https://example.invalid\"&gt;Sign in&lt;/a&gt;",
+		"a link in a title stays text");
+	check(text::escape_markup("&lt;") == "&amp;lt;", "an entity already there is escaped too");
+	check(text::escape_markup("").empty(), "nothing in, nothing out");
+}
+
 void test_ini() {
 	const text::Ini ini = text::parse_ini(
 		"stray=before any group\r\n"
@@ -222,6 +343,10 @@ int main() {
 	test_write_text_atomic();
 	test_quoting();
 	test_text_helpers();
+	test_replace_invalid_utf8();
+	test_strip_controls();
+	test_truncate_utf8();
+	test_escape_markup();
 	test_ini();
 
 	std::filesystem::remove_all(root, ec);

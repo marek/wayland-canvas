@@ -192,4 +192,15 @@ void KeyMapper::release_all(Emit emit) {
 	held_.clear();
 }
 
+void KeyMapper::hold_modifiers(std::span<const std::uint32_t> codes, Emit emit) {
+	for (std::uint32_t code : codes) {
+		const xkb_keycode_t keycode = code + evdev_offset;
+		const Group group = group_of(keycode);
+		if (group == Group::other || group == Group::super || holds(keycode)) {
+			continue;
+		}
+		press(keycode, group, modifier_keysym(group), emit);
+	}
+}
+
 } // namespace remote

@@ -87,6 +87,13 @@ public:
 		return events;
 	}
 
+	// The keyboard comes into the session's windows with `codes` held down.
+	Events enter(const std::vector<std::uint32_t> &codes) {
+		Events events;
+		mapper_.hold_modifiers(codes, [&](RemoteKey key) { events.push_back(key); });
+		return events;
+	}
+
 	// The keyboard leaves the session's windows.
 	Events leave() {
 		Events events;
@@ -448,6 +455,28 @@ void release_all_after_a_chord_releases_the_modifiers_it_put_back() {
 	expect(board.release(KEY_INSERT), {});
 }
 
+// The keyboard comes in with Alt held: the Mac has Command pressed again, and nothing else, so
+// what is typed next is Command+A, not a.
+void modifiers_held_at_an_enter_are_pressed_again() {
+	Keyboard board(Keys::alt_command);
+	expect(board.enter({KEY_LEFTALT, KEY_B, KEY_LEFTMETA, KEY_LEFTCTRL}), {down(mac_command), down(mac_control)});
+	expect(board.press(KEY_A), {down(XKB_KEY_a)});
+	expect(board.release(KEY_A), {up(XKB_KEY_a)});
+	expect(board.enter({KEY_LEFTALT}), {});
+	expect(board.release(KEY_LEFTALT), {up(mac_command)});
+	expect(board.release(KEY_LEFTCTRL), {up(mac_control)});
+	expect(board.leave(), {});
+}
+
+// What an enter pressed, the keyboard leaving lets go: a surface that goes does the same.
+void what_an_enter_pressed_is_let_go_at_the_leave() {
+	Keyboard board(Keys::alt_command);
+	board.enter({KEY_RIGHTSHIFT, KEY_LEFTALT});
+	board.press(KEY_C);
+	expect(board.leave(), {up(XKB_KEY_c), up(mac_command), up(XKB_KEY_Shift_R)});
+	expect(board.leave(), {});
+}
+
 } // namespace
 
 int main() {
@@ -471,5 +500,7 @@ int main() {
 	a_release_without_a_sent_press_sends_nothing();
 	release_all_after_a_stuck_sequence_releases_every_key();
 	release_all_after_a_chord_releases_the_modifiers_it_put_back();
+	modifiers_held_at_an_enter_are_pressed_again();
+	what_an_enter_pressed_is_let_go_at_the_leave();
 	return unit::summary();
 }

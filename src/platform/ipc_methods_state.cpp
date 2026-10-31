@@ -55,6 +55,8 @@ IpcServer::Reply state(Server &server) {
 		json_builder_begin_object(builder);
 		add_restore_members(builder, server);
 		json_builder_end_object(builder);
+		json_builder_set_member_name(builder, "ending");
+		json_builder_add_boolean_value(builder, server.quit.ending());
 	});
 }
 

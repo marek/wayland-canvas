@@ -241,6 +241,22 @@ void Focus::handle_keyboard_grab_end() {
 	focus_keyboard(keyboard_target_);
 }
 
+void Focus::end_popup_grab() {
+	if (server_.seat->drag == nullptr) {
+		wlr_seat_pointer_end_grab(server_.seat);
+	}
+}
+
+void Focus::take_keyboard(wlr_surface *surface) {
+	// The grab's end enters the recorded target: the surface, not the one
+	// the keyboard is leaving.
+	keyboard_target_ = surface;
+	if (server_.seat->keyboard_state.focused_surface != surface) {
+		end_popup_grab();
+	}
+	focus_keyboard(surface);
+}
+
 void Focus::handle_target_destroy() {
 	keyboard_target_ = nullptr;
 	target_destroy_.disconnect();
@@ -261,7 +277,7 @@ void Focus::return_keyboard() {
 void Focus::refocus_layers() {
 	if (LayerSurface *holder = exclusive_keyboard_holder(server_)) {
 		layer_ = holder;
-		focus_keyboard(holder->wlr->surface);
+		take_keyboard(holder->wlr->surface);
 		return;
 	}
 	if (layer_ == nullptr || layer_->mapped) {

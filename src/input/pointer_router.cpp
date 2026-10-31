@@ -427,6 +427,7 @@ void PointerRouter::button_press(uint32_t time, uint32_t button) {
 	double ox = server.cursor->x - output->lx, oy = server.cursor->y - output->ly;
 	for (UiLayer *layer : input_.layers()) {
 		if (layer->pointer_button(*output, ox, oy, button, true)) {
+			server.focus.end_popup_grab();
 			return;
 		}
 	}
@@ -438,6 +439,7 @@ void PointerRouter::button_press(uint32_t time, uint32_t button) {
 			return;
 		}
 		overview_press(*output, button);
+		server.focus.end_popup_grab();
 		return;
 	}
 
@@ -447,11 +449,13 @@ void PointerRouter::button_press(uint32_t time, uint32_t button) {
 
 	if (hit.view != nullptr && super && button == BTN_LEFT) {
 		server.focus.focus_view(hit.view);
+		server.focus.end_popup_grab();
 		input_.grab.begin_move(*hit.view, *output);
 		return;
 	}
 	if (hit.view != nullptr && super && button == BTN_RIGHT) {
 		server.focus.focus_view(hit.view);
+		server.focus.end_popup_grab();
 		Point p = output->local_to_canvas(server.cursor->x - output->lx,
 			server.cursor->y - output->ly);
 		input_.grab.begin_resize(*hit.view, *output, quadrant_edges(*hit.view, p.x, p.y));
@@ -472,6 +476,7 @@ void PointerRouter::button_press(uint32_t time, uint32_t button) {
 	if (hit.view != nullptr) {
 		// Somewhere on the server-side frame.
 		server.focus.focus_view(hit.view);
+		server.focus.end_popup_grab();
 		switch (hit.part) {
 		case DecoPart::title:
 			if (button == BTN_LEFT) {
@@ -511,6 +516,7 @@ void PointerRouter::button_press(uint32_t time, uint32_t button) {
 			input_.grab.begin_pan(*output);
 		}
 	}
+	server.focus.end_popup_grab();
 }
 
 void PointerRouter::button_release(uint32_t time, uint32_t button) {

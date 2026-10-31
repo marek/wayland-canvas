@@ -32,6 +32,9 @@ public:
 
 	void pointer(const RemotePointer &pointer) override;
 	void key(RemoteKey key) override;
+	// Ends the link politely: what the keys and the pointer sent is written to the Mac before the
+	// connection closes, and `done` runs once the Mac has closed it too (Transport::finish).
+	void finish(std::function<void()> done);
 	// The screen as the RFB client last left it.
 	const rfb::Framebuffer &screen() const { return client_.screen(); }
 

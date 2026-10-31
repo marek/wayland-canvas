@@ -2,8 +2,6 @@
 
 // AXValueCreate takes a pointer to the struct, which the bridge's own description of it lacks.
 ObjC.bindFunction('AXValueCreate', ['id', ['int', 'void *']])
-// kAXValueCGSizeType
-const CG_SIZE_TYPE = 2
 
 function resize(pid, id, width, height) {
 	if (!(width > 0 && height > 0)) {
@@ -15,9 +13,9 @@ function resize(pid, id, width, height) {
 	}
 	const target = axWindow($.AXUIElementCreateApplication(pid), found)
 	if (target === null) {
-		return `the app has no accessibility window titled "${found.title}"`
+		return `the app has no accessibility window ${id}`
 	}
-	const size = $.AXValueCreate(CG_SIZE_TYPE, Ref($.CGSizeMake(width, height)))
+	const size = $.AXValueCreate(AX_VALUE_SIZE, Ref($.CGSizeMake(width, height)))
 	const set = $.AXUIElementSetAttributeValue(target, $('AXSize'), size)
 	return set === 0 ? null : `AXSize was refused (${set})`
 }

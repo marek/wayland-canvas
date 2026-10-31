@@ -21,6 +21,9 @@
 //                  lapsed: the restore ends with the window claimed and
 //                  unmapped, and the window still takes a desktop of its own
 //                  when it maps. Runs past that wait, about 70 s.
+//   timer          the restore's timer cannot be made, as in a process out of
+//                  file descriptors: the restore ends at once and holds
+//                  nothing, where it would have waited for ever.
 // Each window comes back where it was saved, proven by the canvas, by the
 // window list over the control socket and by a screenshot; and once the
 // restore has ended the state is kept current again.
@@ -28,6 +31,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <dlfcn.h>
 #include <expected>
 #include <format>
 #include <json-glib/json-glib.h>
@@ -37,6 +41,7 @@
 #include <string_view>
 #include <tuple>
 #include <vector>
+#include <wayland-server-core.h>
 #include "canvas/desktop.h"
 #include "core/box.h"
 #include "core/config.h"
@@ -55,9 +60,26 @@
 
 using namespace harness;
 
+// The `timer` variant refuses the one timer the window restore asks for, as an
+// event loop out of file descriptors does: the timer is told apart by the
+// restore it carries, and every other timer passes through to the library's.
+static bool refuse_restore_timer = false;
+static bool timer_refused = false;
+
+extern "C" wl_event_source *wl_event_loop_add_timer(wl_event_loop *loop,
+		wl_event_loop_timer_func_t func, void *data) {
+	static const auto real = reinterpret_cast<decltype(&wl_event_loop_add_timer)>(
+		dlsym(RTLD_NEXT, "wl_event_loop_add_timer"));
+	if (refuse_restore_timer && server.has_value() && data == &server->window_restore) {
+		timer_refused = true;
+		return nullptr;
+	}
+	return real(loop, func, data);
+}
+
 namespace {
 
-enum class Choice { logout, saved, off, places, late };
+enum class Choice { logout, saved, off, places, late, timer };
 
 constexpr const char *screen = "HEADLESS-1";
 constexpr int screen_width = 1280, screen_height = 720;
@@ -106,6 +128,12 @@ constexpr uint32_t late_rgb = 0xcc6633;
 constexpr int late_hold_ms = config::restore_wait_ms + 5'000;
 
 Choice choice = Choice::logout;
+
+// The late and timer variants both save the late window's session: with the
+// restore's timer gone, its window is what the restore would wait for.
+bool late_data() {
+	return choice == Choice::late || choice == Choice::timer;
+}
 
 std::string state_file(const char *name) {
 	return std::format("{}/{}/{}", std::getenv("XDG_STATE_HOME"), config::session_state_dir,
@@ -215,7 +243,7 @@ void write_files() {
 		recording_env(boxes_app,
 			std::format("{} --count={} --prefix=boxes --app-id={}",
 				std::getenv("CANVAS_WINDOWS_CLIENT"),
-				choice == Choice::places ? boxes_in_places : choice == Choice::late ? 1 : 2,
+				choice == Choice::places ? boxes_in_places : late_data() ? 1 : 2,
 				boxes_app)));
 	write_entry(applications, foot_app,
 		recording_env(foot_app,
@@ -225,7 +253,7 @@ void write_files() {
 			std::format("{} --size={}x{} --title={}", std::getenv("CANVAS_X11_CLIENT"),
 				x11_box.width, x11_box.height, x11_title));
 	}
-	if (choice == Choice::late) {
+	if (late_data()) {
 		write_entry(applications, late_app,
 			recording_env(late_app,
 				std::format("{} --prefix=late --colour={:06x} --app-id={} --hold-map={}",
@@ -247,6 +275,7 @@ void write_files() {
 		write_state(config::session_file, places_session());
 		break;
 	case Choice::late:
+	case Choice::timer:
 		write_state(config::session_file, late_session());
 		break;
 	}
@@ -476,6 +505,16 @@ Result nothing_comes_back() {
 	check_one_desktop("with restore off");
 	check(file_exists(state_file(config::saved_session_file)),
 		"the saved session is still there for a later choice");
+	return finish();
+}
+
+// The restore asked for its timer and was refused it: with nothing to end it,
+// it ends at once, and nothing holds the state.
+Result the_restore_ends_at_once() {
+	check(timer_refused, "the restore asked for its timer and was refused it");
+	check(!server->window_restore.active(), "the restore ended at once");
+	check(server->window_restore.waiting().empty(), "and waits for no app");
+	check(server->session_keeper.save_now().has_value(), "the state is kept current: nothing holds it");
 	return finish();
 }
 
@@ -876,11 +915,15 @@ int main(int argc, char **argv) {
 		choice = Choice::places;
 	} else if (argc > 1 && std::strcmp(argv[1], "late") == 0) {
 		choice = Choice::late;
+	} else if (argc > 1 && std::strcmp(argv[1], "timer") == 0) {
+		choice = Choice::timer;
+		refuse_restore_timer = true;
 	}
 	const char *name = choice == Choice::saved ? "restorewindows-saved"
 		: choice == Choice::off ? "restorewindows-off"
 		: choice == Choice::places ? "restorewindows-places"
-		: choice == Choice::late ? "restorewindows-late" : "restorewindows";
+		: choice == Choice::late ? "restorewindows-late"
+		: choice == Choice::timer ? "restorewindows-timer" : "restorewindows";
 	bool ready = choice == Choice::places
 		? begin(name, {"CANVAS_WINDOWS_CLIENT", "CANVAS_X11_CLIENT"})
 		: begin(name, {"CANVAS_WINDOWS_CLIENT"});
@@ -906,6 +949,8 @@ int main(int argc, char **argv) {
 		steps.push_back({"the screen shows desktop one", the_screen_shows_desktop_one});
 		steps.push_back({"the screen shows desktop two", the_screen_shows_desktop_two});
 		steps.push_back({"the places are kept again", the_places_are_kept_again});
+	} else if (choice == Choice::timer) {
+		steps.push_back({"the restore ends at once", the_restore_ends_at_once});
 	} else if (choice == Choice::late) {
 		steps.push_back({"the restore waits for the late window",
 			the_restore_waits_for_the_late_window});

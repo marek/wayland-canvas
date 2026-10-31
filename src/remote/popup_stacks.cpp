@@ -11,7 +11,10 @@ PopupStacks popup_stacks(const mac::WindowList &list, const mac::Classification 
 			continue;
 		}
 		const mac::Window &window = list.windows[popup.window];
-		stacks[popup.parent].push_back({window.id, window.layer != mac::layer::tooltip});
+		std::vector<WantedPopup> &stack = stacks[popup.parent];
+		if (stack.size() < max_popup_depth) {
+			stack.push_back({window.id, window.layer != mac::layer::tooltip});
+		}
 	}
 	return stacks;
 }

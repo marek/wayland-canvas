@@ -15,10 +15,11 @@
 //            waiting and nothing connects: no state file, no program, no ssh.
 //   windows  the first run and the login again with an account that shows the Mac's windows one by
 //            one: its two apps' windows and its menu bar are each moved to a box of their own and the
-//            run ends. session.json lists them by their app ids and app-sessions.json names them
-//            `<bundle id>:<Mac window id>` and `menubar` in the account's session. The login waits
-//            for each, the plugin connects the account, each window lands at its own box by its
-//            name, and a window the Mac opened since opens as any new window.
+//            session logs out, which closes nothing on the Mac. session.json lists them by their app
+//            ids and app-sessions.json names them `<bundle id>:<Mac window id>` and `menubar` in the
+//            account's session. The login waits for each, the plugin connects the account, each
+//            window lands at its own box by its name, and a window the Mac opened since opens as any
+//            new window.
 // The shell runs with canvas.remote and a probe of the scenario's own: every other plugin is
 // switched off in shell.json, so no collector, bar or notification server of the user's world runs
 // beside the one under test.
@@ -33,7 +34,6 @@
 #include <cstdlib>
 #include <expected>
 #include <filesystem>
-#include <format>
 #include <json-glib/json-glib.h>
 #include <optional>
 #include <string>
@@ -52,6 +52,7 @@
 #include "harness/files.h"
 #include "harness/image.h"
 #include "harness/layout.h"
+#include "harness/mac_log.h"
 #include "harness/run.h"
 #include "platform/output.h"
 #include "remote/session_id.h"
@@ -533,9 +534,17 @@ Result they_stand_where_they_were_moved() {
 	return after(100);
 }
 
-// The state is saved first and the session ends at once, with every window open.
-Result the_compositor_quits() {
-	return quit_by_msg();
+// What the Mac was told while the first run lasted: windows are never closed by a log out. The
+// stand-in's log holds each close command bin/ssh ran and its state file each window it closed.
+bool mac_closed_nothing() {
+	const std::vector<MacEvent> events = mac_events(log_path);
+	if (std::ranges::any_of(events, [](const MacEvent &event) { return event.kind == MacEvent::Kind::close; })) {
+		return false;
+	}
+	JsonAnswer state(read_text(world_path + ".state"));
+	JsonObject *object = state.object();
+	JsonNode *closed = object != nullptr ? json_object_get_member(object, "closed") : nullptr;
+	return closed == nullptr || !JSON_NODE_HOLDS_ARRAY(closed) || json_array_get_length(json_node_get_array(closed)) == 0;
 }
 
 // What the first run left: each window in both files, by its app id and its name, at its own box.
@@ -559,7 +568,10 @@ void check_the_windows_are_kept() {
 	for (int i = 0; i < 100 && !state_is(remote::State::ended); i++) {
 		usleep(50'000);
 	}
-	check(state_is(remote::State::ended), "and the program ended with the session");
+	const std::optional<remote::SessionState> state = state_of();
+	check(state && state->state == remote::State::ended && state->reason == "Disconnected",
+		"the program disconnected with the session");
+	check(mac_closed_nothing(), "and the Mac closed no window: a log out leaves them open");
 }
 
 // ---- the second run: a login with the shell running ----
@@ -972,7 +984,7 @@ int main(int argc, char **argv) {
 			{"the windows open", the_windows_open},
 			{"the windows are moved", the_windows_are_moved},
 			{"they stand where they were moved", they_stand_where_they_were_moved},
-			{"the compositor quits", the_compositor_quits},
+			{"the session logs out", the_session_logs_out},
 		});
 	} else {
 		first_steps.insert(first_steps.end(), {

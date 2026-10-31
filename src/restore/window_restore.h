@@ -66,9 +66,6 @@ private:
 	// The place `claim` gives `view`, by the rules in the order they apply.
 	std::optional<restore::Place> take_place(
 		View &view, const std::optional<restore::SavedWindow> &named);
-	// Whether a name of the protocol, in a session of an app found by `key`,
-	// holds the state of `window`: its app asks for the window back.
-	bool name_holds(std::string_view key, const restore::SavedWindow &window) const;
 	// The places that hold the restore are taken (WindowPlaces::settled) and
 	// every window that took a place has mapped.
 	bool complete() const;
@@ -88,4 +85,6 @@ private:
 	restore::WindowPlaces places_;
 	bool active_ = false;
 	EventSourcePtr timer_;
+	// What the apps' own names hold, worked out once in start().
+	restore::NamedStates named_;
 };

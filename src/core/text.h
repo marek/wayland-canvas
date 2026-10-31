@@ -50,6 +50,22 @@ std::string shell_quote(std::string_view text);
 // json-glib builders cannot hold a bare string as the root.
 std::string json_quote(std::string_view text);
 
+// `text` with each byte that is not part of a well-formed UTF-8 character (a stray continuation
+// byte, a truncated or overlong character, a surrogate, a value past U+10FFFF) replaced by
+// U+FFFD, so the result is a string GLib takes.
+std::string replace_invalid_utf8(std::string_view text);
+
+// `text` with every control character dropped: C0, DEL, and the C1 range U+0080 to U+009F as
+// UTF-8. Newlines and tabs go too; the result is one line a terminal cannot be steered by.
+std::string strip_controls(std::string_view text);
+
+// The longest prefix of `text` of at most `max_bytes` that ends between UTF-8 characters, so a
+// cut never splits one. It views `text`.
+std::string_view truncate_utf8(std::string_view text, std::size_t max_bytes);
+
+// `text` with & < > as entities, for a place that reads markup, as a notification's body does.
+std::string escape_markup(std::string_view text);
+
 // The whole of `text` as a decimal integer; nullopt for anything else.
 std::optional<int> parse_int(std::string_view text);
 

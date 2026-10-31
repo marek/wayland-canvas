@@ -180,7 +180,7 @@ int app_bar_windows_of(const View *view) {
 
 std::pair<double, double> app_bar_flyout_row(const wlr_box &entry,
 		const View *view) {
-	constexpr int card_w = 240;
+	constexpr int card_w = app_bar_flyout_width;
 	constexpr int pad = 10;
 	constexpr int gap = 2;
 	int top = 0, height = 0, total = 2 * pad;

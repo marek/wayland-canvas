@@ -22,6 +22,7 @@ public:
 	static SurfaceRoute *of(wl_surface *surface);
 
 	SurfaceEvents &events() const { return events_; }
+	wl_surface *surface() const { return surface_; }
 
 	Point offset;
 

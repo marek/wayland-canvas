@@ -1,5 +1,6 @@
 #include "remote/mac_shell.h"
 
+#include <algorithm>
 #include <cstdio>
 
 #include "remote/sentences.h"
@@ -26,19 +27,32 @@ std::string text_of(GBytes *bytes) {
 MacShell::MacShell(Children &children, SshTarget target)
 	: children_(children), target_(std::move(target)) {}
 
-void MacShell::run(std::string command, std::string input, Done done) {
-	queue_.push_back({std::move(command), std::move(input), std::move(done)});
+void MacShell::run(std::string command, std::string input, Done done, MacRunOptions options) {
+	const bool first = options.first;
+	// after the others that are first, before the rest
+	const auto place = first ? std::ranges::find_if(queue_, [](const Job &queued) { return !queued.first; })
+		: queue_.end();
+	queue_.insert(place, Job{std::move(command), std::move(input), std::move(done), first, std::move(options.wanted)});
 	if (!running_) {
 		next();
 	}
 }
 
+// A job that is no longer wanted is answered while the queue is taken, and its answer may ask for more.
 void MacShell::next() {
-	if (queue_.empty()) {
-		return;
+	while (!running_ && !queue_.empty()) {
+		Job job = std::move(queue_.front());
+		queue_.pop_front();
+		if (job.wanted && !job.wanted()) {
+			job.done(std::nullopt);
+			continue;
+		}
+		start(std::move(job));
 	}
-	running_ = std::move(queue_.front());
-	queue_.pop_front();
+}
+
+void MacShell::start(Job job) {
+	running_ = std::move(job);
 	std::string why;
 	process_ = children_.start(command_argv(target_, running_->command),
 		static_cast<GSubprocessFlags>(G_SUBPROCESS_FLAGS_STDIN_PIPE | G_SUBPROCESS_FLAGS_STDOUT_PIPE

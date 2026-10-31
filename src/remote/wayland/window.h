@@ -52,8 +52,11 @@ public:
 	void set_minimized();
 	// Asks the compositor to activate the window, which un-minimizes and
 	// focuses it, citing `serial`, the serial of an input event the
-	// compositor gave this client. Nothing when the compositor offers no
-	// activation; the compositor ignores a serial it does not know.
+	// compositor gave this client, and the display's surface that has the
+	// keyboard: the compositor honours the request only while that surface
+	// still has it, so a window that comes back never takes the keyboard from
+	// another client. Nothing when the compositor offers no activation or no
+	// surface of the display has the keyboard.
 	void activate(std::uint32_t serial);
 	// From now on the window is the picture's own size, whatever size the
 	// compositor configured last, until it configures another.

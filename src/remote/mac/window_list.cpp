@@ -51,7 +51,7 @@ public:
 		return value;
 	}
 
-	double number(const char *field) {
+	double number(const char *field, double least, double most) {
 		JsonNode *node = member(field);
 		if (node == nullptr) {
 			return 0;
@@ -63,7 +63,12 @@ public:
 			fail_field(field, "must be a number");
 			return 0;
 		}
-		return json_node_get_double(node);
+		const double value = json_node_get_double(node);
+		if (value < least || value > most) {
+			fail_field(field, std::format("must be from {:.0f} to {:.0f}", least, most));
+			return 0;
+		}
+		return value;
 	}
 
 	bool flag(const char *field) {
@@ -137,6 +142,9 @@ JsonObject *object_at(JsonArray *entries, guint index) {
 
 // The first thing wrong with the displays, or nothing when all are read into `list`.
 std::string read_displays(JsonArray *entries, WindowList &list) {
+	if (json_array_get_length(entries) > max_displays) {
+		return std::format("{} displays: no more than {} are read", json_array_get_length(entries), max_displays);
+	}
 	std::set<int> seen;
 	for (guint i = 0; i < json_array_get_length(entries); i++) {
 		const std::string where = std::format("display {}: ", i + 1);
@@ -147,11 +155,11 @@ std::string read_displays(JsonArray *entries, WindowList &list) {
 		Fields fields(object, where);
 		Display display;
 		display.id = static_cast<int>(fields.integer("id", 1, INT_MAX));
-		display.bounds.x = fields.number("x");
-		display.bounds.y = fields.number("y");
-		display.bounds.width = fields.number("width");
-		display.bounds.height = fields.number("height");
-		display.scale = fields.number("scale");
+		display.bounds.x = fields.number("x", -max_extent, max_extent);
+		display.bounds.y = fields.number("y", -max_extent, max_extent);
+		display.bounds.width = fields.number("width", -max_extent, max_extent);
+		display.bounds.height = fields.number("height", -max_extent, max_extent);
+		display.scale = fields.number("scale", 0, max_display_scale);
 		display.main = fields.flag("main");
 		if (fields.problem().empty() && display.bounds.empty()) {
 			fields.fail("has no area");
@@ -176,6 +184,9 @@ std::string read_displays(JsonArray *entries, WindowList &list) {
 
 // The first thing wrong with the windows, or nothing when all are read into `list`.
 std::string read_windows(JsonArray *entries, WindowList &list) {
+	if (json_array_get_length(entries) > max_windows) {
+		return std::format("{} windows: no more than {} are read", json_array_get_length(entries), max_windows);
+	}
 	std::set<std::int64_t> seen;
 	for (guint i = 0; i < json_array_get_length(entries); i++) {
 		const std::string where = std::format("window {}: ", i + 1);
@@ -190,10 +201,10 @@ std::string read_windows(JsonArray *entries, WindowList &list) {
 		window.app = fields.text("app");
 		window.bundle = fields.text("bundle");
 		window.title = fields.text("title");
-		window.bounds.x = fields.number("x");
-		window.bounds.y = fields.number("y");
-		window.bounds.width = fields.number("width");
-		window.bounds.height = fields.number("height");
+		window.bounds.x = fields.number("x", -max_extent, max_extent);
+		window.bounds.y = fields.number("y", -max_extent, max_extent);
+		window.bounds.width = fields.number("width", -max_extent, max_extent);
+		window.bounds.height = fields.number("height", -max_extent, max_extent);
 		window.layer = static_cast<int>(fields.integer("layer", INT_MIN, INT_MAX));
 		window.onscreen = fields.optional_flag("onscreen", true);
 		if (fields.problem().empty() && (window.bounds.width < 0 || window.bounds.height < 0)) {
@@ -231,7 +242,6 @@ std::expected<WindowList, Refused> parse_window_list(std::string_view line) {
 	JsonArray *displays = top.array("displays");
 	JsonArray *windows = top.array("windows");
 	WindowList list;
-	list.front = static_cast<int>(top.integer("front", 0, INT_MAX));
 	list.locked = top.flag("locked");
 	if (!top.problem().empty()) {
 		return refuse(top.problem());

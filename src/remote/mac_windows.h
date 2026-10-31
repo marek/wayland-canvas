@@ -4,11 +4,13 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <vector>
 
 #include "remote/children.h"
+#include "remote/ending_probe.h"
 #include "remote/glib_async.h"
 #include "remote/input_hold.h"
 #include "remote/key_mapper.h"
@@ -26,6 +28,7 @@
 #include "remote/rfb_link.h"
 #include "remote/ssh_command.h"
 #include "remote/timer_hold_clock.h"
+#include "remote/timer_restore_clock.h"
 #include "remote/wayland/app_session.h"
 #include "remote/wayland/display.h"
 #include "remote/window_cut.h"
@@ -35,8 +38,8 @@ namespace remote {
 
 class MacWindowsEvents : public RemoteWindowEvents {
 public:
-	// The buffer scale of the main display, from each list read: the density the screen as one
-	// window is drawn at.
+	// The buffer scale the screen is drawn at (`picture_scale`), from each list the screen has
+	// been read against: the density the screen as one window is drawn at.
 	virtual void windows_scale(int scale) = 0;
 	// The Mac is unlocked and its windows are about to open here. Told before the first of
 	// them opens, and again after each time the Mac was locked.
@@ -48,6 +51,10 @@ public:
 	virtual void windows_lost(std::string why) = 0;
 	// The Mac did not close a window the user closed here; `sentence` says which and why, for the user.
 	virtual void close_refused(std::string sentence) = 0;
+	// The compositor says its session is ending and asked a window to close: a log out, which
+	// leaves the Mac's windows open. Nothing more is told; the caller destroys the object, not
+	// inside this call.
+	virtual void windows_ending() = 0;
 };
 
 // A Mac's windows one by one (docs/intents/apps/remote-desktops.md, Windows one by one): the
@@ -59,9 +66,10 @@ public:
 //
 // Their input goes to the Mac through one pointer and one hold: a press or a key for a window
 // that is not in front on the Mac asks the Mac to raise it, and waits for the list to show it.
-// Closing a window here closes it on the Mac and a size the compositor gives it sizes it there;
-// the window changes only as the list says. A window the Mac takes off its screen is minimized
-// here with the last picture it had, and one the user restores here is brought back on the Mac.
+// Closing a window here closes it on the Mac, unless the compositor says its session is ending,
+// and a size the compositor gives it sizes it there; the window changes only as the list says. A
+// window the Mac takes off its screen is minimized here with the last picture it had, and one the
+// user restores here is brought back on the Mac.
 class MacWindows : public LineCommandEvents, public FrontOfMac, public MacCommandsEvents,
 		public RemoteWindowRequests, public OffScreenEvents {
 public:
@@ -70,7 +78,9 @@ public:
 	// windows, so a restore at login places it; null when the compositor offers none.
 	MacWindows(Children &children, MacShell &shell, const SshTarget &target, wl::Display &display,
 		wl::AppSession *app_session, std::string account_id, RfbLink &link, Keys keys,
-		MacWindowsEvents &events);
+		EndingProbe &ending, MacWindowsEvents &events);
+	// Closes every popup and window, so what the user holds on them is let go (release_surfaces).
+	~MacWindows();
 	MacWindows(const MacWindows &) = delete;
 	MacWindows &operator=(const MacWindows &) = delete;
 
@@ -103,13 +113,15 @@ private:
 
 	void line(std::string text) override;
 	void ended(std::string error_text, int exit_status) override;
-	// The first ordinary window of the latest list, of the app the list says is in front.
+	// The first window the classification keeps: the one in front of the Mac's other windows.
 	bool in_front(std::int64_t window) const override;
 	void raise(std::int64_t window) override;
 	void raise_answered(std::int64_t window, bool worked) override;
 	void close_answered(std::int64_t window, const mac::Reply &reply) override;
 	void resize_answered(std::int64_t window, const mac::Reply &reply) override;
-	// Closes the window on the Mac, and keeps it here until the list drops it. The menu bar is not closed.
+	// Closes the window on the Mac, and keeps it here until the list drops it, unless the compositor
+	// says its session is ending: then the session disconnects and the Mac's window stays open.
+	// The menu bar is not closed, and a window already being closed is not closed again.
 	void close_requested(std::int64_t window) override;
 	// Resizes the window on the Mac: one request in flight per window, and the latest one waits.
 	void resize_requested(std::int64_t window, int width, int height) override;
@@ -118,6 +130,8 @@ private:
 	void show_again(std::int64_t window) override;
 	void restore_on_mac(std::int64_t window) override;
 	void lose(std::string why);
+	// Closes the popups, top down, and the windows, and sends what the hold kept back.
+	void release_surfaces();
 	std::vector<Entry> entries_of(const mac::WindowList &list, const mac::Classification &classes) const;
 	// Applies the latest list to the screen as it is.
 	void apply();
@@ -128,12 +142,15 @@ private:
 	void tell_off_screen();
 	RemoteWindow &window_of(const Entry &entry);
 	void ask_for_icon(const Entry &entry);
+	// Presses the close button of the window on the Mac.
+	void close_on_mac(std::int64_t window);
 
 	std::string account_id_;
 	wl::Display &display_;
 	wl::AppSession *app_session_;
 	RfbLink &link_;
 	Keys keys_;
+	EndingProbe &ending_;
 	MacWindowsEvents &events_;
 	mac::AppIcons icons_;
 	WindowCut cut_;
@@ -144,8 +161,8 @@ private:
 	PointerMapper pointer_;
 	TimerHoldClock clock_;
 	InputHold hold_;
-	// A second clock, which the hold's waits do not take over
-	TimerHoldClock restore_clock_;
+	// Each restoring window's second
+	TimerRestoreClock restore_clock_;
 	OffScreenWindows off_screen_;
 	MacCommands commands_;
 	// Tells the hold that the raise of a window that is gone failed, off the call that asked
@@ -162,6 +179,11 @@ private:
 	// How long the script has to print its first line
 	Timer deadline_;
 	std::unique_ptr<LineCommand> command_;
+	// The windows with a close under way, asked of the compositor's socket or of the Mac and not
+	// answered yet: a second close of one waits for the first's answer
+	std::set<std::int64_t> closing_;
+	// Ends the answers of the probe once this object is gone
+	Lifetime life_;
 };
 
 } // namespace remote

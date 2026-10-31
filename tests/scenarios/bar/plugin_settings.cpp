@@ -13,7 +13,7 @@ int popup_cards(cairo_surface_t *s) {
 	if (s == nullptr) {
 		return -1;
 	}
-	int x = screen_w - 8 - 340 + 40;
+	int x = screen_w - 8 - popup_column_width + 40;
 	int rows = 0;
 	for (int y = bar_height() + 2; y < screen_h; y++) {
 		if (pixel_is(s, x, y, attention_dark)) {

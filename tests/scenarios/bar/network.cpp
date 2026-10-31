@@ -82,11 +82,11 @@ bool log_line_names(std::string_view log, std::string_view prefix,
 // (2.4, 5, 6 GHz): the rows run from the padding to the far edge with
 // 6 px between pills.
 double wifi_dns_pill_x(int index) {
-	return 10 + (320.0 - 3 * 6) / 4 * index + (320.0 - 3 * 6) / 8;
+	return 10 + (network_rows_width - 3 * 6) / 4.0 * index + (network_rows_width - 3 * 6) / 8.0;
 }
 
 double wifi_band_pill_x(int index) {
-	return 10 + (320.0 - 2 * 6) / 3 * index + (320.0 - 2 * 6) / 6;
+	return 10 + (network_rows_width - 2 * 6) / 3.0 * index + (network_rows_width - 2 * 6) / 6.0;
 }
 
 // Whether a DNS pill carries the highlight on a shot: the active pill
@@ -96,7 +96,7 @@ double wifi_band_pill_x(int index) {
 bool dns_pill_lit(const char *name, int pill) {
 	cairo_surface_t *s = load_png(name);
 	int x = int(std::round(popup_box.x + 10
-		+ ((320.0 - 18) / 4 + 6) * pill + 3)); // the stride counts the gap
+		+ ((network_rows_width - 18) / 4.0 + 6) * pill + 3)); // the stride counts the gap
 	int y = int(std::round(popup_box.y + wifi_rows(false, false).dns_pills - 9));
 	bool lit = s != nullptr && !pixel_is(s, x, y, shell_bg_dark);
 	if (s != nullptr) {

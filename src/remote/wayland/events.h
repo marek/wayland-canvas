@@ -21,7 +21,9 @@ public:
 	// come, a touchpad's finger travel gathered into steps of a fixed
 	// distance (scroll.h).
 	virtual void scroll(Axis axis, int steps) = 0;
-	virtual void keyboard_enter() = 0;
+	// `held` are the evdev codes of the keys pressed as the keyboard comes in: the remote has
+	// to be told the modifiers among them are down.
+	virtual void keyboard_enter(std::span<const std::uint32_t> held) = 0;
 	// `held` are the keysyms of the keys pressed here and not yet released:
 	// the remote has to be told they are up.
 	virtual void keyboard_leave(std::span<const std::uint32_t> held) = 0;

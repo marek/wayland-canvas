@@ -21,7 +21,8 @@
 // Prints, one line each (a popup's carry the word POPUP first): CONFIGURE <w> <h>
 // <fullscreen> <maximized> <activated>, CLOSE, ENTER <x> <y>, LEAVE, MOTION <x> <y>,
 // BUTTON <code> <1|0> <serial>, SCROLL <vertical|horizontal> <steps>, KEYBOARD
-// ENTER, KEYBOARD LEAVE <held>, KEY <code> <keysym> <1|0> <modifiers or none> each
+// ENTER and, when keys are held as it comes in, KEYBOARD HELD <evdev codes>, KEYBOARD
+// LEAVE <held>, KEY <code> <keysym> <1|0> <modifiers or none> each
 // followed by STATE <code> <xkb code> <keysym> <modifiers or none> as the key's own
 // xkb state has them, and a popup's DONE. Of the display: REPEAT <rate> <delay>,
 // SELECTION OFFER <1|0>, SELECTION TEXT <text>, SELECTION OWNED, SELECTION LOST and
@@ -209,8 +210,16 @@ public:
 	void scroll(Axis axis, int steps) override {
 		say("{}SCROLL {} {}", prefix_, axis == Axis::vertical ? "vertical" : "horizontal", steps);
 	}
-	void keyboard_enter() override {
+	void keyboard_enter(std::span<const std::uint32_t> held) override {
 		say("{}KEYBOARD ENTER", prefix_);
+		if (held.empty()) {
+			return;
+		}
+		std::string codes;
+		for (std::uint32_t code : held) {
+			codes += std::format(" {}", code);
+		}
+		say("{}KEYBOARD HELD{}", prefix_, codes);
 	}
 	void keyboard_leave(std::span<const std::uint32_t> held) override {
 		say("{}KEYBOARD LEAVE {}", prefix_, held.size());
@@ -349,8 +358,8 @@ private:
 				app_.window_pressed(serial);
 			}
 		}
-		void keyboard_enter() override {
-			Reporting::keyboard_enter();
+		void keyboard_enter(std::span<const std::uint32_t> held) override {
+			Reporting::keyboard_enter(held);
 			app_.window_has_keyboard();
 		}
 

@@ -293,7 +293,7 @@ it. Each box keeps RFB 3.8 working where the revision is refused.
 - [x] The Secret Service stand-in, named `secrets.py`, shadowed Python's own `secrets` module, so the stand-in Mac logged nobody in: it is `secret_service.py`
 - [x] Nix's shared wlroots hides `xdg_toplevel_interface`, which the session protocol's code needs: the compositor carries xdg-shell's interface code
 - [x] Super+I hung the settings card from a one-pixel anchor, so the card sat at the output's left margin: it hangs from the output's centre
-- [ ] A log out with a session of windows one by one closes the Mac's windows, as each window's close turns into the Mac's close button, and then waits on the menu bar, which ignores a close. The compositor says on its control socket that the session is ending before it asks any window to close, and a remote session that is then asked to close disconnects and leaves the Mac's windows open
+- [x] A log out with a session of windows one by one closes the Mac's windows, as each window's close turns into the Mac's close button, and then waits on the menu bar, which ignores a close. The compositor says on its control socket that the session is ending before it asks any window to close, and a remote session that is then asked to close disconnects and leaves the Mac's windows open
 
 ## Review findings
 
@@ -312,16 +312,17 @@ The review of the first wave found these; each is fixed with a test that would h
 
 The review of windows one by one, the session's input and the compositor's changes of the day found these; each is fixed with a test that would have caught it.
 
-- [ ] What the Mac sends is bounded: the window list's line, its windows and displays, how deep popups hang (the compositor recurses down a chain), geometry that would overflow, and the length of a title or app id; a list with no display falls back to the screen as one window with its reason
-- [ ] A key or button held when its window goes, when the session ends or when the list falls back is let go on the Mac, and modifiers still held as the keyboard enters another of the Mac's windows are pressed there again
-- [ ] A raise that waited past its hold never runs late over the window being typed in: raises go ahead of icons and the clipboard, and one no longer wanted does not run
-- [ ] A Mac window that comes back by itself does not take the keyboard from a local app: its activation names the session's focused window, and nothing is asked when none of its windows has the focus
-- [ ] Close and resize act on the Mac window they mean, matched by its own id rather than its place among windows of the same title; a second close of a closing window says nothing
-- [ ] The Mac's text in a notification or a check line is escaped, and control characters are dropped
-- [ ] Input that cannot reach the window it was for is dropped: the queue of a raise that failed or timed out, a press for a window the Mac has closed, a press on a window with no picture yet; a wheel over the covered part of a window raises it first
-- [ ] The clipboard is not read at all for an account that does not share it
-- [ ] A session's popups close from the top down however the session ends
-- [ ] The buffer scale comes from the framebuffer and the main display's size together, and a list whose sizes disagree with the picture falls back to the screen as one window
-- [ ] The Mac's own state: a restore's second counts from the restore and each window has a second of its own; a minimized window closes from the canvas; the window in front is the first window kept
-- [ ] A popup's grab ends when the session locks or a dialog takes the keyboard, which sent the password to the app whose menu was open, and when the compositor keeps a press for itself: a title bar, the empty canvas, Super+drag, the overview
-- [ ] The settings card's scenario takes the card's width from the settings window's own rule, and runs on a second output at scale 2
+- [x] What the Mac sends is bounded: the window list's line, its windows and displays, how deep popups hang (the compositor recurses down a chain), geometry that would overflow, and the length of a title or app id; a list with no display falls back to the screen as one window with its reason
+- [x] A key or button held when its window goes, when the session ends or when the list falls back is let go on the Mac, and modifiers still held as the keyboard enters another of the Mac's windows are pressed there again
+- [x] A raise that waited past its hold never runs late over the window being typed in: raises go ahead of icons and the clipboard, and one no longer wanted does not run
+- [x] A Mac window that comes back by itself does not take the keyboard from a local app: its activation names the session's focused window, and nothing is asked when none of its windows has the focus
+- [x] Close and resize act on the Mac window they mean, matched by its own id rather than its place among windows of the same title; a second close of a closing window says nothing
+- [x] The Mac's text in a notification or a check line is escaped, and control characters are dropped
+- [x] Input that cannot reach the window it was for is dropped: the queue of a raise that failed or timed out, a press for a window the Mac has closed, a press on a window with no picture yet; a wheel over the covered part of a window raises it first
+- [x] The clipboard is not read at all for an account that does not share it
+- [x] A session's popups close from the top down however the session ends
+- [x] The buffer scale comes from the framebuffer and the main display's size together, and a list whose sizes disagree with the picture falls back to the screen as one window
+- [x] The Mac's own state: a restore's second counts from the restore and each window has a second of its own; a minimized window closes from the canvas; the window in front is the first window kept
+- [x] A popup's grab ends when the session locks or a dialog takes the keyboard, which sent the password to the app whose menu was open, and when the compositor keeps a press for itself: a title bar, the empty canvas, Super+drag, the overview
+- [x] The settings card's scenario takes the card's width from the settings window's own rule, and runs on a second output at scale 2
+- [ ] The Mac scripts' remaining text checks in `test_remote_window_list.cpp` (window-list.js, app-icon.js and the calls the Accessibility scripts make) give way to running the scripts on the bridge `remote-mac-scripts` runs them on

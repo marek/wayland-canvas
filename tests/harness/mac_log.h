@@ -39,6 +39,15 @@ bool keys_hold(const std::vector<MacEvent> &events, std::size_t from, const KeyR
 // pixels, with exactly `buttons` held.
 bool pointer_was(const std::vector<MacEvent> &events, std::size_t from, int x, int y, int buttons, int slack = 1);
 
+// Whether a pointer event from index `from` on has the Mac pixel (x, y), give or take a pixel, with
+// exactly the buttons `held`, and a later one is there with exactly `then`: a press, and the
+// release after it, not a motion before.
+bool pointer_then(const std::vector<MacEvent> &events, std::size_t from, int x, int y, int held, int then);
+
+// Whether every key that went down from index `from` on came up, and the last pointer event holds
+// no button.
+bool all_let_go(const std::vector<MacEvent> &events, std::size_t from);
+
 // How many pointer events from index `from` on hold exactly `buttons`.
 int pointers_with(const std::vector<MacEvent> &events, std::size_t from, int buttons);
 

@@ -3,15 +3,6 @@
 
 namespace bar {
 
-namespace {
-
-constexpr int history_panel = 310; // the notifications bell's panel
-constexpr int audio_panel = 280;
-
-constexpr int tray_panel = 200;
-
-} // namespace
-
 std::string path_lookup(std::string_view path, const std::string &name) {
 	std::size_t start = 0;
 	while (start <= path.size()) {

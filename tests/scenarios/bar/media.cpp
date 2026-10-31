@@ -13,8 +13,9 @@ constexpr const char *level_namespace = "wayland-canvas-level";
 // UiTheme.muted, dark: the bar and the glyph of a level that is off.
 constexpr uint32_t muted_dark = 0x565f89ff;
 
-// The card sits low and centred on the output: 260 x 44, lifted 72 px from the bottom.
-constexpr wlr_box level_card{(screen_w - 260) / 2, screen_h - 72 - 44, 260, 44};
+// The level card, where its own layer surface is (the surface is as large as the card, low and
+// centred on the output): read when the card first maps.
+wlr_box level_card{};
 
 double volume_before = 0;
 wlr_box panel_box{};  // the brightness panel, where the outside changes are read
@@ -77,7 +78,11 @@ std::vector<harness::Step> media_steps() {
 					{.poll_ms = 100, .budget_ms = 10000})) {
 				return *wait;
 			}
-			check(named_layer(level_namespace) != nullptr, "the shell drew the level card");
+			LayerSurface *level = named_layer(level_namespace);
+			check(level != nullptr, "the shell drew the level card");
+			if (level != nullptr) {
+				level_card = level->geo;
+			}
 			if (auto wait = shot_holds("level-volume", card_shows(accent_dark, 150))) {
 				return *wait;
 			}

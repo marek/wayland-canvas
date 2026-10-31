@@ -1,7 +1,10 @@
 #include "remote/window_identity.h"
 
+#include <algorithm>
 #include <format>
 #include <utility>
+
+#include "core/text.h"
 
 namespace remote {
 
@@ -34,22 +37,30 @@ std::string slug(std::string_view name) {
 		}
 		slugged += upper ? static_cast<char>(letter - 'A' + 'a') : letter;
 	}
+	// the cut can leave a dash at the end
+	slugged.resize(std::min(slugged.size(), max_app_bytes));
+	while (slugged.ends_with('-')) {
+		slugged.pop_back();
+	}
 	return slugged.empty() ? std::string(nameless_app) : slugged;
 }
 
 } // namespace
 
 WindowIdentity screen_identity(std::string_view account_id, std::string_view account_name) {
-	return {.app_id = account_app_id(account_id), .title = std::string(account_name),
+	return {.app_id = account_app_id(account_id),
+		.title = std::string(text::truncate_utf8(account_name, max_title_bytes)),
 		.name = std::string(screen_name)};
 }
 
 WindowIdentity window_identity(std::string_view account_id, const mac::Window &window) {
-	const std::string app = window.bundle.empty() ? slug(window.app) : window.bundle;
-	std::string title = !window.title.empty() ? window.title : window.app;
+	const std::string app = window.bundle.empty() ? slug(window.app)
+		: std::string(text::truncate_utf8(window.bundle, max_app_bytes));
+	const std::string_view named = !window.title.empty() ? window.title : window.app;
 	return {
 		.app_id = std::format("{}.{}", account_app_id(account_id), app),
-		.title = title.empty() ? std::string(untitled) : std::move(title),
+		.title = named.empty() ? std::string(untitled)
+			: std::string(text::truncate_utf8(named, max_title_bytes)),
 		.name = std::format("{}:{}", app, window.id),
 	};
 }

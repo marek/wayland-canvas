@@ -1,6 +1,7 @@
 #pragma once
 
 #include <algorithm>
+#include <cstddef>
 #include <cstdint>
 #include <expected>
 #include <string>
@@ -10,6 +11,16 @@
 // What the Mac's window-list script prints (docs/intents/apps/remote-desktops.md, A Mac): one JSON
 // line each time its displays or windows change, read into values. Nothing here links wlroots.
 namespace remote::mac {
+
+// The most windows a list may hold: a list with more is refused.
+inline constexpr std::size_t max_windows = 512;
+// The most displays a list may hold: a list with more is refused.
+inline constexpr std::size_t max_displays = 16;
+// The farthest a position or a size may reach, in points, either way: a list with more is
+// refused, so no sum of them in the cutting overflows.
+inline constexpr double max_extent = 1e6;
+// The densest a display may be: a list with a display beyond it is refused.
+inline constexpr double max_display_scale = 16;
 
 // A rectangle in points in the Mac's global space: the origin is the main display's top left and
 // y grows downward.
@@ -90,8 +101,6 @@ struct WindowList {
 	std::vector<Display> displays;
 	// Every on-screen window front to back, then the off-screen ones.
 	std::vector<Window> windows;
-	// The pid of the frontmost app; 0 when none has a window.
-	int front = 0;
 	// The screen is locked, or at the login window.
 	bool locked = false;
 };
@@ -101,9 +110,10 @@ struct Refused {
 };
 
 // Reads one line of the script's output. A line that is not JSON, lacks a member or holds one of
-// the wrong kind, or lists a window or a display twice is refused with the first thing wrong
-// and yields nothing, so a list is never half-applied. A window's `onscreen` is the one member
-// that may be left out: it then says true.
+// the wrong kind, lists a window or a display twice, or holds more than `max_windows` windows or
+// `max_displays` displays is refused with the first thing wrong and yields nothing, so a list is
+// never half-applied. A window's `onscreen` is the one member that may be left out: it then says
+// true.
 std::expected<WindowList, Refused> parse_window_list(std::string_view line);
 
 } // namespace remote::mac

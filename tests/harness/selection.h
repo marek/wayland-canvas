@@ -9,6 +9,9 @@ namespace harness {
 
 // The compositor offers `text` as the selection, as plain text.
 void own_selection_text(std::string text);
+// How many times a client has asked an own_selection_text selection for its text, ask_selection()
+// included.
+int selection_sends();
 // The selection is the one own_selection_text made last.
 bool selection_is_own();
 // Some client owns the selection.

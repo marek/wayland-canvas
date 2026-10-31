@@ -33,6 +33,10 @@ public:
 	// A window went (Server::view_gone): the session ends when it was the
 	// last while the windows are being closed.
 	void view_gone(const View &gone);
+	// True from the moment windows are asked to close until the session ends, or until the ask
+	// lapses with windows left open and the session runs on: what the control socket's state
+	// reports as `ending`.
+	bool ending() const { return state_ == State::closing || state_ == State::stuck; }
 	void finish(); // releases the timer before the display goes
 
 private:

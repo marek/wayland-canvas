@@ -305,7 +305,8 @@ Three things every run does for the one debugging it:
   `text/plain`, the text crosses on the drop and the source is told the drop
   was performed and finished; a drop on empty canvas cancels the drag, and a
   drag started with a serial the compositor never issued is cancelled with no
-  window offered it.
+  window offered it. A session that locks with a drag in hand leaves it to
+  its drop: no key reaches the locker until the drag ends, and then they do.
 
 - **`twoscreens.cpp`** — two outputs side by side. Scales 1 and 2, with an xdg
   popup opening across them (`tests/clients/popup-client.c`: a window and a
@@ -330,7 +331,11 @@ Three things every run does for the one debugging it:
   and is dismissed by a press on another client's window, which that same
   press raises and gives the keyboard as the grab ends, without sending the
   window's client a click. A keyboard move made while a popup holds its grab
-  lands when its client closes the popup. The clipboard is
+  lands when its client closes the popup. The popup's grab ends too, its
+  client told it is done, when the session locks, when a layer surface holding
+  the keyboard exclusively maps (the keys typed then reach the locker or the
+  layer, never the popup's client), and on a press the compositor keeps: a
+  title bar, the empty canvas, a finger's tap. The clipboard is
   both ways between three instances of the client. A `screen` window has the
   compositor's title bar and, fullscreen, is drawn scaled to the output with
   its shape kept between black bars.
@@ -408,28 +413,38 @@ Three things every run does for the one debugging it:
   session as `Disconnected`. With `scale2` (`remotewindows-scale2`) the output
   and the Mac are of scale 2: windows are drawn one to one (300 x 200 pt is
   600 x 400 px) and the pointer over one is the Mac's arrow. With `input`
-  (`remotewindows-input`) a wheel step over the part of Todo the Photo covers
-  reaches the Mac at the pixel under the pointer and raises nothing, a click
-  there logs one raise of Todo before its press and release, and a click on
-  the window in front raises nothing; keys for Documents, behind the others,
-  arrive as keysyms (Alt+C as Alt_L over `c`, Ctrl+C as Control_L over `c`)
-  after one raise of Documents. Closing a window asks the Mac to close it (the
-  menu bar's close asks nothing); sizing Todo asks the Mac once, and a fixed
-  window the Mac refuses goes back to its size and is not asked again when
+  (`remotewindows-input`) a window the Mac's list leaves out (a Dock's) leads
+  the list over the Photo, and a click on the Photo, the first window kept,
+  logs no raise; a click on the part of Todo the Photo covers logs
+  one raise of Todo before its press and release, a click on the window in
+  front raises nothing, a click on the Photo puts it over Todo again, and a
+  wheel step over the covered part logs one raise of Todo before it reaches
+  the Mac at the pixel under the pointer; keys for Documents, behind the
+  others, arrive as keysyms (Alt+C as Alt_L over `c`, Ctrl+C as Control_L over
+  `c`) after one raise of Documents. Closing a window twice at once asks the
+  Mac to close it once and notifies nothing (the menu bar's close asks
+  nothing); two untitled windows of one app (Terminal's 131 and 132) are told
+  apart by the Mac's window id: sizing the second asks the Mac for window 132
+  alone, and closing it, then the first, closes each in turn; sizing Todo asks
+  the Mac once, and a fixed window the Mac refuses goes back to its size and
+  is not asked again when
   the focus moves; a Super+right-drag, at once and at a hand's pace, ends on
   the last size the Mac was asked for; with Accessibility revoked a refused
-  close leaves the window and notifies. Text copied in another window reaches
+  close leaves the window and notifies, and a click on a window behind logs
+  one refused raise and its press never reaches the Mac. Text copied in
+  another window reaches
   the Mac's pasteboard, and the Mac's text is the selection here once the
   keyboard leaves its windows; wheel steps (masks 16 and 8) and touchpad
   travel (20 px one step down with 5 left over, 40 more three, 30 back two up)
   reach the Mac pixel under the pointer, and on a second output a click and a
   wheel step reach the same pixel with the Mac's arrow drawn there. With
-  `fallbacks` (`remotewindows-fallbacks`) three accounts show the screen as
+  `fallbacks` (`remotewindows-fallbacks`) five accounts show the screen as
   one fullscreen window, the session connected and the state file saying why:
   a window list line the parser refuses, the window-list script ended by
-  SIGTERM after the windows opened, and, for the account that connects
-  directly, Remote Login refused. Each ends as `Disconnected`, no
-  notification.
+  SIGTERM after the windows opened, a list with windows and no display, a
+  list whose main display is half the picture (two displays side by side),
+  and, for the account that connects directly, Remote Login refused. Each
+  ends as `Disconnected`, no notification.
 
 - **`remotepopups.cpp`** — the Mac's menus and tooltips as xdg popups of
   their windows (`remotewindows-popups`): the session program in one-by-one
@@ -462,12 +477,15 @@ Three things every run does for the one debugging it:
   restoring it here logs `unminimize` and then `raise` for it, once each, and
   it is shown and stays shown. A window that goes off the Mac's screen by
   itself and comes back is minimized and then shown again with nothing asked
-  of the Mac. Both of Preview's windows minimized, as when the app is hidden,
+  of the Mac, unless a local client has the keyboard: then it stays minimized,
+  the client keeps the keyboard, and restoring the window here shows it with
+  nothing asked of the Mac. Both of Preview's windows minimized, as when the app is hidden,
   are each minimized here and keep their pictures; restoring Photo asks the
   Mac for Photo alone and Slides stays minimized, unasked. With Accessibility
   revoked, restoring Slides shows it at once and, as the Mac's `raise` is
   refused, minimizes it again with no `unminimize` logged; a minimized window
-  the Mac closes closes here and the others stay.
+  the Mac closes closes here and the others stay; a minimized window closed
+  here asks the Mac to close it, once, and closes, with no refusal told.
 
 - **`remoterestore.cpp`** — a remote session as part of the restore at login:
   two runs of the real compositor over one scratch state directory, each
@@ -497,8 +515,9 @@ Three things every run does for the one debugging it:
   state file, no ssh run, no window, no `restore` event and nothing brought
   back. With `windows` (`remoterestore-windows`) the account shows the Mac's
   windows one by one: in the first run two Finder windows, Todo and the menu
-  bar are each moved to a box of their own and the run ends with `quit`, and
-  `session.json` and `app-sessions.json` hold every window by its app id and
+  bar are each moved to a box of their own and the session logs out: the
+  program says `Disconnected`, the stand-in Mac was asked to close nothing,
+  and `session.json` and `app-sessions.json` hold every window by its app id and
   its name in the account's session (`<bundle id>:<Mac window id>`,
   `menubar`), at its box; in the second the restore waits for their app ids,
   the plugin connects the account, and every window lands at its own box by

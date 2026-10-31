@@ -210,6 +210,12 @@ std::string state_mismatch(const std::string &text, std::string_view want_theme,
 			|| json_object_has_member(restore_object, "waiting")) {
 		return "restore is not {\"active\":false} while no restore lasts";
 	}
+	// nothing asks a window to close in this run: the state says the session is not ending
+	JsonNode *ending = json_object_get_member(object, "ending");
+	if (ending == nullptr || !JSON_NODE_HOLDS_VALUE(ending)
+			|| json_node_get_value_type(ending) != G_TYPE_BOOLEAN || json_node_get_boolean(ending)) {
+		return "ending is not false while no log out runs";
+	}
 	return {};
 }
 

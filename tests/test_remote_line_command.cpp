@@ -5,6 +5,8 @@
 #include <glib.h>
 
 #include <chrono>
+#include <cstddef>
+#include <format>
 #include <functional>
 #include <memory>
 #include <string>
@@ -94,6 +96,53 @@ void a_line_comes_while_the_command_runs() {
 	check_none_left(children);
 }
 
+void a_line_split_across_reads_comes_whole() {
+	Children children;
+	Recorder events;
+	LineCommand command(children, sh("printf 'ab'; sleep 0.2; printf 'cd\\nef'; sleep 0.2; printf 'gh\\nij\\n'"), "", events);
+	check(wait_for([&events] { return events.ended_called; }), "the command ended");
+	check(events.lines == Words({"abcd", "efgh", "ij"}), "each line whole, wherever the reads split it");
+	check_none_left(children);
+}
+
+// `count` bytes of one letter, then a newline when `newline`
+Words printing(std::size_t count, bool newline) {
+	return sh(std::format("head -c {} /dev/zero | tr '\\0' x{}", count, newline ? "; echo" : ""));
+}
+
+void the_longest_line_is_read_whole() {
+	Children children;
+	Recorder events;
+	LineCommand command(children, printing(max_line_bytes, true), "", events);
+	check(wait_for([&events] { return events.ended_called; }), "the command ended");
+	check(events.lines.size() == 1 && events.lines[0].size() == max_line_bytes, "the line came whole");
+	check(events.exit_status == 0 && events.error_text.empty(), "and the command ended as it chose");
+	check_none_left(children);
+}
+
+void a_longer_line_ends_the_command() {
+	for (const bool newline : {true, false}) {
+		const std::string what = newline ? "a line over the cap" : "a line over the cap with no newline yet";
+		Children children;
+		Recorder events;
+		LineCommand command(children, printing(max_line_bytes + 1, newline), "", events);
+		check(wait_for([&events] { return events.ended_called; }), what + ": the command ended");
+		check(events.lines.empty(), what + ": none of it is a line");
+		check(events.error_text == "it printed a line longer than 4 MiB", what + ": the end says why");
+		check_none_left(children);
+	}
+}
+
+// A command still printing when its line passes the cap does not get to finish.
+void a_command_that_goes_on_is_ended() {
+	Children children;
+	Recorder events;
+	LineCommand command(children, printing(3 * max_line_bytes, false), "", events);
+	check(wait_for([&events] { return events.ended_called; }), "the command ended");
+	check(events.exit_status == -1 && events.lines.empty(), "it was ended, and none of it is a line");
+	check_none_left(children);
+}
+
 void the_input_is_written_and_closed() {
 	Children children;
 	Recorder events;
@@ -152,6 +201,10 @@ void a_command_may_be_destroyed_by_its_end() {
 int main() {
 	lines_come_without_their_newline_and_the_end_says_how();
 	a_line_comes_while_the_command_runs();
+	a_line_split_across_reads_comes_whole();
+	the_longest_line_is_read_whole();
+	a_longer_line_ends_the_command();
+	a_command_that_goes_on_is_ended();
 	the_input_is_written_and_closed();
 	a_program_that_cannot_start_ends_from_the_loop();
 	a_signal_is_no_exit_status();

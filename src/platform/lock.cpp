@@ -102,7 +102,7 @@ void SessionLock::handle_client_destroy() {
 	if (locked_) {
 		wlr_log(WLR_INFO, "the locker is gone; the session stays locked");
 		arm_idle_timer();
-		server_.focus.focus_keyboard(nullptr);
+		server_.focus.take_keyboard(nullptr);
 		server_.outputs.damage_all();
 	}
 }
@@ -117,7 +117,7 @@ void SessionLock::lock_session() {
 	server_.output_power.lock_changed();
 	server_.input.abandon_interaction();
 	server_.launcher.close();
-	server_.focus.focus_keyboard(nullptr);
+	server_.focus.take_keyboard(nullptr);
 	server_.outputs.damage_all();
 }
 
@@ -188,17 +188,17 @@ void SessionLock::refocus() {
 	Output *under = server_.outputs.under_cursor();
 	if (under != nullptr) {
 		if (wlr_surface *surface = surface_for(*under)) {
-			server_.focus.focus_keyboard(surface);
+			server_.focus.take_keyboard(surface);
 			return;
 		}
 	}
 	for (const std::unique_ptr<LockSurface> &surface : surfaces_) {
 		if (surface->mapped) {
-			server_.focus.focus_keyboard(surface->wlr->surface);
+			server_.focus.take_keyboard(surface->wlr->surface);
 			return;
 		}
 	}
-	server_.focus.focus_keyboard(nullptr);
+	server_.focus.take_keyboard(nullptr);
 }
 
 void SessionLock::output_changed(Output &output) {

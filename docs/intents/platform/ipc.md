@@ -64,12 +64,12 @@ request; responses come in request order.
 
 | Method | Params | Result |
 |---|---|---|
-| `state` | — | `{"outputs": […], "cursor": …, "desktops": […], "windows": […], "theme": "dark", "recording": null, "restore": {"active": false}}` |
+| `state` | — | `{"outputs": […], "cursor": …, "desktops": […], "windows": […], "theme": "dark", "recording": null, "restore": {"active": false}, "ending": false}` |
 | `subscribe` | — | `true`; from then on every event goes to this connection |
 | `launcher.toggle` | `output` (optional; default the output under the cursor) | `true` |
 | `overview.toggle` | `output` (optional, as above) | `true`; an error without an output |
 | `quit` | — | `true`, then the session ends at once, whatever is open; the state is saved first |
-| `logout` | `reopen` (optional boolean) | `true`; the state is saved, every window is asked to close and the session ends once none is left. Windows still open after a wait are counted in a hint, and `logout` again ends the session at once — the asking path of the quit chord ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)), which the power panel's Log out takes. `reopen`, when given, is the next login's switch, kept with the saved state and used once ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)) |
+| `logout` | `reopen` (optional boolean) | `true`; the state is saved, the state's `ending` becomes true, every window is asked to close and the session ends once none is left. Windows still open after a wait are counted in a hint, and `logout` again ends the session at once — the asking path of the quit chord ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)), which the power panel's Log out takes. `reopen`, when given, is the next login's switch, kept with the saved state and used once ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)) |
 | `theme.set` | `mode`: `light` or `dark` | `true`; on the real session (a seat session) the applications' preference follows — [../shell/theme.md](../shell/theme.md) |
 | `surface.place` | `surface` (the layer surface's name); `x`, `y`, `width`, `height` (canvas px) | `true`: that surface is drawn on the plane at the rectangle, pans and zooms with it, and takes input there (below). A name no surface carries yet is remembered for when one does; an error names a rectangle with no area |
 | `surface.unplace` | `surface` | `true`; the surface goes back to being a screen-space layer surface |
@@ -132,6 +132,7 @@ settings of [../input/config-file.md](../input/config-file.md):
 | `windows` | `id` (the session id), `appId`, `entry` (the id of the desktop entry the app id names — the file name without `.desktop` — by the rule in [../apps/desktop-entries.md](../apps/desktop-entries.md), or null when none), `icon` (the icon the window set for itself, [below](#window-icons)), `title`, `desktop` (its desktop's id, or null on free canvas), `minimized`, `focused`, in the order the windows opened. Where a window is on the canvas is the compositor's to act on, not a client's to read ([../shell/app-bar.md](../shell/app-bar.md)) |
 | `recording` | `null`, or `{"path": …}` while a recording runs |
 | `restore` | `{"active": false}`, or while a restore at login lasts `{"active": true, "waiting": ["<app key>", …]}`: the key of each saved app that has a place no window has taken yet, in the order the apps were saved — the desktop entry's id its app id names, else the app id itself ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)). A client that starts an app of its own reads it to learn which windows the login still expects |
+| `ending` | `true` from the moment a log out or the quit chord's second press begins, before the first window is asked to close, until the session ends or the ask lapses with windows left open; else `false`. A read for the moment of the answer — no event carries it. A client that is asked to close a window asks `state` to tell the session's ending from the user's own close; `quit` asks no window and never sets it |
 
 ### Events
 

@@ -156,6 +156,10 @@ std::uint32_t Display::last_serial() const {
 	return seat_->last_serial();
 }
 
+wl_surface *Display::keyboard_surface() const {
+	return seat_->keyboard_surface();
+}
+
 std::uint32_t Display::recent_press_serial(std::chrono::milliseconds within) const {
 	return seat_->recent_press_serial(within);
 }

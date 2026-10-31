@@ -90,6 +90,29 @@ wlr_box card_box(double icon_x, int width) {
 	return wlr_box{static_cast<int>(std::round(x)), bar_height(), width, 0};
 }
 
+// The panel's surface spans the output and only its card is drawn, so the card's own width is
+// what a shot shows: the run of the card's fill across it at a few rows below its top (the
+// fewest of them, since the canvas grid's lines are near the fill and only ever lengthen a run),
+// and the card's one-pixel border on each side of it.
+int card_width_on_shot(cairo_surface_t *shot, double icon_x, int top) {
+	int width = 0;
+	for (int y = top + 3; y <= top + 9; y += 2) {
+		int x = std::clamp(int(icon_x), 0, screen_w - 1);
+		if (!pixel_is(shot, x, y, shell_bg_dark)) {
+			return 0;
+		}
+		int left = x, right = x;
+		while (left > 0 && pixel_is(shot, left - 1, y, shell_bg_dark)) {
+			left--;
+		}
+		while (right < screen_w - 1 && pixel_is(shot, right + 1, y, shell_bg_dark)) {
+			right++;
+		}
+		width = width == 0 ? right - left + 1 : std::min(width, right - left + 1);
+	}
+	return width > 0 ? width + 2 : 0;
+}
+
 std::vector<Band> bands_in(cairo_surface_t *s, const wlr_box &rect) {
 	std::vector<Band> bands;
 	if (s == nullptr) {

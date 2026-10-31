@@ -48,7 +48,7 @@ DURATION_UNITS = {"s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}
 # what the Mac's shell turns `$(id -u)` into: the login user's uid
 SHELL_UID_WORD = "$(id -u)"
 NO_GUI_REASON = "no GUI session"
-NO_GUI_LINE = '{"displays":[],"windows":[],"front":0,"locked":false}'
+NO_GUI_LINE = '{"displays":[],"windows":[],"locked":false}'
 SUDO_NO_TERMINAL = (
     "sudo: a terminal is required to read the password; either use the -S option to read from "
     "standard input or configure an askpass helper\nsudo: a password is required"
@@ -68,7 +68,11 @@ class Invocation:
 
 
 def die(message, status=EXIT_REFUSED):
-    print(message, file=sys.stderr, flush=True)
+    # a lone surrogate in the text is the byte it escapes: the world's error-line can say bytes that
+    # are not UTF-8
+    sys.stderr.flush()
+    sys.stderr.buffer.write(message.encode("utf-8", "surrogateescape") + b"\n")
+    sys.stderr.buffer.flush()
     sys.exit(status)
 
 
@@ -446,6 +450,16 @@ def effective_world(world_path):
     return mac_world.apply_state(mac_world.read_world(world_path), mac_world.read_state(world_path))
 
 
+def error_line(world_path, default):
+    """The line bin/ssh ends with on stderr when it fails: the world's ssh.error-line, else
+    `default`."""
+    try:
+        line = mac_world.ssh_settings(effective_world(world_path))["error-line"]
+    except (OSError, ValueError):
+        return default
+    return default if line is None else line
+
+
 def has_gui(settings, via_sudo):
     """Whether a script runs in the Mac's desktop session: through sudo always, and as the SSH
     session unless the world says that session has none."""
@@ -470,7 +484,7 @@ def list_lag(world_path):
 def stream_window_list(world_path, arguments, control, via_sudo):
     """What window-list prints: a line now and one on each change of the world or the state, and
     an empty line after QUIET_SECONDS of silence, until its output is closed."""
-    signal.signal(signal.SIGTERM, lambda number, frame: die(f"Killed by signal {number}."))
+    signal.signal(signal.SIGTERM, lambda number, frame: die(error_line(world_path, f"Killed by signal {number}.")))
     try:
         line = window_list_line(world_path, via_sudo)
     except (OSError, ValueError) as error:
@@ -507,8 +521,8 @@ def stream_window_list(world_path, arguments, control, via_sudo):
                 pass
 
 
-def missing_window(pid, window_id):
-    return f"no window {window_id} of pid {pid} on screen"
+def missing_window(pid, window_id, on_screen=True):
+    return f"no window {window_id} of pid {pid}" + (" on screen" if on_screen else "")
 
 
 def command_window(raw, pid, window_id):
@@ -556,7 +570,6 @@ def raise_window(world_path, arguments, control, via_sudo):
         if window_id in state["raised"]:
             state["raised"].remove(window_id)
         state["raised"].insert(0, window_id)
-        state["front"] = pid
 
     def work(raw):
         window = command_window(raw, pid, window_id)
@@ -579,7 +592,7 @@ def close_window(world_path, arguments, control, via_sudo):
     def work(raw):
         window = command_window(raw, pid, window_id)
         if window is None:
-            return missing_window(pid, window_id)
+            return missing_window(pid, window_id, on_screen=False)
         if not window["closable"]:
             return "the window has no close button"
         mac_world.change_state(world_path, closed)
@@ -715,7 +728,7 @@ def main(argv):
         control_request(inv, path)
     world_path, world = read_world()
     if (world.get("ssh") or {}).get("refuse"):
-        die(REFUSAL)
+        die(error_line(world_path, REFUSAL))
     if "f" in inv.flags:
         background(inv, path)
     else:

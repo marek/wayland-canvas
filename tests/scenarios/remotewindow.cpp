@@ -5,7 +5,9 @@
 // changed, no title bar. Its pointer, buttons, wheel, touchpad scrolling and
 // keys as the client reports them, its cursor image as the compositor was
 // asked for it, and a popup opened on a press: placed where it was asked,
-// drawn, taking the pointer, ended by a press elsewhere. The selection both
+// drawn, taking the pointer, ended by a press elsewhere: a press on another
+// client's window, on a title bar or the empty canvas, a tap, the session
+// locking and an exclusive layer surface mapping. The selection both
 // ways between three instances. A screen window: the compositor's title bar,
 // and fullscreen the picture scaled keeping its shape between black bars.
 #include <cmath>
@@ -23,6 +25,7 @@
 #include "harness/check.h"
 #include "harness/child.h"
 #include "harness/devices.h"
+#include "harness/files.h"
 #include "harness/image.h"
 #include "harness/layout.h"
 #include "harness/run.h"
@@ -54,6 +57,10 @@ Child writer; // owns it after
 Child screen; // the screen window
 std::size_t mark = 0; // what `client` had said when the step under way acted
 std::size_t reader_mark = 0; // the same for `reader`
+std::size_t screen_mark = 0; // and for `screen`
+Child locker; // the session locker
+Child dialog; // an exclusive layer surface, as the password dialog is
+int keys_before_lock_typing = 0; // the keys the locker had seen before the password was typed
 
 // What the compositor was last asked to show as the pointer over the client.
 struct CursorRequest {
@@ -711,6 +718,123 @@ Result popup_closed_by_its_client() {
 	return after(100);
 }
 
+// The popup opens on the first window, whose corner nothing covers, and its
+// client has the keyboard: the first window is clicked into the focus.
+void open_popup_on_first_window() {
+	View *view = remote_drawn_view();
+	if (view == nullptr) {
+		return;
+	}
+	mark = client.said().size();
+	Point at = on_screen(*view, 10, 10);
+	click(at.x, at.y);
+}
+
+bool popup_is_open() {
+	std::string placed = std::format("POPUP CONFIGURE {} {} {} {}", popup_box.x, popup_box.y,
+		popup_box.width, popup_box.height);
+	return client.said_line(placed, mark) && server->popups.size() == 1;
+}
+
+Result popup_before_lock() {
+	open_popup_on_first_window();
+	return after(400);
+}
+
+// The session locks while the popup holds its grab.
+Result session_locks() {
+	if (auto wait = wait_for(popup_is_open())) {
+		return *wait;
+	}
+	check(popup_is_open(), "the popup is open");
+	check(!client.said_line("POPUP DONE", mark), "and holds its grab");
+	check(locker.start_client("CANVAS_LOCK_CLIENT"), "the locker started");
+	return after(600);
+}
+
+// The password typed on the lock screen is the locker's: the popup's client is
+// told it is done and keeps nothing of the keyboard.
+Result lock_ended_the_grab() {
+	if (auto wait = wait_for(locker.count("DRAWN") > 0 && client.said_line("POPUP DONE", mark)
+			&& server->popups.empty())) {
+		return *wait;
+	}
+	check(server->lock.locked(), "the session is locked");
+	check(client.said_line("POPUP DONE", mark), "the popup was told it is done when the session locked");
+	check(server->popups.empty(), "and the compositor holds none");
+	check(server->seat->keyboard_state.focused_surface == server->lock.surface_for(output()),
+		"the keyboard is with the locker");
+	mark = client.said().size();
+	keys_before_lock_typing = locker.count("KEY");
+	type_text("pw");
+	click(300, 200);
+	return after(400);
+}
+
+Result password_reached_the_locker() {
+	if (auto wait = wait_for(locker.count("KEY") >= keys_before_lock_typing + 2
+			&& locker.count("BUTTON") >= 1)) {
+		return *wait;
+	}
+	check(locker.count("KEY") >= keys_before_lock_typing + 2,
+		std::format("the keys typed on the lock screen reached the locker ({} seen)", locker.count("KEY")));
+	check(!last_line(client, "KEY ", mark).has_value(),
+		std::format("and none reached the popup's client ({})", client.since(mark)));
+	check(locker.count("BUTTON") >= 1, "a click on the lock screen reached the locker");
+	locker.signal(SIGUSR1);
+	return after(400);
+}
+
+Result session_unlocks() {
+	if (auto wait = wait_for(!server->lock.locked())) {
+		return *wait;
+	}
+	check(!server->lock.locked(), "the locker unlocked the session");
+	locker.stop();
+	return after(300);
+}
+
+Result popup_before_dialog() {
+	open_popup_on_first_window();
+	return after(400);
+}
+
+// A layer surface that holds the keyboard exclusively (the password dialog) maps
+// while the popup holds its grab.
+Result dialog_maps() {
+	if (auto wait = wait_for(popup_is_open())) {
+		return *wait;
+	}
+	check(popup_is_open(), "the popup is open");
+	check(dialog.start_client("CANVAS_SEAT_CLIENT", {"--layer=dialog", "--size=200x100"}),
+		"an exclusive layer surface started");
+	return after(600);
+}
+
+Result dialog_ended_the_grab() {
+	if (auto wait = wait_for(dialog.said_line("KEYBOARD ENTER") && client.said_line("POPUP DONE", mark)
+			&& server->popups.empty())) {
+		return *wait;
+	}
+	check(client.said_line("POPUP DONE", mark), "the popup was told it is done when the dialog mapped");
+	check(server->popups.empty(), "and the compositor holds none");
+	check(dialog.said_line("KEYBOARD ENTER"), "the dialog has the keyboard");
+	mark = client.said().size();
+	tap(KEY_B);
+	return after(400);
+}
+
+Result dialog_got_the_key() {
+	if (auto wait = wait_for(dialog.said_line("KEY 48 pressed"))) {
+		return *wait;
+	}
+	check(dialog.said_line("KEY 48 pressed"), "a key typed with the dialog open reaches the dialog");
+	check(!last_line(client, "KEY ", mark).has_value(),
+		std::format("and not the popup's client ({})", client.since(mark)));
+	dialog.stop();
+	return after(400);
+}
+
 Result screen_window_starts() {
 	reader.stop();
 	writer.stop();
@@ -737,6 +861,125 @@ Result screen_window_has_a_title_bar() {
 	check(view->deco.ssd, "the screen window has the compositor's title bar");
 	check(view->frame_box().height > view->content_box().height,
 		"which makes its frame taller than its picture");
+	return after(100);
+}
+
+// A press the compositor keeps ends a popup's grab as a press on another
+// client's window does. The windows stand apart: the first window's corner,
+// the screen window's title bar and a point of the canvas are all clear.
+constexpr Point empty_canvas = {30, 300};
+
+Result windows_apart() {
+	View *first = remote_drawn_view(), *second = titled("remote-screen");
+	if (first == nullptr || second == nullptr) {
+		check(false, "both windows are there");
+		return finish();
+	}
+	if (auto wait = wait_for(settled())) {
+		return *wait;
+	}
+	wlr_box where = frame_on_screen(*first);
+	first->translate(10 - where.x, 10 - where.y);
+	second->translate(10 + where.width + 10 - frame_on_screen(*second).x,
+		10 - frame_on_screen(*second).y);
+	for (View *view : {first, second}) {
+		wlr_box frame = frame_on_screen(*view);
+		check(!wlr_box_contains_point(&frame, empty_canvas.x, empty_canvas.y),
+			"a point of the canvas lies clear of both windows");
+	}
+	return after(300);
+}
+
+Result popup_before_title_bar() {
+	open_popup_on_first_window();
+	return after(400);
+}
+
+Result title_bar_pressed() {
+	if (auto wait = wait_for(popup_is_open())) {
+		return *wait;
+	}
+	View *second = titled("remote-screen");
+	if (second == nullptr) {
+		return finish();
+	}
+	check(popup_is_open(), "the popup is open");
+	screen_mark = screen.said().size();
+	Point at = title_point(*second);
+	click(at.x, at.y);
+	return after(400);
+}
+
+Result title_bar_press_ended_the_grab() {
+	View *second = titled("remote-screen");
+	if (second == nullptr) {
+		return finish();
+	}
+	if (auto wait = wait_for(client.said_line("POPUP DONE", mark) && server->popups.empty()
+			&& screen.said_line("KEYBOARD ENTER", screen_mark))) {
+		return *wait;
+	}
+	check(client.said_line("POPUP DONE", mark), "a press on a title bar ends the popup's grab");
+	check(server->popups.empty(), "and the compositor holds no popup");
+	check(server->focus.focused_view() == second, "the window is focused");
+	check(server->seat->keyboard_state.focused_surface == second->surface(),
+		"and the keyboard is with it, not with the popup's client");
+	check(screen.said_line("KEYBOARD ENTER", screen_mark), "which was told so");
+	return after(100);
+}
+
+Result popup_before_empty_canvas() {
+	open_popup_on_first_window();
+	return after(400);
+}
+
+Result empty_canvas_pressed() {
+	if (auto wait = wait_for(popup_is_open())) {
+		return *wait;
+	}
+	check(popup_is_open(), "the popup is open");
+	click(empty_canvas.x, empty_canvas.y);
+	return after(400);
+}
+
+Result empty_canvas_press_ended_the_grab() {
+	View *first = remote_drawn_view();
+	if (first == nullptr) {
+		return finish();
+	}
+	if (auto wait = wait_for(client.said_line("POPUP DONE", mark) && server->popups.empty())) {
+		return *wait;
+	}
+	check(client.said_line("POPUP DONE", mark), "a press on the empty canvas ends the popup's grab");
+	check(server->popups.empty(), "and the compositor holds no popup");
+	check(server->seat->keyboard_state.focused_surface == first->surface(),
+		"the keyboard is with the focused window");
+	return after(100);
+}
+
+Result popup_before_tap() {
+	attach_touchscreen();
+	open_popup_on_first_window();
+	return after(400);
+}
+
+// A tap on the canvas is the same press, from a finger.
+Result tap_on_empty_canvas() {
+	if (auto wait = wait_for(popup_is_open())) {
+		return *wait;
+	}
+	check(popup_is_open(), "the popup is open");
+	finger_down(1, empty_canvas.x, empty_canvas.y);
+	finger_up(1);
+	return after(400);
+}
+
+Result tap_ended_the_grab() {
+	if (auto wait = wait_for(client.said_line("POPUP DONE", mark) && server->popups.empty())) {
+		return *wait;
+	}
+	check(client.said_line("POPUP DONE", mark), "a tap on the empty canvas ends the popup's grab");
+	check(server->popups.empty(), "and the compositor holds no popup");
 	return after(100);
 }
 
@@ -782,9 +1025,15 @@ Result screen_fits_the_output() {
 } // namespace
 
 int main() {
-	if (!begin("remotewindow", {"CANVAS_REMOTE_WINDOW_CLIENT"})) {
+	if (!begin("remotewindow", {"CANVAS_REMOTE_WINDOW_CLIENT", "CANVAS_LOCK_CLIENT",
+			"CANVAS_SEAT_CLIENT"})) {
 		return 2;
 	}
+	// A headless run is no login: a stub systemctl keeps the machine's user
+	// manager out of the lock.
+	std::string stubs = scratch_dir("bin");
+	write_script(stubs + "/systemctl", "#!/usr/bin/env bash\nexit 0\n");
+	put_first_on_path(stubs);
 	Options options;
 	options.start_bar = false; // the suites never spawn the bar
 	std::vector<Step> steps = {
@@ -829,9 +1078,28 @@ int main() {
 		{"popup again", popup_again},
 		{"keyboard moved under the grab", keyboard_moved_under_the_grab},
 		{"popup closed by its client", popup_closed_by_its_client},
+		{"popup before lock", popup_before_lock},
+		{"session locks", session_locks},
+		{"lock ended the grab", lock_ended_the_grab},
+		{"password reached the locker", password_reached_the_locker},
+		{"session unlocks", session_unlocks},
+		{"popup before dialog", popup_before_dialog},
+		{"dialog maps", dialog_maps},
+		{"dialog ended the grab", dialog_ended_the_grab},
+		{"dialog got the key", dialog_got_the_key},
 		{"screen window starts", screen_window_starts},
 		{"screen window maps", screen_window_maps},
 		{"screen window has a title bar", screen_window_has_a_title_bar},
+		{"windows apart", windows_apart},
+		{"popup before title bar", popup_before_title_bar},
+		{"title bar pressed", title_bar_pressed},
+		{"title bar press ended the grab", title_bar_press_ended_the_grab},
+		{"popup before empty canvas", popup_before_empty_canvas},
+		{"empty canvas pressed", empty_canvas_pressed},
+		{"empty canvas press ended the grab", empty_canvas_press_ended_the_grab},
+		{"popup before tap", popup_before_tap},
+		{"tap on empty canvas", tap_on_empty_canvas},
+		{"tap ended the grab", tap_ended_the_grab},
 		{"screen window asks for fullscreen", screen_window_asks_for_fullscreen},
 		{"screen fits the output", screen_fits_the_output},
 	};

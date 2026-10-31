@@ -42,14 +42,15 @@ void ScreenWindow::pointer_motion(wl::Point at) {
 }
 
 void ScreenWindow::pointer_button(std::uint32_t button, bool pressed, std::uint32_t) {
-	input_.pointer_button(button, pressed);
+	input_.pointer_button(view(), button, pressed);
 }
 
 void ScreenWindow::scroll(wl::Axis axis, int steps) {
-	input_.scroll(axis, steps);
+	input_.scroll(view(), axis, steps);
 }
 
-void ScreenWindow::keyboard_enter() {
+void ScreenWindow::keyboard_enter(std::span<const std::uint32_t> held) {
+	input_.keyboard_enter(held);
 	events_.screen_keyboard_entered();
 }
 

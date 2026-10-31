@@ -55,6 +55,22 @@ void SocketTransport::write(std::span<const std::uint8_t> bytes) {
 	}
 }
 
+void SocketTransport::finish(std::function<void()> done) {
+	if (out_ == nullptr || over_) {
+		done();
+		return;
+	}
+	finished_ = std::move(done);
+	out_->drained([this] {
+		GError *raw = nullptr;
+		g_socket_shutdown(g_socket_connection_get_socket(connection_.get()), FALSE, TRUE, &raw);
+		if (raw != nullptr) {
+			g_error_free(raw);
+			tell_finished();
+		}
+	});
+}
+
 void SocketTransport::connected(GSocketConnection *connection) {
 	connection_.reset(connection);
 	GIOStream *stream = G_IO_STREAM(connection);
@@ -71,6 +87,16 @@ void SocketTransport::over(std::string detail) {
 	}
 	over_ = true;
 	events_.closed(std::move(detail));
+	tell_finished();
+}
+
+void SocketTransport::tell_finished() {
+	if (finished_ == nullptr) {
+		return;
+	}
+	const std::function<void()> done = std::move(finished_);
+	finished_ = nullptr;
+	done();
 }
 
 } // namespace remote

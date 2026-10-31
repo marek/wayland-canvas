@@ -51,12 +51,17 @@ public:
 	StreamWriter &operator=(const StreamWriter &) = delete;
 
 	void write(std::span<const std::uint8_t> bytes);
+	// Runs `done` once, when nothing is queued or being written, or a write has failed and
+	// nothing more will be: at once when that is so already. The callback may not destroy the writer.
+	void drained(std::function<void()> done);
 
 private:
 	void next();
+	void tell_drained();
 
 	Handle<GOutputStream, g_object_unref> stream_;
 	Failed failed_;
+	std::function<void()> drained_;
 	std::deque<std::string> queue_;
 	// What the write under way is writing: it must stay where it is until it finishes
 	std::string writing_;

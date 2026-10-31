@@ -13,6 +13,9 @@
 
 namespace remote {
 
+// The longest line of a command's standard output that is read: a longer one ends the command.
+inline constexpr std::size_t max_line_bytes = std::size_t{4} << 20;
+
 class LineCommandEvents {
 public:
 	virtual ~LineCommandEvents() = default;
@@ -21,8 +24,9 @@ public:
 	virtual void line(std::string text) = 0;
 	// Once, from the main loop, when the command is gone and everything it printed has been
 	// delivered: the last line of its standard error and its exit status (-1 when a signal ended
-	// it, or it never started). A command that could not be started ends here too. The handler
-	// may destroy the command.
+	// it, or it never started). A command that could not be started ends here too, and so does
+	// one that printed a line over `max_line_bytes`: it is ended, and `error_text` says so. The
+	// handler may destroy the command.
 	virtual void ended(std::string error_text, int exit_status) = 0;
 };
 
@@ -40,6 +44,7 @@ public:
 private:
 	void write_input();
 	void received(std::span<const std::uint8_t> bytes);
+	void stop_overlong();
 	void output_over();
 	void part_over();
 	void end();
@@ -53,6 +58,8 @@ private:
 	std::string input_;
 	// The part of a line that has no newline yet
 	std::string partial_;
+	// A line passed `max_line_bytes`: the command was ended and what it prints is dropped
+	bool overlong_ = false;
 	std::string error_text_;
 	std::string failure_;
 	int parts_left_ = 3;

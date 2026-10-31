@@ -161,8 +161,9 @@ extern PrivateBus private_system;
 
 extern std::string bus_dir; // where their sockets live: a socket path is capped near 108 bytes
 
-// The panel widths shell/Panel.qml commits, one distinct width per panel so
-// a panel can be told apart by its surface. Keep in sync with the panels.
+// The widths of the panels' cards, which a scenario needs before the panel opens (the walk
+// places each card from its indicator's x; a width is checked against the card the opened
+// panel draws, as card_width_on_shot reads it). Keep in sync with the panels' `panelWidth`.
 inline constexpr int network_panel = 340;
 
 inline constexpr int weather_panel = 320;
@@ -171,11 +172,28 @@ inline constexpr int bluetooth_panel = 300;
 
 inline constexpr int power_panel = 310;
 
+inline constexpr int history_panel = 310; // the notifications bell's panel
+
 inline constexpr int brightness_panel = 240;
+
+inline constexpr int audio_panel = 280;
 
 inline constexpr int clock_panel = 220;
 
 inline constexpr int agents_panel = 360;
+
+inline constexpr int tray_panel = 200;
+
+// A card's padding on each side (the kit's panelPadding): the network panel's rows run
+// across what is left.
+inline constexpr int network_rows_width = network_panel - 2 * 10;
+
+// The app bar's flyout card (AppBar.qml), drawn inside the app bar's strip surface.
+inline constexpr int app_bar_flyout_width = 240;
+
+// The notification popups' column (Popups.qml): its surface spans the output, so only its
+// mask holds the width.
+inline constexpr int popup_column_width = 340;
 
 inline constexpr const char *bar_namespace = "wayland-canvas-bar";
 
@@ -380,6 +398,10 @@ std::string proc_env_value(pid_t pid, const char *key);
 // `events` wheel events of `units` over the bar at x, turned away from the
 // user: the direction that raises a volume.
 void wheel_over_bar(double x, int units, int events = 1);
+
+// The width of the card the opened panel draws on `shot`, its fill read across from `icon_x`
+// at the rows below `top` (the bar's height); 0 when the card is not there.
+int card_width_on_shot(cairo_surface_t *shot, double icon_x, int top);
 
 // A click on the empty canvas below every panel's card: the panel closes.
 void click_outside_cards(double x = 60.0);

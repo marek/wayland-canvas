@@ -209,14 +209,79 @@ void a_scale_one_display_is_cut_at_scale_one() {
 		"points are pixels at scale 1");
 }
 
-void the_scale_of_a_display_is_a_whole_number_of_at_least_one() {
-	check(buffer_scale(display(0, 0, 2, true)) == 2, "2 is 2");
-	check(buffer_scale(display(0, 0, 1, true)) == 1, "1 is 1");
-	check(buffer_scale(display(0, 0, 1.5, true)) == 2, "1.5 rounds to 2");
-	check(buffer_scale(display(0, 0, 0.4, true)) == 1, "never below 1");
-	check(main_scale(list_of({}, {display(0, 0, 1, false, 1), display(200, 0, 2, true, 2)})) == 2, "the main display's");
-	check(main_scale(list_of({}, {display(0, 0, 2, false)})) == 1, "1 when no display is the main one");
-	check(main_scale(list_of({}, {})) == 1, "1 when there is no display");
+// The scale of the main display's 200 x 100 points in a screen of `width` x `height` pixels, or the
+// reason there is none.
+std::string scale_in(int width, int height, std::vector<mac::Display> displays = {display(0, 0, 2, true)}) {
+	const auto scale = picture_scale(list_of({}, std::move(displays)), screen_of(width, height, 0));
+	return scale.has_value() ? std::to_string(*scale) : scale.error();
+}
+
+void the_scale_is_the_pictures_size_over_the_displays() {
+	check(scale_in(400, 200) == "2", "a picture twice the display's size is at scale 2");
+	check(scale_in(200, 100) == "1", "one the display's size is at scale 1");
+	check(scale_in(600, 300) == "3", "three times, at 3");
+	check(scale_in(3200, 1600) == "16", "the densest display there is, at 16");
+	check(scale_in(200, 100, {display(0, 0, 2, true)}) == "1",
+		"a picture in points for a display that says it is 2x is at scale 1: what the display says is not read");
+	check(scale_in(400, 200, {display(0, 0, 1, true)}) == "2",
+		"and one in pixels for a display that says it is 1x is at scale 2");
+	check(scale_in(400, 200, {display(0, 0, 1, false, 1), display(200, 0, 2, true, 2)}) == "2",
+		"the main display's size is the one that counts");
+}
+
+void the_picture_may_be_a_pixel_off() {
+	check(scale_in(401, 200) == "2" && scale_in(399, 200) == "2", "a pixel more or fewer across is the same scale");
+	check(scale_in(400, 201) == "2" && scale_in(400, 199) == "2", "and down");
+	check(scale_in(402, 200).starts_with("its main display of 200 x 100 points is not the screen's 402 x 200 pixels"),
+		"two pixels across is no scale of it");
+	check(scale_in(400, 202).starts_with("its main display of 200 x 100 points is not the screen's 400 x 202 pixels"),
+		"nor two down");
+}
+
+void a_picture_that_holds_two_displays_is_no_scale_of_the_main_one() {
+	const std::vector<mac::Display> beside{display(0, 0, 2, true, 1), display(200, 0, 2, false, 2)};
+	const std::vector<mac::Display> below{display(0, 0, 2, true, 1), display(0, 100, 2, false, 2)};
+	check(scale_in(800, 200, beside) == "its main display of 200 x 100 points is not the screen's 800 x 200 pixels at any whole scale",
+		"two displays side by side: the picture is wider than the main one by more than a scale");
+	check(scale_in(400, 400, below).starts_with("its main display of 200 x 100 points is not the screen's 400 x 400 pixels"),
+		"two stacked");
+	check(scale_in(400, 200, beside) == "2", "the picture of the main display alone is its scale, whatever else the list holds");
+}
+
+void a_picture_no_scale_of_the_display_is_refused() {
+	check(scale_in(100, 50).starts_with("its main display"), "a picture smaller than the display");
+	check(scale_in(8192, 4320).starts_with("its main display"), "one more than 16 times it");
+	check(scale_in(3600, 1800).starts_with("its main display"), "one 18 times it");
+	check(scale_in(0, 0).starts_with("its main display"), "one with no size");
+	check(scale_in(400, 200, {}) == "it lists no display", "a list with no display has no scale");
+	check(scale_in(400, 200, {display(0, 0, 2, false)}) == "it lists no display",
+		"nor one whose displays are none the main one");
+	const mac::Display empty{1, {0, 0, 0, 0}, 2, true};
+	check(scale_in(400, 200, {empty}).starts_with("its main display"), "nor a display with no area, which nothing divides by");
+	const mac::Display vast{1, {0, 0, 1e6, 1e6}, 2, true};
+	check(scale_in(400, 200, {vast}).starts_with("its main display"), "nor a display of a million points");
+}
+
+// The screen holds the main display in points, as a Mac that sends them would: the display says 2x.
+void a_screen_in_points_is_cut_in_points() {
+	WindowCut cut;
+	const rfb::Framebuffer screen = addressed_screen(200, 100);
+	arrange(cut, list_of({window(10, 1, {10, 5, 60, 40})}, {display(0, 0, 2, true)}), screen);
+	const WindowImage *image = cut.image(10);
+	check(image != nullptr && image->area == PixelArea(10, 5, 60, 40) && image->scale == 1,
+		"a window is cut at its bounds, at scale 1, whatever its display says");
+	if (image != nullptr && image_is_whole(cut, 10)) {
+		check(pixel(*image, 0, 0) == pixel(screen, 10, 5), "from the pixels at its bounds");
+	}
+}
+
+void a_screen_that_holds_two_displays_cuts_nothing() {
+	WindowCut cut;
+	const std::vector<mac::Display> beside{display(0, 0, 2, true, 1), display(200, 0, 2, false, 2)};
+	const auto changes = arrange(cut, list_of({window(10, 1, {10, 5, 60, 40}), window(11, 2, {210, 5, 60, 40})}, beside),
+		addressed_screen(800, 200));
+	check(changes.empty() && cut.image(10) == nullptr && cut.image(11) == nullptr,
+		"no window is cut from a picture that is not the main display's");
 }
 
 void a_window_off_the_main_display_is_left_out() {
@@ -449,15 +514,16 @@ void a_resize_starts_a_fresh_image() {
 		check(pixel(*image, 50, 30) == 0, "its covered part has had no pixels");
 	}
 
-	// the same pixels at another scale: a window of the same size in pixels, drawn at scale 1
+	// the same pixels at another scale: a window of the same size in pixels, drawn at scale 4
 	WindowCut other;
 	const rfb::Framebuffer big = screen_of(400, 200, before);
 	arrange(other, list_of({window(2, 2, {0, 0, 100, 50})}), big);
 	check(other.image(2) != nullptr && other.image(2)->area == PixelArea(0, 0, 200, 100) && other.image(2)->scale == 2,
 		"the window at scale 2");
-	const auto scaled = arrange(other, list_of({window(2, 2, {0, 0, 200, 100})}, {display(0, 0, 1, true)}), big);
+	const mac::Display finer{1, {0, 0, 100, 50}, 2, true};
+	const auto scaled = arrange(other, list_of({window(2, 2, {0, 0, 50, 25})}, {finer}), big);
 	check(scaled.size() == 1 && scaled[0].fresh, "a window drawn at another scale begins again, whatever its size");
-	check(other.image(2) != nullptr && other.image(2)->scale == 1 && other.image(2)->area == PixelArea(0, 0, 200, 100),
+	check(other.image(2) != nullptr && other.image(2)->scale == 4 && other.image(2)->area == PixelArea(0, 0, 200, 100),
 		"at its new scale");
 }
 
@@ -637,7 +703,12 @@ int main() {
 	a_window_is_cut_at_its_bounds_times_the_scale();
 	a_display_origin_is_the_screens_top_left();
 	a_scale_one_display_is_cut_at_scale_one();
-	the_scale_of_a_display_is_a_whole_number_of_at_least_one();
+	the_scale_is_the_pictures_size_over_the_displays();
+	the_picture_may_be_a_pixel_off();
+	a_picture_that_holds_two_displays_is_no_scale_of_the_main_one();
+	a_picture_no_scale_of_the_display_is_refused();
+	a_screen_in_points_is_cut_in_points();
+	a_screen_that_holds_two_displays_cuts_nothing();
 	a_window_off_the_main_display_is_left_out();
 	a_window_straddling_the_main_display_is_cut_to_the_part_on_it();
 	a_list_without_a_main_display_cuts_nothing();

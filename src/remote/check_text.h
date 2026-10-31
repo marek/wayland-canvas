@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 
@@ -9,6 +10,11 @@
 // line each part prints, and for each way a part can end what it found and, when it failed, what to
 // change on the Mac. Nothing here runs anything.
 namespace remote {
+
+// The most bytes of a window's app name, or of its title, that window_words() carries.
+inline constexpr std::size_t max_window_word_bytes = 80;
+// The most bytes of a line's detail, or of its fix, that part_line() prints.
+inline constexpr std::size_t max_check_text_bytes = 1024;
 
 // The macOS parts, in the order they are printed.
 enum class MacPart { address, login, remote_login, window_list, titles, raise };
@@ -32,7 +38,9 @@ struct CheckPart {
 	bool operator==(const CheckPart &) const = default;
 };
 
-// The line `check` prints for `part` on standard output: one JSON object, no newline.
+// The line `check` prints for `part` on standard output: one JSON object, no newline. Its detail
+// and fix lose their control characters and are cut to max_check_text_bytes: the Mac's text is in
+// them, and a terminal reads this line.
 std::string part_line(const CheckPart &part);
 
 // A part that was not looked at: "Not checked: needs <label of needs>", or `why` in place of that.
@@ -97,7 +105,8 @@ CheckPart raise_done(std::string_view window);
 CheckPart raise_refused(std::string_view window, std::string_view reason);
 CheckPart raise_no_command(const MacAccess &access, std::string_view window);
 
-// `"Documents" of Finder`, or `a window of Finder` when the Mac gave no title.
+// `"Documents" of Finder`, or `a window of Finder` when the Mac gave no title. The app and the
+// title are bounded_line() to max_window_word_bytes each.
 std::string window_words(std::string_view app, std::string_view title);
 
 // What a Windows account's check says: it covers macOS only.

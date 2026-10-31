@@ -91,6 +91,7 @@ void reset_world() {
 
 Child secrets, notifications, mac, session, reader;
 pid_t session_group = -1;
+int notified_before = 0;
 std::string world_path, log_path, runtime_path, run_script;
 
 void write_world() {
@@ -126,9 +127,23 @@ void close_on_mac(int id) {
 
 // ---- the session ----
 
+// How many protocol errors the compositor has posted to a client: a popup destroyed under another
+// is one, and the session's teardown cannot tell it.
+int protocol_errors = 0;
+
+void count_protocol_errors(void *, wl_protocol_logger_type type, const wl_protocol_logger_message *message) {
+	if (type == WL_PROTOCOL_LOGGER_EVENT && std::string_view(wl_resource_get_class(message->resource)) == "wl_display"
+			&& std::string_view(message->message->name) == "error") {
+		protocol_errors++;
+	}
+}
+
+std::optional<remote::SessionState> session_state() {
+	return remote::parse_state(read_text(remote::state_path(runtime_path + "/wayland-canvas-remote", account)));
+}
+
 bool connected() {
-	const std::optional<remote::SessionState> state =
-		remote::parse_state(read_text(remote::state_path(runtime_path + "/wayland-canvas-remote", account)));
+	const std::optional<remote::SessionState> state = session_state();
 	return state && state->state == remote::State::connected;
 }
 
@@ -188,9 +203,17 @@ bool pointer_was(std::size_t from, int x, int y, int buttons) {
 	return false;
 }
 
-// A click that reached the Mac at (x, y): its press, and then its release.
+// A click that reached the Mac at (x, y): its press, and the release after it, not the motion
+// that came to the pixel before.
 bool click_was(std::size_t from, int x, int y) {
-	return pointer_was(from, x, y, 1) && pointer_was(from, x, y, 0);
+	const std::vector<Pointer> inputs = pointers();
+	for (std::size_t press = from; press < inputs.size(); press++) {
+		if (std::abs(inputs[press].x - x) > 1 || std::abs(inputs[press].y - y) > 1 || inputs[press].buttons != 1) {
+			continue;
+		}
+		return pointer_was(press + 1, x, y, 0);
+	}
+	return false;
 }
 
 // ---- what the popups look like ----
@@ -345,6 +368,7 @@ Result devices() {
 }
 
 Result session_starts() {
+	wl_display_add_protocol_logger(server->display, count_protocol_errors, nullptr);
 	write_world();
 	setenv("CANVAS_CONNECT_REDIRECT", std::format("{}:5900=127.0.0.1:{}", address, mac_port()).c_str(), 1);
 	session.start({run_script, account}, {.own_group = true});
@@ -664,6 +688,24 @@ Result it_opens_again() {
 	return after(100);
 }
 
+// The session ends with a menu and its submenu open: the popups go top down, or the compositor
+// ends the session for a popup destroyed under another.
+Result a_submenu_opens_again() {
+	open_on_mac(submenu);
+	return after(300);
+}
+
+Result the_menu_and_the_submenu_are_open() {
+	if (auto wait = wait_for(server->popups.size() == 2 && settled())) {
+		return *wait;
+	}
+	check(server->popups.size() == 2, "a menu and its submenu are open as the session ends");
+	Popup *first = popup_on(documents->surface());
+	check(first != nullptr && popup_on(first->wlr->base->surface) != nullptr, "the submenu hangs on the menu");
+	notified_before = notifications.count("NOTIFY");
+	return after(100);
+}
+
 Result disconnect() {
 	kill(session.pid(), SIGTERM);
 	return after(200);
@@ -675,6 +717,11 @@ Result disconnected() {
 	}
 	check(group_gone(), "no process of the session is left");
 	check(windows_of().empty() && server->popups.empty(), "its windows and popups closed with it");
+	const std::optional<remote::SessionState> state = session_state();
+	check(state && state->state == remote::State::ended && state->reason == "Disconnected",
+		std::format("the session ended as asked, not as a failure ({})", state ? state->reason : "no state"));
+	check(notifications.count("NOTIFY") == notified_before, "and said nothing of a failure");
+	check(protocol_errors == 0, std::format("and the compositor posted no protocol error ({})", protocol_errors));
 	return finish();
 }
 
@@ -774,6 +821,8 @@ int main() {
 		{"the Mac stops listing it", the_mac_stops_listing_it},
 		{"the Mac lists it again", the_mac_lists_it_again},
 		{"it opens again", it_opens_again},
+		{"a submenu opens again", a_submenu_opens_again},
+		{"the menu and the submenu are open", the_menu_and_the_submenu_are_open},
 		{"disconnect", disconnect},
 		{"disconnected", disconnected},
 	};

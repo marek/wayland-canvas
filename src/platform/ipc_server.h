@@ -11,22 +11,9 @@
 #include <sys/un.h>
 #include <vector>
 #include "core/util.h"
+#include "platform/ipc_address.h"
 
 typedef struct _JsonObject JsonObject;
-
-// Where the compositor `display` names keeps its files: the directory and the
-// name in it. A socket name sits under `runtime_dir`; an absolute path, as
-// $WAYLAND_DISPLAY allows, names its own directory.
-struct DisplayPlace {
-	std::string dir, name;
-};
-// Nullopt when either part is missing.
-std::optional<DisplayPlace> display_place(const char *runtime_dir, const char *display);
-// The control socket of the compositor `display` names:
-// <dir>/wayland-canvas-<name>.sock. Empty when either part is missing.
-std::string ipc_socket_path(const char *runtime_dir, const char *display);
-// Fills `addr` with `path`. False when the path does not fit.
-bool fill_socket_address(sockaddr_un &addr, const std::string &path);
 
 // The control socket's transport: JSON lines as docs/intents/platform/ipc.md
 // defines them. It knows no method but `subscribe` and `quit`: each area of

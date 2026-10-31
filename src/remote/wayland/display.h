@@ -55,6 +55,8 @@ public:
 	// The serial of the latest input event the compositor gave this client:
 	// what an activation request cites. 0 before any.
 	std::uint32_t last_serial() const;
+	// The surface of this display that has the keyboard, null when none has it.
+	wl_surface *keyboard_surface() const;
 	// The serial of the latest pointer button press, which a popup's grab
 	// names, when the press came within `within` of now; 0 when it did not or
 	// there was none.

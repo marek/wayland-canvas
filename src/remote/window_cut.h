@@ -3,7 +3,9 @@
 #include <cstddef>
 #include <cstdint>
 #include <deque>
+#include <expected>
 #include <span>
+#include <string>
 #include <vector>
 
 #include "remote/mac/classification.h"
@@ -16,19 +18,20 @@
 // Windows one by one). Nothing here links wlroots.
 namespace remote {
 
-// The buffer scale a display is drawn at: its density rounded, at least 1.
-int buffer_scale(const mac::Display &display);
-
-// The buffer scale of the main display, 1 when the list has none: the density the screen as one
-// window is drawn at.
-int main_scale(const mac::WindowList &list);
+// The buffer scale the main display is drawn at in `screen`, the number of the picture's pixels to
+// a point of the display, from 1 to `mac::max_display_scale`: the picture's size over the
+// display's size in points, never the density the display says it has, as the picture may be in
+// points. A list is why not when it has no display, or when its main display is not that many
+// times the picture's size, in both directions and within a pixel: the picture holds something
+// else, a second display beside the first for one.
+std::expected<int, std::string> picture_scale(const mac::WindowList &list, const rfb::Framebuffer &screen);
 
 // One surface's picture: a window, the menu bar or a popup.
 struct WindowImage {
 	// Where it lies in the screen, in the screen's pixels.
 	PixelArea area;
-	// The buffer scale it is drawn at: the density of the main display it was cut from, which
-	// makes a Retina window one to one on a screen of that density.
+	// The buffer scale it is drawn at: `picture_scale`, which makes a window one to one on a
+	// screen of the density the picture has.
 	int scale = 1;
 	// The size of the screen it lies in, in the screen's pixels.
 	int screen_width = 0;
@@ -51,8 +54,8 @@ struct WindowChange {
 // Cuts each window out of the screen at its bounds, and keeps what each window last showed.
 //
 // - The screen is the main display's: the framebuffer's top left is the display's, and it is
-//   drawn at the display's scale. A window lies in it at its bounds less the display's origin,
-//   times that scale.
+//   drawn at the scale `picture_scale` gives. A window lies in it at its bounds less the
+//   display's origin, times that scale. A list `picture_scale` refuses cuts nothing.
 // - A window wholly on another display is left out and has no image, as what an RFB 3.8 client
 //   gets of a second display is not measured yet. A window that hangs over the main display's
 //   edge is cut to the part on it.

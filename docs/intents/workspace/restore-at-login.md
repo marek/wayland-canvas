@@ -113,8 +113,9 @@ D-Bus would not name this display.
 | 4 | Anything else is a new window |
 
 Each place is taken once. The restore lasts until every reopened app has its
-windows back or a time has passed (a constant in `src/core/config.h`), and
-the places still unclaimed are then dropped: the places of an app that was not
+windows back or a time has passed (a constant in `src/core/config.h`; with no
+timer to measure it the restore ends at once), and the places still unclaimed
+are then dropped: the places of an app that was not
 reopened do not hold it, and a restore that reopened no app waits the time for
 the windows of the others. A place whose state a name of the protocol holds
 (rule 1) does hold it, whether its app was reopened or not: an app that names

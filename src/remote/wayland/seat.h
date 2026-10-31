@@ -19,6 +19,8 @@ public:
 	Seat(const Globals &globals, DisplayEvents &events);
 
 	void forget(const SurfaceRoute *route);
+	// The surface that has the keyboard; null when none of the display's has it.
+	wl_surface *keyboard_surface() const { return keyboard_ != nullptr ? keyboard_->focused_surface() : nullptr; }
 	void set_cursor(const Cursor &cursor);
 	// Called when a batch of events has been dispatched.
 	void batch_done();

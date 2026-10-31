@@ -53,11 +53,16 @@ void RemotePopup::pointer_motion(wl::Point at) {
 }
 
 void RemotePopup::pointer_button(std::uint32_t button, bool pressed, std::uint32_t) {
-	input_.pointer_button(button, pressed);
+	input_.pointer_button(view(), button, pressed);
 }
 
 void RemotePopup::scroll(wl::Axis axis, int steps) {
-	input_.scroll(axis, steps);
+	input_.scroll(view(), axis, steps);
+}
+
+void RemotePopup::keyboard_enter(std::span<const std::uint32_t> held) {
+	input_.keyboard_enter(held);
+	keyboard_.remote_keyboard_entered();
 }
 
 void RemotePopup::keyboard_leave(std::span<const std::uint32_t>) {

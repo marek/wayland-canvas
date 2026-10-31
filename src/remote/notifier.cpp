@@ -1,5 +1,7 @@
 #include "remote/notifier.h"
 
+#include "core/text.h"
+
 namespace remote {
 
 namespace {
@@ -44,13 +46,21 @@ void Notifier::send(std::string summary, std::string body, std::function<void()>
 	g_bus_get(G_BUS_TYPE_SESSION, cancel_.get(), got.function, got.data);
 }
 
-void Notifier::call(Send &send, const std::string &summary, const std::string &body) {
+GVariant *notify_arguments(std::string_view summary, std::string_view body) {
 	GVariantBuilder actions;
 	g_variant_builder_init(&actions, G_VARIANT_TYPE("as"));
 	GVariantBuilder hints;
 	g_variant_builder_init(&hints, G_VARIANT_TYPE("a{sv}"));
-	GVariant *arguments = g_variant_new("(susssasa{sv}i)", application, 0u, "", summary.c_str(),
-		body.c_str(), &actions, &hints, no_expiry_choice);
+	// GLib refuses a string that is not UTF-8, and the text can come from the Mac
+	const std::string valid_summary = text::replace_invalid_utf8(summary);
+	// a notification's body is markup
+	const std::string markup = text::escape_markup(text::replace_invalid_utf8(body));
+	return g_variant_new("(susssasa{sv}i)", application, 0u, "", valid_summary.c_str(), markup.c_str(),
+		&actions, &hints, no_expiry_choice);
+}
+
+void Notifier::call(Send &send, const std::string &summary, const std::string &body) {
+	GVariant *arguments = notify_arguments(summary, body);
 	const AsyncCallback sent = completion([this, token = life_.token(), &send](GObject *source, GAsyncResult *result) {
 		GVariant *reply = g_dbus_connection_call_finish(G_DBUS_CONNECTION(source), result, nullptr);
 		if (reply != nullptr) {

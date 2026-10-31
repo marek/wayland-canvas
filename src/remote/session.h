@@ -11,6 +11,7 @@
 #include "remote/address_check.h"
 #include "remote/children.h"
 #include "remote/clipboard_bridge.h"
+#include "remote/ending_probe.h"
 #include "remote/glib_async.h"
 #include "remote/keyring.h"
 #include "remote/mac_shell.h"
@@ -68,12 +69,14 @@ private:
 	void show_screen();
 	// The screen's scale is final: the window list gave it, will not, or took too long.
 	void settle_scale();
-	// The screen's scale as the window list gave it; the Mac's pointer image is at that density.
+	// The screen's scale as `picture_scale` gave it; the Mac's pointer image is at that density.
 	void set_screen_scale(int scale);
 	// Gives the compositor the Mac's pointer image, at the screen's scale.
 	void apply_cursor();
 	void end(std::string reason, bool failure);
 	void teardown(const std::string &reason, bool failure);
+	// The rest of the teardown, once the link has written what the windows let go of.
+	void dismantle(const std::string &reason, bool failure);
 	void part_done();
 	std::string note() const;
 
@@ -105,6 +108,7 @@ private:
 	void windows_locked() override;
 	void windows_lost(std::string why) override;
 	void close_refused(std::string sentence) override;
+	void windows_ending() override;
 	void remote_keyboard_entered() override;
 	void remote_keyboard_left() override;
 
@@ -116,6 +120,8 @@ private:
 	// so they are gone before it is.
 	Children children_;
 	Notifier notifier_;
+	// Asked by the Mac's windows whether a close is the compositor ending its session
+	EndingProbe compositor_ending_;
 	Keyring keyring_;
 	AddressCheck address_check_;
 	std::optional<Endpoint> endpoint_;
@@ -139,11 +145,14 @@ private:
 	std::string screen_reason_;
 	// What the row says while connected, besides that: why there is no clipboard
 	std::string clipboard_note_;
-	// The buffer scale of the screen's window: the Mac's main display's when the window list gave
-	// it before the window opened, else 1
+	// The buffer scale of the screen's window: `picture_scale` of the window list the session read
+	// before the window opened, else 1
 	int screen_scale_ = 1;
 	// The Mac's latest pointer image, in the screen's pixels
 	std::optional<rfb::Cursor> cursor_;
+	// The list the probe read at connect, kept until the window opens and the picture can say
+	// its scale
+	std::optional<mac::WindowList> probed_list_;
 	bool scale_settled_ = false;
 	// The Mac has drawn a picture, which waits for the scale
 	bool picture_seen_ = false;

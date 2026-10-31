@@ -4,12 +4,16 @@
 
 namespace remote {
 
-OffScreenWindows::OffScreenWindows(OffScreenEvents &events, HoldClock &clock, unsigned timeout_ms)
+OffScreenWindows::OffScreenWindows(OffScreenEvents &events, RestoreClock &clock, unsigned timeout_ms)
 	: events_(events), clock_(clock), timeout_ms_(timeout_ms) {}
 
 void OffScreenWindows::list(std::span<const WindowStanding> windows) {
 	std::erase_if(records_, [&](const auto &record) {
-		return !std::ranges::contains(windows, record.first, &WindowStanding::window);
+		if (std::ranges::contains(windows, record.first, &WindowStanding::window)) {
+			return false;
+		}
+		clock_.cancel(record.first);
+		return true;
 	});
 	for (const WindowStanding &standing : windows) {
 		Record &record = records_[standing.window];
@@ -30,6 +34,7 @@ void OffScreenWindows::list(std::span<const WindowStanding> windows) {
 		case Place::restoring:
 			if (!standing.hidden) {
 				record.place = Place::shown;
+				clock_.cancel(standing.window);
 			}
 			break;
 		}
@@ -46,7 +51,7 @@ void OffScreenWindows::configured(std::int64_t window, bool activated) {
 	record.active = activated;
 	if (record.place == Place::away && activated && !was_active) {
 		record.place = Place::restoring;
-		record.answered = false;
+		clock_.after(window, timeout_ms_, [this, window] { expire(window); });
 		events_.restore_on_mac(window);
 	}
 }
@@ -57,15 +62,12 @@ void OffScreenWindows::raise_answered(std::int64_t window, bool worked) {
 		return;
 	}
 	if (!worked) {
+		clock_.cancel(window);
 		as_listed(window, found->second);
-		return;
 	}
-	found->second.answered = true;
-	clock_.after(timeout_ms_, [this] { expire(); });
 }
 
 void OffScreenWindows::as_listed(std::int64_t window, Record &record) {
-	record.answered = false;
 	if (!record.hidden) {
 		record.place = Place::shown;
 		return;
@@ -74,11 +76,10 @@ void OffScreenWindows::as_listed(std::int64_t window, Record &record) {
 	events_.minimize(window);
 }
 
-void OffScreenWindows::expire() {
-	for (auto &[window, record] : records_) {
-		if (record.place == Place::restoring && record.answered) {
-			as_listed(window, record);
-		}
+void OffScreenWindows::expire(std::int64_t window) {
+	const auto found = records_.find(window);
+	if (found != records_.end() && found->second.place == Place::restoring) {
+		as_listed(window, found->second);
 	}
 }
 

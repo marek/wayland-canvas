@@ -1,5 +1,6 @@
 #include "remote/line_command.h"
 
+#include <format>
 #include <functional>
 #include <utility>
 
@@ -82,10 +83,19 @@ void LineCommand::write_input() {
 }
 
 void LineCommand::received(std::span<const std::uint8_t> bytes) {
+	if (overlong_) {
+		return;
+	}
 	const Lifetime::Token token = life_.token();
+	// what is kept holds no newline, so the scan starts where it ended
+	const std::size_t scanned = partial_.size();
 	partial_.append(reinterpret_cast<const char *>(bytes.data()), bytes.size());
 	std::size_t start = 0;
-	for (std::size_t end = partial_.find('\n'); end != std::string::npos; end = partial_.find('\n', start)) {
+	for (std::size_t end = partial_.find('\n', scanned); end != std::string::npos; end = partial_.find('\n', start)) {
+		if (end - start > max_line_bytes) {
+			stop_overlong();
+			return;
+		}
 		std::string text = partial_.substr(start, end - start);
 		start = end + 1;
 		events_.line(std::move(text));
@@ -94,6 +104,16 @@ void LineCommand::received(std::span<const std::uint8_t> bytes) {
 		}
 	}
 	partial_.erase(0, start);
+	if (partial_.size() > max_line_bytes) {
+		stop_overlong();
+	}
+}
+
+// The command is ended and what it still prints is dropped; its end says why.
+void LineCommand::stop_overlong() {
+	overlong_ = true;
+	std::string().swap(partial_);
+	g_subprocess_force_exit(process_.get());
 }
 
 // What the command printed last, with no newline after it, is a line too.
@@ -116,7 +136,9 @@ void LineCommand::part_over() {
 
 void LineCommand::end() {
 	const bool exited = g_subprocess_get_if_exited(process_.get());
-	events_.ended(last_line(error_text_), exited ? g_subprocess_get_exit_status(process_.get()) : -1);
+	std::string error = overlong_ ? std::format("it printed a line longer than {} MiB", max_line_bytes >> 20)
+		: last_line(error_text_);
+	events_.ended(std::move(error), exited ? g_subprocess_get_exit_status(process_.get()) : -1);
 }
 
 } // namespace remote

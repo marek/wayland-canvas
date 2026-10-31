@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <functional>
+#include <span>
 #include <vector>
 
 #include "remote/account.h"
@@ -58,6 +59,11 @@ public:
 	// Releases every remote key that is down, the latest pressed first, for when the keyboard
 	// leaves: nothing stays down on the Mac.
 	void release_all(Emit emit);
+
+	// The keyboard comes in with the evdev keys `codes` down: the modifiers among them are
+	// pressed on the remote, so what is typed with them still held is typed with them. Other
+	// keys are not: their presses were not seen, and a key pressed alone would type.
+	void hold_modifiers(std::span<const std::uint32_t> codes, Emit emit);
 
 private:
 	enum class Group { ctrl, left_alt, right_alt, left_shift, right_shift, super, other };

@@ -1,6 +1,8 @@
 // Unit tests for src/remote/input_hold.cpp: input for a window that is not in front on the Mac
-// for one raise, in order, and goes when the window list shows the window in front or the timeout
-// runs out. Time is a clock the test moves. Run via `meson test` (test 'remote-input-hold').
+// waits for one raise, in order, and goes when the window list shows the window in front; when the
+// raise fails, the timeout runs out or another window's hold begins, what it needs the window in
+// front for is dropped. Time is a clock the test moves. Run via `meson test` (test
+// 'remote-input-hold').
 
 #include <cstdint>
 #include <format>
@@ -84,12 +86,38 @@ void input_for_the_window_in_front_passes_at_once() {
 void motion_and_releases_need_no_raise() {
 	Rig rig;
 	rig.front = {1};
+	rig.hold.pointer(1, true, at(1, 1, left));
+	rig.hold.pointer(2, true, at(1, 1));
+	rig.hold.pointer(2, true, at(2, 2));
+	rig.hold.key(2, true, {65, false});
+	check((rig.log == Log{"pointer 1,1 b1", "pointer 1,1 b0", "pointer 2,2 b0", "key 65 up"}),
+		"a release, a motion and a key going up pass for a window behind");
+}
+
+void the_wheel_over_a_window_behind_raises_it_first() {
+	Rig rig;
+	rig.front = {1};
 	rig.hold.pointer(2, true, at(1, 1));
 	rig.hold.pointer(2, true, at(1, 1, wheel_up));
 	rig.hold.pointer(2, true, at(1, 1));
-	rig.hold.key(2, true, {65, false});
-	check((rig.log == Log{"pointer 1,1 b0", "pointer 1,1 b8", "pointer 1,1 b0", "key 65 up"}),
-		"motion, the wheel and a key going up pass for a window behind");
+	check((rig.log == Log{"pointer 1,1 b0", "raise 2"}), "the wheel asked for the raise and waits, with what follows");
+	rig.bring_to_front(2);
+	check((rig.log == Log{"pointer 1,1 b0", "raise 2", "pointer 1,1 b8", "pointer 1,1 b0"}),
+		"the step went once the window was in front");
+	rig.hold.pointer(2, true, at(1, 1, wheel_up));
+	rig.hold.pointer(2, true, at(1, 1));
+	check(rig.log.size() == 6, "a step on the window in front goes at once");
+}
+
+void a_wheel_step_whose_raise_failed_is_dropped_with_its_release() {
+	Rig rig;
+	rig.front = {1};
+	rig.hold.pointer(2, true, at(1, 1, wheel_up));
+	rig.hold.pointer(2, true, at(1, 1));
+	rig.hold.pointer(2, true, at(1, 1, wheel_up));
+	rig.hold.pointer(2, true, at(1, 1));
+	rig.hold.raised(2, false);
+	check((rig.log == Log{"raise 2"}), "no step reached the Mac, down or up");
 }
 
 void a_window_that_does_not_raise_passes() {
@@ -115,6 +143,26 @@ void a_press_waits_for_the_window_and_goes_when_it_is_in_front() {
 	check((rig.log == Log{"pointer 10,10 b0", "raise 2", "pointer 10,10 b1", "pointer 10,10 b0", "pointer 11,12 b0"}),
 		"the queue went in order once the window was in front");
 	check(!rig.timer_armed(), "the timeout was stopped");
+}
+
+// The windows go while a raise is waited for: the key-up they let go of is queued behind it, and
+// a flush sends it, as the Mac holds the key, but drops the press that waited for the raise and
+// the release of that press, with no raise left to wait for.
+void a_flush_lets_go_of_what_the_mac_holds_and_drops_what_waited() {
+	Rig rig;
+	rig.front = {1};
+	rig.hold.key(1, true, {65, true});
+	rig.hold.pointer(2, true, at(4, 4, left));
+	rig.hold.key(1, true, {65, false});
+	rig.hold.pointer(2, true, at(4, 4));
+	check((rig.log == Log{"key 65 down", "raise 2"}), "the press waits for its window's raise, with what comes after");
+	check(rig.timer_armed(), "and the timeout runs");
+	rig.hold.flush();
+	check((rig.log == Log{"key 65 down", "raise 2", "key 65 up"}),
+		"the flush let go of the key the Mac holds and dropped the press and its release");
+	check(!rig.timer_armed(), "and the timeout was stopped");
+	rig.hold.key(2, true, {66, true});
+	check(rig.log.back() == "raise 2", "a hold begins afresh after it");
 }
 
 void the_raise_is_asked_once() {
@@ -146,60 +194,94 @@ void keys_for_a_window_are_held_in_order_and_modifiers_too() {
 		"the keys went in the order they were typed");
 }
 
-void the_timeout_releases_the_queue_in_order() {
+void the_timeout_drops_what_waited_for_the_window() {
 	Rig rig;
 	rig.front = {1};
 	rig.hold.pointer(2, true, at(4, 4, left));
 	rig.hold.pointer(2, true, at(4, 4));
+	rig.hold.key(2, true, {65, true});
+	rig.hold.key(2, true, {65, false});
 	rig.advance(timeout - 1);
 	check(rig.log.size() == 1, "held until the timeout");
 	rig.advance(1);
-	check((rig.log == Log{"raise 2", "pointer 4,4 b1", "pointer 4,4 b0"}), "released in order at the timeout");
+	check((rig.log == Log{"raise 2"}), "the press, the key and their releases are dropped at the timeout");
 	check(!rig.timer_armed(), "the timeout is spent");
 }
 
-void a_window_whose_raise_did_not_show_is_not_waited_for_again() {
+void the_input_of_other_windows_behind_a_dropped_hold_goes() {
+	Rig rig;
+	rig.front = {1};
+	rig.hold.key(2, true, {65, true});
+	rig.hold.pointer(1, true, at(9, 9));
+	rig.hold.key(1, true, {66, true});
+	rig.hold.key(1, true, {66, false});
+	rig.advance(timeout);
+	check((rig.log == Log{"raise 2", "pointer 9,9 b0", "key 66 down", "key 66 up"}),
+		"the key for the window behind was dropped, what the window in front typed went in order");
+}
+
+void a_drag_whose_press_was_dropped_moves_without_the_button() {
+	Rig rig;
+	rig.front = {1};
+	rig.hold.pointer(2, true, at(4, 4, left));
+	rig.hold.pointer(2, true, at(5, 5, left));
+	rig.hold.raised(2, false);
+	rig.hold.pointer(2, true, at(6, 6, left));
+	rig.hold.pointer(2, true, at(6, 6));
+	rig.hold.pointer(2, true, at(7, 7));
+	check((rig.log == Log{"raise 2", "pointer 5,5 b0", "pointer 6,6 b0", "pointer 7,7 b0"}),
+		"the moves went with no button held and the release said nothing");
+}
+
+void a_key_up_whose_down_was_dropped_is_dropped_and_another_goes() {
+	Rig rig;
+	rig.front = {2};
+	rig.hold.key(2, true, {70, true});
+	rig.front = {1};
+	rig.hold.key(2, true, {65, true});
+	rig.hold.key(2, true, {70, false});
+	rig.hold.raised(2, false);
+	rig.hold.key(2, true, {65, false});
+	check((rig.log == Log{"key 70 down", "raise 2", "key 70 up"}),
+		"the up of a key the Mac holds went, the up of the dropped one did not");
+}
+
+void a_window_whose_raise_did_not_show_asks_again_at_its_next_press() {
 	Rig rig;
 	rig.front = {1};
 	rig.hold.key(2, true, {65, true});
 	rig.advance(timeout);
 	rig.hold.key(2, true, {66, true});
-	rig.hold.pointer(2, true, at(1, 1, left));
-	check((rig.log == Log{"raise 2", "key 65 down", "key 66 down", "pointer 1,1 b1"}),
-		"the later input went at once and asked for no second raise");
+	check((rig.log == Log{"raise 2", "raise 2"}), "the next key asked for a raise of its own and waits");
 	rig.bring_to_front(2);
-	rig.front = {1};
-	rig.hold.list_changed();
-	rig.hold.key(2, true, {67, true});
-	check((rig.log == Log{"raise 2", "key 65 down", "key 66 down", "pointer 1,1 b1", "raise 2"}),
-		"after the window was in front and left it, input waits for a raise again");
+	check((rig.log == Log{"raise 2", "raise 2", "key 66 down"}), "and went once the window was in front");
 }
 
-void a_raise_that_failed_releases_at_once() {
+void a_raise_that_failed_drops_at_once() {
 	Rig rig;
 	rig.front = {1};
 	rig.hold.key(2, true, {65, true});
 	rig.hold.raised(2, true);
-	check(rig.log.size() == 1, "a raise that worked releases nothing: the list says when");
+	check(rig.log.size() == 1, "a raise that worked drops nothing: the list says when");
 	rig.hold.raised(5, false);
 	check(rig.log.size() == 1, "the answer for another window changes nothing");
 	rig.hold.raised(2, false);
-	check((rig.log == Log{"raise 2", "key 65 down"}), "a failed raise released the key");
+	check((rig.log == Log{"raise 2"}), "a failed raise dropped the key");
 	check(!rig.timer_armed(), "the timeout is stopped");
 }
 
-void a_second_windows_hold_sends_the_first_ones_queue() {
+void a_second_windows_hold_drops_the_first_ones_queue() {
 	Rig rig;
 	rig.front = {1};
 	rig.hold.pointer(2, true, at(10, 10, left));
 	rig.hold.pointer(2, true, at(10, 10));
 	check((rig.log == Log{"raise 2"}), "the first window's hold is waiting");
 	rig.hold.pointer(3, true, at(50, 50, left));
-	check((rig.log == Log{"raise 2", "pointer 10,10 b1", "pointer 10,10 b0", "raise 3"}),
-		"the first queue went, in order, and the second window asked for its raise");
+	check((rig.log == Log{"raise 2", "raise 3"}),
+		"the first queue was dropped, press and release, and the second window asked for its raise");
 	rig.hold.pointer(3, true, at(50, 50));
 	rig.bring_to_front(3);
-	check((rig.log == Log{"raise 2", "pointer 10,10 b1", "pointer 10,10 b0", "raise 3", "pointer 50,50 b1", "pointer 50,50 b0"}),
+	check((rig.log == Log{"raise 2", "raise 3", "pointer 50,50 b1", "pointer 50,50 b0"}),
 		"the second window's input went once it was in front");
 	check(!rig.timer_armed(), "no timeout is left running");
 }
@@ -245,14 +327,20 @@ void the_held_input_of_a_window_goes_through_the_hold() {
 int main() {
 	input_for_the_window_in_front_passes_at_once();
 	motion_and_releases_need_no_raise();
+	the_wheel_over_a_window_behind_raises_it_first();
+	a_wheel_step_whose_raise_failed_is_dropped_with_its_release();
 	a_window_that_does_not_raise_passes();
 	a_press_waits_for_the_window_and_goes_when_it_is_in_front();
 	the_raise_is_asked_once();
 	keys_for_a_window_are_held_in_order_and_modifiers_too();
-	the_timeout_releases_the_queue_in_order();
-	a_window_whose_raise_did_not_show_is_not_waited_for_again();
-	a_raise_that_failed_releases_at_once();
-	a_second_windows_hold_sends_the_first_ones_queue();
+	the_timeout_drops_what_waited_for_the_window();
+	the_input_of_other_windows_behind_a_dropped_hold_goes();
+	a_drag_whose_press_was_dropped_moves_without_the_button();
+	a_key_up_whose_down_was_dropped_is_dropped_and_another_goes();
+	a_window_whose_raise_did_not_show_asks_again_at_its_next_press();
+	a_raise_that_failed_drops_at_once();
+	a_second_windows_hold_drops_the_first_ones_queue();
+	a_flush_lets_go_of_what_the_mac_holds_and_drops_what_waited();
 	input_of_a_window_in_front_queues_behind_a_hold();
 	a_press_for_another_window_after_one_in_front_starts_its_own_hold();
 	the_held_input_of_a_window_goes_through_the_hold();

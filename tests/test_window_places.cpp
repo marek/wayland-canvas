@@ -260,6 +260,41 @@ void test_waiting() {
 	check(ended.waiting().empty(), "the end drops every place");
 }
 
+// The names' app ids are keyed once, as the states are made, however many
+// places then ask: a key is a search of the desktop entries.
+void test_named_states_key_each_name_once() {
+	std::vector<restore::AppSession> sessions = {
+		{.id = "a", .toplevels = {{.name = "one", .window = window("Navigator", "", 1)},
+			{.name = "two", .window = window("foot", "", 2)}}},
+		{.id = "b", .toplevels = {{.name = "three", .window = window("gimp", "", 3)}}},
+	};
+	int keyed = 0;
+	auto counting = [&keyed](std::string_view app_id) {
+		keyed++;
+		return key_of(app_id);
+	};
+	restore::NamedStates named(restore::AppSessions(sessions), counting);
+	check(keyed == 3, "every name's app id is keyed once, as the states are made");
+
+	std::vector<SavedWindow> windows = saved();
+	auto asks = [&named](std::string_view key, const SavedWindow &window) {
+		return named.holds(key, window);
+	};
+	WindowPlaces places(windows, key_of, asks);
+	for (int i = 0; i < 20; i++) {
+		named.holds("foot", window("foot", "", i));
+	}
+	check(keyed == 3, "and no more however many places ask");
+
+	check(named.holds("firefox", window("firefox", "", 1)),
+		"a name of Navigator holds the state of a place of firefox: one key");
+	check(!named.holds("firefox", window("firefox", "", 2)), "not another state");
+	check(named.holds("foot", window("foot", "", 2)), "foot's name holds foot's state");
+	check(!named.holds("foot", window("foot", "", 1)), "not the state of another app's name");
+	check(named.holds("gimp", window("gimp", "other title", 3)), "the title is no name's");
+	check(!restore::NamedStates().holds("foot", window("foot", "", 2)), "no names, none held");
+}
+
 } // namespace
 
 int main() {
@@ -272,5 +307,6 @@ int main() {
 	test_settled();
 	test_named_places_hold_the_restore();
 	test_waiting();
+	test_named_states_key_each_name_once();
 	return unit::summary();
 }

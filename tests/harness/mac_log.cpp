@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
+#include <set>
 #include <string_view>
 #include "harness/files.h"
 
@@ -90,6 +91,35 @@ bool pointer_was(const std::vector<MacEvent> &events, std::size_t from, int x, i
 		}
 	}
 	return false;
+}
+
+bool pointer_then(const std::vector<MacEvent> &events, std::size_t from, int x, int y, int held, int then) {
+	for (std::size_t i = from; i < events.size(); i++) {
+		const MacEvent &event = events[i];
+		if (event.kind == MacEvent::Kind::pointer && event.buttons == held && std::abs(event.x - x) <= 1
+				&& std::abs(event.y - y) <= 1) {
+			return pointer_was(events, i + 1, x, y, then);
+		}
+	}
+	return false;
+}
+
+bool all_let_go(const std::vector<MacEvent> &events, std::size_t from) {
+	std::set<unsigned> down;
+	int buttons = 0;
+	for (std::size_t i = from; i < events.size(); i++) {
+		const MacEvent &event = events[i];
+		if (event.kind == MacEvent::Kind::pointer) {
+			buttons = event.buttons;
+		} else if (event.kind == MacEvent::Kind::key) {
+			if (event.down) {
+				down.insert(event.keysym);
+			} else {
+				down.erase(event.keysym);
+			}
+		}
+	}
+	return down.empty() && buttons == 0;
 }
 
 int pointers_with(const std::vector<MacEvent> &events, std::size_t from, int buttons) {

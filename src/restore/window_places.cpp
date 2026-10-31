@@ -26,6 +26,20 @@ bool same_state(const SavedWindow &a, const SavedWindow &b) {
 	return a.box == b.box && a.mode == b.mode && a.minimized == b.minimized && a.seat == b.seat;
 }
 
+NamedStates::NamedStates(const AppSessions &sessions, WindowPlaces::KeyOf key_of) {
+	for (const AppSession &session : sessions.all()) {
+		for (const SavedToplevel &toplevel : session.toplevels) {
+			entries_.push_back({.key = key_of(toplevel.window.app_id), .window = toplevel.window});
+		}
+	}
+}
+
+bool NamedStates::holds(std::string_view key, const SavedWindow &window) const {
+	return std::ranges::any_of(entries_, [&](const Entry &entry) {
+		return entry.key == key && same_state(entry.window, window);
+	});
+}
+
 template <typename Pred>
 std::optional<Place> WindowPlaces::take(Pred of_app, std::string_view title) {
 	auto taken = waiting_.end();

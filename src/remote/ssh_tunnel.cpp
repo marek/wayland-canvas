@@ -48,10 +48,31 @@ void SshTunnel::write(std::span<const std::uint8_t> bytes) {
 	}
 }
 
+void SshTunnel::finish(std::function<void()> done) {
+	if (in_ == nullptr || parts_left_ == 0) {
+		done();
+		return;
+	}
+	finished_ = std::move(done);
+	in_->drained([this] {
+		g_output_stream_close(g_subprocess_get_stdin_pipe(process_.get()), nullptr, nullptr);
+	});
+}
+
 void SshTunnel::part_over() {
 	if (--parts_left_ == 0) {
 		events_.closed(detail());
+		tell_finished();
 	}
+}
+
+void SshTunnel::tell_finished() {
+	if (finished_ == nullptr) {
+		return;
+	}
+	const std::function<void()> done = std::move(finished_);
+	finished_ = nullptr;
+	done();
 }
 
 // What the tunnel said at its end, or how it ended when it said nothing.

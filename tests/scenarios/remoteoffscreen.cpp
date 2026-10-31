@@ -5,9 +5,12 @@
 //
 // A window the Mac minimizes is minimized here and keeps the last picture it had. Restoring it
 // here asks the Mac to restore it and raise it, and shows it. A window that goes off the Mac's
-// screen and comes back by itself is shown here again with nothing asked of the Mac. The windows
-// of an app that is hidden behave the same, one by one. A restore the Mac refuses minimizes the
-// window again, and a hidden window the Mac closes closes here.
+// screen and comes back by itself is shown here again with nothing asked of the Mac, unless a local
+// client has the keyboard: it asks for activation in the name of the session's window that has the
+// keyboard, so with none it asks for none and the client keeps the keyboard. The windows of an app
+// that is hidden behave the same, one by one. A restore the Mac refuses minimizes the window again,
+// and a hidden window the Mac closes closes here. Closing a minimized window here closes it on the
+// Mac.
 #include <sys/stat.h>
 #include <unistd.h>
 
@@ -22,6 +25,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include "core/process.h"
 #include "core/server.h"
 #include "harness/bus.h"
 #include "harness/check.h"
@@ -337,6 +341,71 @@ Result it_stays_shown_again() {
 	return after(100);
 }
 
+// ---- back by itself while another client has the keyboard ----
+
+View *local = nullptr;
+
+Result a_local_client_has_the_keyboard() {
+	spawn("foot -T local sh -c 'exec sleep 600'");
+	return after(500);
+}
+
+Result the_local_client_is_focused() {
+	if (auto wait = wait_for(titled("local") != nullptr && settled())) {
+		return *wait;
+	}
+	local = titled("local");
+	check(local != nullptr, "a window of a local client is open");
+	if (local == nullptr) {
+		return finish();
+	}
+	server->focus.focus_view(local);
+	return after(300);
+}
+
+Result a_window_goes_off_the_mac_again() {
+	check(server->focus.focused_view() == local, "the local client has the keyboard");
+	mac_window(todo_id).minimized = true;
+	write_world();
+	return after(300);
+}
+
+Result it_is_minimized_again_here() {
+	if (auto wait = wait_for(minimized(todo) && settled())) {
+		return *wait;
+	}
+	check(minimized(todo), "it is minimized here");
+	check(server->focus.focused_view() == local, "and the local client keeps the keyboard");
+	return after(100);
+}
+
+Result the_window_is_back_on_the_mac_again() {
+	mac_window(todo_id).minimized = false;
+	write_world();
+	return after(1500);
+}
+
+Result the_local_client_keeps_the_keyboard() {
+	check(server->focus.focused_view() == local, "the window that came back did not take the keyboard");
+	check(minimized(todo), "and stays minimized here, for nothing activates it");
+	check(!asked_of(todo_id), "with nothing asked of the Mac");
+	return after(100);
+}
+
+Result the_window_is_restored_by_hand() {
+	todo->activate();
+	return after(300);
+}
+
+Result it_is_shown_by_hand() {
+	if (auto wait = wait_for(shown(todo) && settled())) {
+		return *wait;
+	}
+	check(shown(todo), "restored here, it is shown");
+	check(!asked_of(todo_id), "and the Mac is asked nothing, for it is on its screen");
+	return after(100);
+}
+
 // ---- an app that is hidden ----
 
 Result an_app_is_hidden_on_the_mac() {
@@ -419,6 +488,43 @@ Result it_closes_here() {
 	}
 	check(titled("Slides") == nullptr, "a minimized window the Mac closes closes here");
 	check(titled("Documents") == documents && titled("Photo") == photo, "and the others stay");
+	return after(100);
+}
+
+// ---- a minimized window closed here ----
+
+int notified_before = 0;
+
+Result a_window_is_minimized_again() {
+	world.accessibility = true;
+	mac_window(todo_id).minimized = true;
+	write_world();
+	return after(300);
+}
+
+Result it_is_minimized_here_again() {
+	if (auto wait = wait_for(minimized(todo) && settled())) {
+		return *wait;
+	}
+	check(minimized(todo), "the window is minimized here");
+	return after(100);
+}
+
+Result the_minimized_window_is_closed() {
+	notified_before = notifications.count("NOTIFY");
+	todo->close();
+	return after(300);
+}
+
+Result the_mac_closes_it_for_us() {
+	if (auto wait = wait_for(titled("Todo") == nullptr && windows_of().size() == 2 && settled())) {
+		return *wait;
+	}
+	check(asked_times(entry("close", notes_pid, todo_id)) == 1,
+		"closing a window off the Mac's screen asks the Mac to close it, once, and it does");
+	check(titled("Todo") == nullptr && titled("Documents") == documents && titled("Photo") == photo,
+		"the window closes here and the others stay");
+	check(notifications.count("NOTIFY") == notified_before, "and nobody is told of a refusal");
 	return after(100);
 }
 
@@ -515,6 +621,14 @@ int main() {
 		{"the window comes back on the Mac", the_window_comes_back_on_the_mac},
 		{"it is shown again here", it_is_shown_again_here},
 		{"it stays shown again", it_stays_shown_again},
+		{"a local client has the keyboard", a_local_client_has_the_keyboard},
+		{"the local client is focused", the_local_client_is_focused},
+		{"a window goes off the Mac again", a_window_goes_off_the_mac_again},
+		{"it is minimized again here", it_is_minimized_again_here},
+		{"the window is back on the Mac again", the_window_is_back_on_the_mac_again},
+		{"the local client keeps the keyboard", the_local_client_keeps_the_keyboard},
+		{"the window is restored by hand", the_window_is_restored_by_hand},
+		{"it is shown by hand", it_is_shown_by_hand},
 		{"an app is hidden on the Mac", an_app_is_hidden_on_the_mac},
 		{"its windows are minimized here", its_windows_are_minimized_here},
 		{"one of them is restored here", one_of_them_is_restored_here},
@@ -526,6 +640,10 @@ int main() {
 		{"it stays minimized", it_stays_minimized},
 		{"the Mac closes it", the_mac_closes_it},
 		{"it closes here", it_closes_here},
+		{"a window is minimized again", a_window_is_minimized_again},
+		{"it is minimized here again", it_is_minimized_here_again},
+		{"the minimized window is closed", the_minimized_window_is_closed},
+		{"the Mac closes it for us", the_mac_closes_it_for_us},
 		{"disconnect", disconnect},
 		{"disconnected", disconnected},
 	};

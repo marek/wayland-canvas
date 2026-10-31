@@ -197,6 +197,13 @@ fs_lib = static_library(
 	include_directories: src_inc,
 	dependencies: [glib, json_glib],
 )
+# Where the control socket is: the compositor binds it and its clients, the remote session
+# program among them, find it by the same rule.
+ipc_address_lib = static_library(
+	'canvas-ipc-address',
+	'src/platform/ipc_address.cpp',
+	include_directories: src_inc,
+)
 desktop_entry_lib = static_library(
 	'canvas-desktop-entry',
 	'src/apps/desktop_entry.cpp',
@@ -430,6 +437,7 @@ remote_windows_lib = static_library(
 	'src/remote/window_cut.cpp',
 	'src/remote/window_identity.cpp',
 	include_directories: src_inc,
+	link_with: text_lib,
 	dependencies: [xkbcommon],
 )
 
@@ -442,6 +450,7 @@ remote_session_lib = static_library(
 	'src/remote/check.cpp',
 	'src/remote/check_text.cpp',
 	'src/remote/children.cpp',
+	'src/remote/ending_probe.cpp',
 	'src/remote/line_command.cpp',
 	'src/remote/login_probe.cpp',
 	'src/remote/mac_commands.cpp',
@@ -460,7 +469,7 @@ remote_session_lib = static_library(
 	'src/remote/stream_io.cpp',
 	'src/remote/window_list_probe.cpp',
 	include_directories: src_inc,
-	link_with: [remote_lib, remote_rfb_lib, remote_mac_lib],
+	link_with: [remote_lib, remote_rfb_lib, remote_mac_lib, text_lib, ipc_address_lib],
 	dependencies: [glib, gio, json_glib],
 )
 
@@ -592,7 +601,7 @@ core_lib = static_library(
 	link_with: [geometry_lib, desktop_entry_lib, theme_prefs_lib, session_bus_lib,
 		sandbox_lib, settings_lib, keymap_lib, capture_toolbar_layout_lib, switcher_layout_lib,
 		night_light_ramp_lib, fs_lib, file_watch_lib, restore_lib,
-		text_lib],
+		text_lib, ipc_address_lib],
 	dependencies: core_deps,
 )
 
@@ -733,6 +742,14 @@ unit_tests = {
 		'link_with': remote_session_lib,
 		'dependencies': [glib, gio],
 	},
+	'remote-mac-shell': {
+		'link_with': remote_session_lib,
+		'dependencies': [glib, gio],
+	},
+	'remote-ending-probe': {
+		'link_with': remote_session_lib,
+		'dependencies': [glib, gio],
+	},
 	'remote-line-command': {
 		'link_with': remote_session_lib,
 		'dependencies': [glib, gio],
@@ -742,6 +759,11 @@ unit_tests = {
 		'dependencies': [xkbcommon],
 	},
 	'remote-pointer': {'link_with': remote_lib},
+	'remote-surface-input': {
+		'sources': 'src/remote/surface_input.cpp',
+		'link_with': remote_lib,
+		'dependencies': [xkbcommon],
+	},
 	'remote-session-lock': {
 		'link_with': remote_lib,
 		'dependencies': [glib, json_glib],
@@ -941,8 +963,9 @@ else
 endif
 
 # QML under Qt 6's qmltestrunner (the plain `qmltestrunner` is often Qt 5's): the notes' file
-# format on a real TextEdit, the power panel's Log out switch, and the Remote page's byte limit on
-# the login's user and password.
+# format on a real TextEdit, the power panel's Log out switch, the Remote page's byte limit on
+# the login's user and password, and the Mac's raise, close and resize scripts on a model of the
+# Mac. The last reads the scripts' files, which Qt lets a QML file do only when asked.
 qml_test_runner = find_program(
 	'qmltestrunner6',
 	'qmltestrunner-qt6',
@@ -954,10 +977,12 @@ qml_tests = {
 	'note-file': 'tests/test_note_file.qml',
 	'logout-choice': 'tests/test_logout_choice.qml',
 	'remote-login-limit': 'tests/test_remote_login_limit.qml',
+	'remote-mac-scripts': 'tests/test_remote_mac_scripts.qml',
 }
 if qml_test_runner.found()
 	qml_test_env = environment()
 	qml_test_env.set('QT_QPA_PLATFORM', 'offscreen')
+	qml_test_env.set('QML_XHR_ALLOW_FILE_READ', '1')
 	foreach name, file : qml_tests
 		test(
 			name,
@@ -1465,10 +1490,11 @@ if runnable.length() > 0
 			# (a session.json), with the saved one (restore = saved and a
 			# saved-session.json), with restore = off, and with what the rest
 			# of a restore places (a tiled desktop, a fullscreen window, an X11
-			# window), and with a fullscreen window whose first buffer comes
-			# after the restore's wait has lapsed (about 70 s)
+			# window), with a fullscreen window whose first buffer comes
+			# after the restore's wait has lapsed (about 70 s), and with a
+			# restore whose timer cannot be made
 			if scenario == 'restorewindows'
-				foreach variant : ['saved', 'off', 'places', 'late']
+				foreach variant : ['saved', 'off', 'places', 'late', 'timer']
 					test('restorewindows-' + variant, exe, args: [variant], suite: 'scenarios',
 						timeout: 180, env: scenario_env)
 				endforeach

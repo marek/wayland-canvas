@@ -9,6 +9,7 @@
 #include <sys/un.h>
 
 #include "core/text.h"
+#include "platform/ipc_address.h"
 #include "platform/ipc_server.h"
 #include "platform/portal_chooser.h"
 
@@ -22,9 +23,7 @@ void msg_usage() {
 } // namespace
 
 int connect_to_socket() {
-	const char *exported = std::getenv("WAYLAND_CANVAS_SOCKET");
-	std::string path = exported != nullptr && *exported != '\0' ? std::string(exported)
-		: ipc_socket_path(std::getenv("XDG_RUNTIME_DIR"), std::getenv("WAYLAND_DISPLAY"));
+	std::string path = control_socket_path();
 	if (path.empty()) {
 		std::fputs("wayland-canvas: neither $WAYLAND_CANVAS_SOCKET nor $WAYLAND_DISPLAY"
 			" names a compositor\n", stderr);

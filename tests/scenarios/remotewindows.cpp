@@ -44,6 +44,7 @@
 #include "harness/control.h"
 #include "harness/devices.h"
 #include "harness/files.h"
+#include "harness/hostile_line.h"
 #include "harness/image.h"
 #include "harness/layout.h"
 #include "harness/mac_log.h"
@@ -64,12 +65,16 @@ constexpr int mac_w = 800, mac_h = 500;
 
 struct Account {
 	const char *id, *name, *connection;
+	bool clipboard = true;
 };
 constexpr Account accounts[] = {
 	{"studio", "Studio", "ssh"},
 	{"badline", "Bad Line Mac", "ssh"},
 	{"ended", "Ended Mac", "ssh"},
+	{"nodisplay", "No Display Mac", "ssh"},
+	{"mismatch", "Mismatch Mac", "ssh"},
 	{"direct", "Direct Mac", "direct"},
+	{"private", "Private Mac", "ssh", false},
 };
 
 // A window of the Mac's world: front to back in the order the world lists them.
@@ -87,6 +92,8 @@ struct MacWindow {
 struct World {
 	int scale = 1;
 	bool locked = false, ssh_refuse = false;
+	// What bin/ssh ends with on stderr when it fails, as JSON text: null is its own words
+	std::string ssh_error_line = "null";
 	// Whether the Mac's raise, close and resize are taken: Accessibility granted to the SSH side
 	bool accessibility = true;
 	// What pbpaste prints on the Mac
@@ -94,6 +101,8 @@ struct World {
 	// How long after a change of the Mac the window list says it: the Mac's picture arrives first
 	double list_lag = 0.4;
 	std::optional<std::string> list_text;
+	// The displays the Mac lists, as JSON; none is the one display its picture is, in points
+	std::optional<std::string> displays;
 	std::vector<MacWindow> windows;
 } world;
 
@@ -127,12 +136,14 @@ void write_world() {
 			window.icon.empty() ? "" : std::format(R"(, "icon": "{}")", window.icon));
 	}
 	std::string json = std::format(
-		R"({{"user": "marek", "password": "{}", "screen": {{"width": {}, "height": {}, "scale": {}}}, "menubar": true, )"
+		R"({{"user": "marek", "password": "{}", "screen": {{"width": {}, "height": {}, "scale": {}}}, "menubar": true, {})"
 		R"("windows": [{}], "locked": {}, "pasteboard": "{}", )"
-		R"("ssh": {{"refuse": {}, "accessibility": {}, "window-list": {}, "list-lag": {}}}}})",
-		password, mac_w * world.scale, mac_h * world.scale, world.scale, windows, world.locked, world.pasteboard,
+		R"("ssh": {{"refuse": {}, "accessibility": {}, "window-list": {}, "list-lag": {}, "error-line": {}}}}})",
+		password, mac_w * world.scale, mac_h * world.scale, world.scale,
+		world.displays ? std::format(R"("displays": {}, )", *world.displays) : std::string(), windows, world.locked,
+		world.pasteboard,
 		world.ssh_refuse, world.accessibility, world.list_text ? std::format("\"{}\"", *world.list_text) : "null",
-		world.list_lag);
+		world.list_lag, world.ssh_error_line);
 	write_file(world_path + ".new", json);
 	std::filesystem::rename(world_path + ".new", world_path);
 }
@@ -680,14 +691,19 @@ Result disconnect() {
 	return after(200);
 }
 
-Result disconnected() {
+// The studio's session is over, with its windows; `next` is what comes after.
+Result studio_over(Result (*next)()) {
 	if (auto wait = wait_for(!session.running() && windows_of("studio").empty() && titled("Studio") == nullptr
 			&& settled())) {
 		return *wait;
 	}
 	check_ended("studio", "Disconnected");
 	check(windows_of("studio").empty(), "its windows closed with it");
-	return finish();
+	return next();
+}
+
+Result disconnected() {
+	return studio_over(finish);
 }
 
 // ---- a Retina Mac on an output of scale 2 ----
@@ -762,6 +778,11 @@ constexpr Fallback ended = {"ended", "Ended Mac",
 constexpr Fallback direct = {"direct", "Direct Mac",
 	"The screen is shown as one window: no window list and no clipboard: "
 	"Remote Login refused the connection: Permission denied (publickey)"};
+constexpr Fallback no_display = {"nodisplay", "No Display Mac",
+	"The screen is shown as one window: the window list was refused: it lists no display"};
+constexpr Fallback mismatch = {"mismatch", "Mismatch Mac",
+	"The screen is shown as one window: the window list was refused: its main display of 400 x 500 points "
+	"is not the screen's 800 x 500 pixels at any whole scale"};
 
 void check_fell_back(const Fallback &fallback, bool exact) {
 	View *screen = titled(fallback.title);
@@ -811,6 +832,7 @@ Result badline_ends() {
 
 Result ended_starts() {
 	reset_world();
+	world.ssh_error_line = hostile_line_json;
 	return start_fallback(ended);
 }
 
@@ -855,6 +877,13 @@ Result ended_falls_back() {
 		return *wait;
 	}
 	check_fell_back(ended, false);
+	// what the script's ssh said last has lost its escape sequence and its invalid bytes, and the
+	// sentence is cut at 1024 bytes
+	std::optional<remote::SessionState> state = state_of("ended");
+	constexpr std::string_view cause = "the window list script ended: ";
+	check(state && state->reason == std::string(ended.reason) + hostile_words(1024 - cause.size()),
+		std::format("ended: the state file carries the hostile last line cleaned and cut (\"{}\")",
+			state ? state->reason.substr(0, 200) : std::string()));
 	return after(100);
 }
 
@@ -868,6 +897,56 @@ Result ended_ends() {
 		return *wait;
 	}
 	check_ended("ended", "Disconnected");
+	return after(100);
+}
+
+// The Mac lists windows and no display to cut them from.
+Result no_display_starts() {
+	reset_world();
+	world.displays = "[]";
+	return start_fallback(no_display);
+}
+
+Result no_display_falls_back() {
+	if (auto wait = wait_for(titled(no_display.title) != nullptr && state_is("nodisplay", remote::State::connected) && settled(),
+			{.budget_ms = 20000})) {
+		return *wait;
+	}
+	check_fell_back(no_display, true);
+	return after(100);
+}
+
+Result no_display_ends() {
+	if (auto wait = wait_for(!session.running() && titled(no_display.title) == nullptr && settled())) {
+		return *wait;
+	}
+	check_ended("nodisplay", "Disconnected");
+	return after(100);
+}
+
+// The picture holds two displays side by side and the list's main display is the left one.
+Result mismatch_starts() {
+	reset_world();
+	world.displays = std::format(
+		R"([{{"id": 1, "x": 0, "y": 0, "width": {0}, "height": {1}, "scale": 1, "main": true}}, )"
+		R"({{"id": 2, "x": {0}, "y": 0, "width": {0}, "height": {1}, "scale": 1, "main": false}}])", mac_w / 2, mac_h);
+	return start_fallback(mismatch);
+}
+
+Result mismatch_falls_back() {
+	if (auto wait = wait_for(titled(mismatch.title) != nullptr && state_is("mismatch", remote::State::connected) && settled(),
+			{.budget_ms = 20000})) {
+		return *wait;
+	}
+	check_fell_back(mismatch, true);
+	return after(100);
+}
+
+Result mismatch_ends() {
+	if (auto wait = wait_for(!session.running() && titled(mismatch.title) == nullptr && settled())) {
+		return *wait;
+	}
+	check_ended("mismatch", "Disconnected");
 	return after(100);
 }
 
@@ -983,9 +1062,11 @@ std::optional<Extent> state_size(int window) {
 		static_cast<int>(member_int(size, "height").value_or(0))};
 }
 
-// The Photo is in front on the Mac from the start.
+// The Photo is in front on the Mac from the start, behind a small window that the list leaves out
+// (a Dock's, of layer 0): the first window kept is the one in front.
 Result photo_is_in_front() {
 	world.windows.insert(world.windows.begin(), preview_window());
+	world.windows.insert(world.windows.begin(), {130, "Dock", "com.apple.dock", 160, "", 10, 300, 20, 20, 0, "#808080", ""});
 	write_world();
 	return after(0);
 }
@@ -1036,6 +1117,12 @@ Point covered_point() {
 	return on_screen(*todo, 30.5, 30.5);
 }
 
+// Where the press is, the release after it.
+bool clicked(const Events &events, std::size_t from) {
+	const std::size_t press = first_pointer(events, from, 1);
+	return press < events.size() && first_pointer(events, press + 1, 0) < events.size();
+}
+
 Result a_wheel_over_a_covered_window() {
 	mark = mac_log().size();
 	const Point at = covered_point();
@@ -1044,13 +1131,57 @@ Result a_wheel_over_a_covered_window() {
 	return after(700);
 }
 
-Result the_wheel_raises_nothing() {
+// Where a wheel step's button goes down, the release after it.
+bool wheeled(const Events &events, std::size_t from) {
+	const std::size_t down = first_pointer(events, from, 16);
+	return down < events.size() && first_pointer(events, down + 1, 0) < events.size();
+}
+
+Result the_wheel_raises_first() {
+	if (auto wait = wait_for(wheeled(mac_log(), mark))) {
+		return *wait;
+	}
 	const Events events = mac_log();
-	const std::size_t down = first_pointer(events, mark, 16);
+	const std::size_t raise = first_of(events, mark, Kind::raise), down = first_pointer(events, mark, 16);
+	check(count_of(events, mark, Kind::raise) == 1 && raise < events.size() && events[raise].pid == 401
+			&& events[raise].window == 102 && events[raise].ok,
+		"a wheel step over the covered window raised that window, once");
+	check(raise < down, "before the step reached the Mac");
 	check(down < events.size() && std::abs(events[down].x - covered_x) <= 1 && std::abs(events[down].y - covered_y) <= 1,
-		"a wheel step over the covered window went to the Mac pixel under the pointer");
-	check(down < events.size() && first_pointer(events, down + 1, 0) < events.size(), "and was let go");
-	check(count_of(events, mark, Kind::raise) == 0, "and the window was not raised for it");
+		"at the Mac pixel under the pointer");
+	return after(100);
+}
+
+Result the_photo_is_clicked() {
+	mark = mac_log().size();
+	const Point at = on_screen(*photo_view, 60.5, 50.5);
+	click(at.x, at.y);
+	return after(300);
+}
+
+// The Photo is in front on the Mac again, over Todo's corner.
+Result the_photo_covers_todo_again() {
+	if (auto wait = wait_for(clicked(mac_log(), mark))) {
+		return *wait;
+	}
+	const Events events = mac_log();
+	const std::size_t raise = first_of(events, mark, Kind::raise);
+	check(raise < events.size() && events[raise].pid == 402 && events[raise].window == preview_id && events[raise].ok,
+		"a click on the Photo, which was behind, raised it");
+	return after(600);
+}
+
+Result a_click_on_the_first_window_kept() {
+	mark = mac_log().size();
+	const Point at = on_screen(*photo_view, 60.5, 50.5);
+	click(at.x, at.y);
+	return after(700);
+}
+
+Result it_goes_without_a_raise() {
+	const Events events = mac_log();
+	check(clicked(events, mark), "a click on the first window the list keeps reached the Mac");
+	check(count_of(events, mark, Kind::raise) == 0, "with no raise, whatever the list leaves out in front of it");
 	return after(100);
 }
 
@@ -1059,12 +1190,6 @@ Result a_click_on_a_covered_window() {
 	const Point at = covered_point();
 	click(at.x, at.y);
 	return after(300);
-}
-
-// Where the press is, the release after it.
-bool clicked(const Events &events, std::size_t from) {
-	const std::size_t press = first_pointer(events, from, 1);
-	return press < events.size() && first_pointer(events, press + 1, 0) < events.size();
 }
 
 Result the_raise_comes_first() {
@@ -1154,24 +1279,66 @@ Result keys_arrive() {
 
 // ---- closing ----
 
-Result the_photo_is_closed() {
+// A key and a button are held on the Photo as the Mac closes it: its window goes with them held.
+Result keys_and_a_button_are_held_on_the_photo() {
 	mark = mac_log().size();
+	const Point at = on_screen(*photo_view, 40.5, 40.5);
+	move_to(at.x, at.y);
+	server->focus.focus_view(photo_view);
+	button(BTN_LEFT, true);
+	key(KEY_LEFTCTRL, true);
+	key(KEY_B, true);
+	return after(400);
+}
+
+// A second close right behind the first, as a double click on the close button sends: the Mac is
+// asked once, and the Mac's refusal of a second would be told as a failure to close.
+Result the_photo_is_closed() {
+	// the Photo is behind Documents now: its input waits for the raise
+	if (auto wait = wait_for(keys_hold(mac_log(), mark, {{65507, true}, {98, true}}) && !all_let_go(mac_log(), mark))) {
+		return *wait;
+	}
+	check(keys_hold(mac_log(), mark, {{65507, true}, {98, true}}), "the Control and b the user holds went down on the Mac");
+	check(!all_let_go(mac_log(), mark), "and the button is down");
+	notified_before = notifications.count("NOTIFY");
+	photo_view->close();
 	photo_view->close();
 	return after(300);
 }
 
+// What the user holds on the Photo goes up as the Mac closes it, and the Control still held goes
+// down again as the keyboard comes to the next of the Mac's windows.
+const KeyRun let_go_then_held_again = {{98, false}, {65507, false}, {65507, true}};
+
+bool photo_let_go(const Events &events) {
+	const std::size_t closed = first_of(events, mark, Kind::close);
+	return closed < events.size() && first_pointer(events, closed + 1, 0) < events.size()
+		&& keys_hold(events, closed + 1, let_go_then_held_again);
+}
+
 Result the_mac_closes_it() {
-	if (auto wait = wait_for(titled("Photo") == nullptr && windows_of("studio").size() == 3 && settled())) {
+	if (auto wait = wait_for(titled("Photo") == nullptr && windows_of("studio").size() == 3 && settled()
+			&& photo_let_go(mac_log()))) {
 		return *wait;
 	}
 	const Events events = mac_log();
 	const std::size_t closed = first_of(events, mark, Kind::close);
+	check(closed < events.size() && first_pointer(events, closed + 1, 0) < events.size()
+			&& keys_hold(events, closed + 1, {{98, false}, {65507, false}}),
+		"the window going with a key and a button held let both go on the Mac");
+	check(keys_hold(events, closed + 1, let_go_then_held_again)
+			&& server->seat->keyboard_state.focused_surface == documents->surface(),
+		"and the Control still held went down again as the keyboard came to Documents");
+	key(KEY_B, false);
+	key(KEY_LEFTCTRL, false);
+	button(BTN_LEFT, false);
 	check(count_of(events, mark, Kind::close) == 1 && closed < events.size() && events[closed].pid == 402
 			&& events[closed].window == preview_id && events[closed].ok,
-		"closing the window asked the Mac to close the Photo of Preview, and it did");
+		"closing the window twice asked the Mac once to close the Photo of Preview, and it did");
 	check(state_closed(preview_id), "the Mac's state lists it as closed");
 	check(titled("Photo") == nullptr, "and the window is gone here");
 	check(titled("Documents") == documents && titled("Todo") == todo, "the others stay");
+	check(notifications.count("NOTIFY") == notified_before, "the Mac was not said to have refused the second close");
 	photo_view = nullptr;
 	return after(100);
 }
@@ -1339,7 +1506,8 @@ Result nothing_follows_the_drag(Extent wanted) {
 
 // ---- a close the Mac refuses ----
 
-constexpr const char *refused_line = R"(NOTIFY wayland-canvas-remote | Studio | The Mac did not close "Documents" of Finder: Accessibility is not granted to the SSH side. Grant Accessibility to /usr/libexec/sshd-keygen-wrapper: System Settings > Privacy & Security > Accessibility, press +, then Cmd+Shift+G and type that path.)";
+// A notification's body is markup, so the program escapes & and > in what it says.
+constexpr const char *refused_line = R"(NOTIFY wayland-canvas-remote | Studio | The Mac did not close "Documents" of Finder: Accessibility is not granted to the SSH side. Grant Accessibility to /usr/libexec/sshd-keygen-wrapper: System Settings &gt; Privacy &amp; Security &gt; Accessibility, press +, then Cmd+Shift+G and type that path.)";
 
 Result accessibility_is_revoked() {
 	world.accessibility = false;
@@ -1351,6 +1519,35 @@ Result a_close_is_refused() {
 	mark = mac_log().size();
 	documents->close();
 	return after(300);
+}
+
+// With the raise refused, a click on a window behind cannot reach it: the press is dropped. `mark`
+// stays at the close that was refused before it, which the next step reads.
+std::size_t click_mark = 0;
+
+Result a_click_on_a_window_behind() {
+	click_mark = mac_log().size();
+	const Point at = on_screen(*todo, 100.5, 80.5);
+	click(at.x, at.y);
+	return after(300);
+}
+
+Result the_raise_is_refused() {
+	if (auto wait = wait_for(first_of(mac_log(), click_mark, Kind::raise) < mac_log().size())) {
+		return *wait;
+	}
+	const Events events = mac_log();
+	const std::size_t raise = first_of(events, click_mark, Kind::raise);
+	check(raise < events.size() && events[raise].pid == 401 && events[raise].window == 102 && !events[raise].ok,
+		"the Mac was asked to raise Todo, and refused");
+	return after(400);
+}
+
+Result the_press_never_comes() {
+	const Events events = mac_log();
+	check(count_of(events, click_mark, Kind::raise) == 1, "the click asked for one raise");
+	check(first_pointer(events, click_mark, 1) == events.size(), "and its press never reached the Mac");
+	return after(100);
 }
 
 Result the_user_is_told() {
@@ -1391,6 +1588,8 @@ Result it_is_placed() {
 	return after(300);
 }
 
+int sends_before = 0;
+
 Result it_copies_and_a_mac_window_is_clicked() {
 	const Point there = on_screen(*other, 40, 40);
 	click(there.x, there.y);
@@ -1408,6 +1607,7 @@ Result the_mac_has_the_text() {
 	check(read_text(pasteboard) == text_here,
 		std::format("text copied in another window is on the Mac's pasteboard once a Mac window has the keyboard ({})",
 			read_text(pasteboard)));
+	check(selection_sends() > 0, "the owner of the selection was asked for its text");
 	return after(100);
 }
 
@@ -1604,6 +1804,188 @@ Result the_second_output_draws_the_arrow() {
 	return after(100);
 }
 
+// ---- two windows of one app with no title ----
+
+// A Terminal's windows have no title, so both are named for their app here and only the Mac's
+// window id tells them apart: a size and a close of the second reach the second. Each has a size of
+// its own to be found by.
+constexpr int shell_pid = 403, first_shell = 131, second_shell = 132;
+constexpr Extent first_shell_size = {200, 160}, second_shell_size = {180, 120}, second_shell_sized = {260, 150};
+View *first_view = nullptr, *second_view = nullptr;
+
+MacWindow shell_window(int id, int x, Extent size, const char *color) {
+	return {id, "Terminal", "com.apple.Terminal", shell_pid, "", x, 300, size.width, size.height, 0, color, ""};
+}
+
+std::vector<View *> shells() {
+	std::vector<View *> found;
+	for (View *view : windows_of("studio")) {
+		if (std::string_view(view->shell_app_id()).ends_with(".com.apple.Terminal")) {
+			found.push_back(view);
+		}
+	}
+	return found;
+}
+
+View *shell_of(Extent size) {
+	for (View *view : shells()) {
+		if (content_of(*view) == size) {
+			return view;
+		}
+	}
+	return nullptr;
+}
+
+Result two_untitled_windows_open() {
+	world.windows.insert(world.windows.begin(), shell_window(first_shell, 20, first_shell_size, "#44aa88"));
+	world.windows.insert(world.windows.begin(), shell_window(second_shell, 250, second_shell_size, "#aa4488"));
+	write_world();
+	return after(300);
+}
+
+Result they_open_here() {
+	if (auto wait = wait_for(shell_of(first_shell_size) != nullptr && shell_of(second_shell_size) != nullptr
+			&& settled())) {
+		return *wait;
+	}
+	first_view = shell_of(first_shell_size);
+	second_view = shell_of(second_shell_size);
+	check(first_view != nullptr && second_view != nullptr, "both windows open here");
+	if (first_view == nullptr || second_view == nullptr) {
+		return finish();
+	}
+	check(shells().size() == 2, "as two windows");
+	check(first_view->shell_title() != nullptr && std::string_view(first_view->shell_title()) == "Terminal"
+			&& second_view->shell_title() != nullptr && std::string_view(second_view->shell_title()) == "Terminal",
+		"each named for its app");
+	return after(100);
+}
+
+Result the_second_is_sized() {
+	mark = mac_log().size();
+	second_view->configure_size(second_shell_sized.width, second_shell_sized.height);
+	return after(300);
+}
+
+Result the_mac_sizes_the_second() {
+	if (auto wait = wait_for(content_of(*second_view) == second_shell_sized
+			&& state_size(second_shell) == second_shell_sized && settled())) {
+		return *wait;
+	}
+	const Events events = mac_log();
+	const std::size_t resize = first_of(events, mark, Kind::resize);
+	check(count_of(events, mark, Kind::resize) == 1 && resize < events.size() && events[resize].pid == shell_pid
+			&& events[resize].window == second_shell && events[resize].width == second_shell_sized.width
+			&& events[resize].height == second_shell_sized.height && events[resize].ok,
+		"sizing the second window asked the Mac to size window 132 of the Terminal, once, and it did");
+	check(state_size(second_shell) == second_shell_sized && !state_size(first_shell).has_value(),
+		"the Mac's state holds the size for the second window alone");
+	check(content_of(*second_view) == second_shell_sized && content_of(*first_view) == first_shell_size,
+		"the second window is that size and the first is as it was");
+	return after(100);
+}
+
+Result the_second_is_closed() {
+	mark = mac_log().size();
+	second_view->close();
+	return after(300);
+}
+
+Result the_mac_closes_the_second() {
+	if (auto wait = wait_for(shells().size() == 1 && settled())) {
+		return *wait;
+	}
+	const Events events = mac_log();
+	const std::size_t closed = first_of(events, mark, Kind::close);
+	check(count_of(events, mark, Kind::close) == 1 && closed < events.size() && events[closed].pid == shell_pid
+			&& events[closed].window == second_shell && events[closed].ok,
+		"closing the second window asked the Mac to close window 132 of the Terminal, once, and it did");
+	check(state_closed(second_shell) && !state_closed(first_shell), "the Mac's state lists the second as closed alone");
+	check(shells() == std::vector<View *>{first_view}, "and the first window is the one left here");
+	return after(100);
+}
+
+Result the_first_is_closed() {
+	mark = mac_log().size();
+	first_view->close();
+	return after(300);
+}
+
+Result the_mac_closes_the_first() {
+	if (auto wait = wait_for(shells().empty() && settled())) {
+		return *wait;
+	}
+	const Events events = mac_log();
+	const std::size_t closed = first_of(events, mark, Kind::close);
+	check(count_of(events, mark, Kind::close) == 1 && closed < events.size() && events[closed].pid == shell_pid
+			&& events[closed].window == first_shell && events[closed].ok,
+		"closing the first window asked the Mac to close window 131");
+	check(titled("Documents") == documents && titled("Todo") == todo, "the other apps' windows stay");
+	return after(100);
+}
+
+// ---- an account that does not share the clipboard, and a session that ends with input held ----
+
+std::size_t private_mark = 0;
+
+Result the_private_session_starts() {
+	own_selection_text("kept here");
+	sends_before = selection_sends();
+	start_session("private");
+	return after(300);
+}
+
+Result the_private_windows_open() {
+	if (auto wait = wait_for(titled("Documents") != nullptr && titled("Todo") != nullptr
+			&& state_is("private", remote::State::connected) && settled(), {.budget_ms = 20000})) {
+		return *wait;
+	}
+	documents = titled("Documents");
+	todo = titled("Todo");
+	menu_bar = titled("Menu bar");
+	check(documents != nullptr && todo != nullptr && menu_bar != nullptr, "the private account's windows are open");
+	if (documents == nullptr || todo == nullptr || menu_bar == nullptr) {
+		return finish();
+	}
+	arrange_windows();
+	return after(300);
+}
+
+// The keyboard comes to a Mac window of the account while another client owns the selection, and
+// the user holds a key and a button as the session ends.
+Result the_keyboard_enters_with_input_held() {
+	if (auto wait = wait_for(settled())) {
+		return *wait;
+	}
+	private_mark = mac_log().size();
+	const Point at = on_screen(*documents, 100.5, 80.5);
+	move_to(at.x, at.y);
+	button(BTN_LEFT, true);
+	key(KEY_B, true);
+	return after(1000);
+}
+
+Result the_selection_was_not_read() {
+	check(server->seat->keyboard_state.focused_surface == documents->surface(), "a Mac window has the keyboard");
+	check(selection_sends() == sends_before,
+		"an account that does not share the clipboard never asks the selection's owner for its text");
+	check(!all_let_go(mac_log(), private_mark), "the key and the button are down on the Mac");
+	kill(session.pid(), SIGTERM);
+	return after(300);
+}
+
+// What the user holds when the session ends is let go on the Mac before the connection closes.
+Result the_private_session_ends() {
+	if (auto wait = wait_for(!session.running() && windows_of("private").empty() && settled())) {
+		return *wait;
+	}
+	check_ended("private", "Disconnected");
+	check(all_let_go(mac_log(), private_mark), "the key and the button held at the end were let go on the Mac");
+	key(KEY_B, false);
+	button(BTN_LEFT, false);
+	return finish();
+}
+
 bool start_standins(const std::string &variant) {
 	python_command = std::getenv("CANVAS_STANDIN_PYTHON");
 	mac_command = std::getenv("CANVAS_MAC_STANDIN");
@@ -1619,8 +2001,8 @@ bool start_standins(const std::string &variant) {
 	for (const Account &account : accounts) {
 		argv.insert(argv.end(), {"--item", std::format("application=wayland-canvas-remote,account={}:{}", account.id, password)});
 		json += std::format(R"({}{{"id": "{}", "name": "{}", "system": "macos", "address": "{}", "user": "marek", )"
-			R"("windows": "one-by-one", "connection": "{}"}})",
-			&account == accounts ? "" : ", ", account.id, account.name, address, account.connection);
+			R"("windows": "one-by-one", "connection": "{}", "clipboard": {}}})",
+			&account == accounts ? "" : ", ", account.id, account.name, address, account.connection, account.clipboard);
 	}
 	json += "]}";
 	std::string accounts_file = std::format("{}/wayland-canvas/plugins/canvas.remote/accounts.json", std::getenv("XDG_STATE_HOME"));
@@ -1728,20 +2110,33 @@ int main(int argc, char **argv) {
 			{"the session starts", session_starts, true},
 			{"the windows open", input_windows_open},
 			{"the windows are drawn", input_windows_are_drawn},
-			{"a wheel over a covered window", a_wheel_over_a_covered_window},
-			{"the wheel raises nothing", the_wheel_raises_nothing},
+			{"a click on the first window kept", a_click_on_the_first_window_kept},
+			{"it goes without a raise", it_goes_without_a_raise},
 			{"a click on a covered window", a_click_on_a_covered_window},
 			{"the raise comes first", the_raise_comes_first},
 			{"the raised window is drawn whole", the_raised_window_is_drawn_whole},
 			{"a click on the window in front", a_click_on_the_window_in_front},
 			{"no raise for it", no_raise_for_it},
+			{"the photo is clicked", the_photo_is_clicked},
+			{"the photo covers Todo again", the_photo_covers_todo_again},
+			{"a wheel over a covered window", a_wheel_over_a_covered_window},
+			{"the wheel raises first", the_wheel_raises_first},
 			{"the keyboard goes to Documents", the_keyboard_goes_to_documents},
 			{"keys are typed", keys_are_typed},
 			{"keys arrive", keys_arrive},
+			{"keys and a button are held on the photo", keys_and_a_button_are_held_on_the_photo},
 			{"the photo is closed", the_photo_is_closed},
 			{"the Mac closes it", the_mac_closes_it},
 			{"the menu bar is closed", the_menu_bar_is_closed},
 			{"the menu bar stays", the_menu_bar_stays},
+			{"two untitled windows open", two_untitled_windows_open},
+			{"they open here", they_open_here},
+			{"the second is sized", the_second_is_sized},
+			{"the Mac sizes the second", the_mac_sizes_the_second},
+			{"the second is closed", the_second_is_closed},
+			{"the Mac closes the second", the_mac_closes_the_second},
+			{"the first is closed", the_first_is_closed},
+			{"the Mac closes the first", the_mac_closes_the_first},
 			{"Todo is sized", todo_is_sized},
 			{"the Mac sizes it", the_mac_sizes_it},
 			{"a fixed window is told so", a_fixed_window_is_told_so},
@@ -1758,6 +2153,9 @@ int main(int argc, char **argv) {
 			{"nothing follows the slow drag", [] { return nothing_follows_the_drag(dragged_slowly); }},
 			{"Accessibility is revoked", accessibility_is_revoked},
 			{"a close is refused", a_close_is_refused},
+			{"a click on a window behind", a_click_on_a_window_behind},
+			{"the raise is refused", the_raise_is_refused},
+			{"the press never comes", the_press_never_comes},
 			{"the user is told", the_user_is_told},
 			{"another app opens", another_app_opens},
 			{"it is placed", it_is_placed},
@@ -1785,7 +2183,12 @@ int main(int argc, char **argv) {
 			{"the second output reaches the Mac", the_second_output_reaches_the_mac},
 			{"the second output draws the arrow", the_second_output_draws_the_arrow},
 			{"disconnect", disconnect},
-			{"disconnected", disconnected},
+			{"disconnected", [] { return studio_over([] { return after(0); }); }},
+			{"the private session starts", the_private_session_starts},
+			{"its windows open", the_private_windows_open},
+			{"the keyboard enters with a key and a button held", the_keyboard_enters_with_input_held},
+			{"the selection was not read", the_selection_was_not_read},
+			{"the private session ends", the_private_session_ends},
 		};
 	} else {
 		steps = {
@@ -1800,6 +2203,14 @@ int main(int argc, char **argv) {
 			{"the script ending falls back", ended_falls_back},
 			{"the script ending disconnects", disconnect_ended},
 			{"the script ending ends", ended_ends},
+			{"a list with no display starts", no_display_starts},
+			{"a list with no display falls back", no_display_falls_back},
+			{"a list with no display disconnects", disconnect},
+			{"a list with no display ends", no_display_ends},
+			{"a picture of two displays starts", mismatch_starts},
+			{"a picture of two displays falls back", mismatch_falls_back},
+			{"a picture of two displays disconnects", disconnect},
+			{"a picture of two displays ends", mismatch_ends},
 			{"Remote Login refused starts", direct_starts},
 			{"Remote Login refused falls back", direct_falls_back},
 			{"Remote Login refused disconnects", disconnect_direct},

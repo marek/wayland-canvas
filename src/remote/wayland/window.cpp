@@ -93,7 +93,8 @@ void Window::set_minimized() {
 
 void Window::activate(std::uint32_t serial) {
 	xdg_activation_v1 *manager = display_.globals().activation;
-	if (manager == nullptr) {
+	wl_surface *keyboard = display_.keyboard_surface();
+	if (manager == nullptr || keyboard == nullptr) {
 		return;
 	}
 	static const xdg_activation_token_v1_listener listener = {
@@ -108,6 +109,7 @@ void Window::activate(std::uint32_t serial) {
 	request.token.reset(xdg_activation_v1_get_activation_token(manager));
 	xdg_activation_token_v1_add_listener(request.token.get(), &listener, &request);
 	xdg_activation_token_v1_set_serial(request.token.get(), serial, display_.globals().seat);
+	xdg_activation_token_v1_set_surface(request.token.get(), keyboard);
 	xdg_activation_token_v1_commit(request.token.get());
 }
 

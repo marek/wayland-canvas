@@ -5,11 +5,13 @@
 // hint lapses with the window still open the state is kept current again and
 // the switch is gone from the file (docs/intents/workspace/restore-at-login.md).
 // Then the second press of Super+Shift+E asks every window to close, the same
-// window stays, and a further press quits at once.
+// window stays, and a further press quits at once. The control socket's state says the session
+// is `ending` from the first ask to close until it ends or the ask lapses with windows left open.
 #include <csignal>
 #include <cstdlib>
 #include <expected>
 #include <format>
+#include <json-glib/json-glib.h>
 #include <linux/input-event-codes.h>
 #include <optional>
 #include <string>
@@ -52,6 +54,18 @@ void press_quit() {
 	chord(KEY_E, mods::super_shift);
 }
 
+// The `ending` of the `msg state` answer run under `name`; nullopt when it holds none.
+std::optional<bool> ending_in(std::string_view name) {
+	JsonAnswer answer(command_out(name));
+	JsonObject *state = answer.object();
+	JsonNode *node = state != nullptr ? json_object_get_member(state, "ending") : nullptr;
+	if (node == nullptr || !JSON_NODE_HOLDS_VALUE(node)
+			|| json_node_get_value_type(node) != G_TYPE_BOOLEAN) {
+		return std::nullopt;
+	}
+	return json_node_get_boolean(node);
+}
+
 Result devices_and_windows() {
 	attach_pointer();
 	attach_keyboard();
@@ -66,11 +80,17 @@ Result stop_one_window() {
 	}
 	stuck_pid = titled("stuck")->client_pid();
 	check(stuck_pid > 0 && kill(stuck_pid, SIGSTOP) == 0, "the window \"stuck\" was stopped");
+	run_msg("state", "", "state_idle");
 	return after(300);
 }
 
 // The switch for the next login is on.
 Result logout_asked() {
+	if (auto wait = wait_for(command_done("state_idle"))) {
+		return *wait;
+	}
+	check(ending_in("state_idle") == std::optional<bool>{false},
+		"the state says the session is not ending before a window is asked to close");
 	run_msg("logout", R"({"reopen":true})", "logout");
 	return after(config::quit_close_wait_ms + 1500);
 }
@@ -88,10 +108,13 @@ Result the_window_stays_and_the_hint_lapses() {
 		asked.has_value() ? "session.json holds both windows and the switch, as the ask found them"
 			: asked.error());
 	// The hint lapses, and a write of the changes comes a keep interval later.
+	run_msg("state", "", "state_stuck");
 	return after(config::quit_confirm_ms + config::session_keep_interval_ms + 1500);
 }
 
 Result the_state_is_current_again() {
+	check(ending_in("state_stuck") == std::optional<bool>{true},
+		"the state said the session was ending while the windows left open were counted");
 	check(server->hint.text().empty(), "the hint lapsed");
 	std::expected<restore::SavedSession, std::string> kept = saved_state();
 	check(kept.has_value() && kept->windows.size() == 1 && kept->windows[0].title == "stuck",
@@ -99,10 +122,13 @@ Result the_state_is_current_again() {
 			"only the window still open is in session.json" : kept.error());
 	check(kept.has_value() && !kept->reopen.has_value(),
 		"and the switch it gave is gone from the file");
+	run_msg("state", "", "state_lapsed");
 	return after(300);
 }
 
 Result first_press() {
+	check(ending_in("state_lapsed") == std::optional<bool>{false},
+		"the state says the session is not ending once the ask lapsed with a window open");
 	press_quit();
 	return after(300);
 }
@@ -111,6 +137,7 @@ Result the_second_press() {
 	check(server->hint.text() == "Press Super+Shift+E again to quit",
 		std::format("the first press asked ('{}')", server->hint.text()));
 	press_quit();
+	run_msg("state", "", "state_chord");
 	return after(config::quit_close_wait_ms + 1500);
 }
 
@@ -119,6 +146,8 @@ Result the_stopped_window_stays() {
 	check(titled("stuck") != nullptr, "the stopped window is still open, so the session runs on");
 	check(server->hint.text() == "1 window is still open. Press Super+Shift+E again to quit now.",
 		std::format("a hint counts it ('{}')", server->hint.text()));
+	check(ending_in("state_chord") == std::optional<bool>{true},
+		"the state said the session was ending while the chord's ask lasted");
 	sequencer().end_is_coming();
 	press_quit();
 	if (auto wait = wait_for(false, {.budget_ms = exit_budget_ms})) {

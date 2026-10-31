@@ -40,7 +40,7 @@ checked through PAM. A locker that dies leaves the session locked.
 |---|---|
 | What is drawn | the locker's surface for that output; an output without one is an opaque fill. Nothing else: no window, layer surface, overview, launcher or canvas chrome |
 | Captures | a screenshot, a recording and a shared screen take the same path as the screen, so they show the lock; a capture of a single window is refused while locked |
-| Keyboard | the locker's surface for the output under the pointer, else any of its surfaces; no canvas shortcut, no `[commands]` chord, no Super tap, and no client behind the lock |
+| Keyboard | the locker's surface for the output under the pointer, else any of its surfaces; no canvas shortcut, no `[commands]` chord, no Super tap, and no client behind the lock. A popup a window holds open with a grab (a menu) is closed as the session locks, so no key typed on the lock screen reaches its client |
 | Pointer and touchpad | motion, buttons and scrolling go to the locker's surface; canvas gestures do nothing and are not forwarded |
 | Touch and the pen | the locker's surface only, as touch and tablet input or as the pointer where it takes neither; a contact made before the session locked ends as it locks ([../input/touch-and-pen.md](../input/touch-and-pen.md)) |
 | The way out | VT switching (Ctrl+Alt+F1…F12) stays, as everywhere ([../input/keyboard-and-pointer.md](../input/keyboard-and-pointer.md)) |
@@ -71,6 +71,10 @@ checked through PAM. A locker that dies leaves the session locked.
 - **The locker dies while locked**: the session stays locked with every
   output filled opaque, and the next locker to take the protocol draws the
   lock again and can unlock it.
+- **The session locking with a drag-and-drop in progress**: the lock does
+  not cancel the drag. It takes every key while it lasts, so neither the
+  window it started in nor the locker sees one, and the locker has the
+  keyboard once the drag ends.
 - **An output appears while locked**: it is filled opaque until the locker
   gives it a surface.
 - **A lock asked for with no locker in the session**: nothing is locked and

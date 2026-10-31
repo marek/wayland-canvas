@@ -59,7 +59,6 @@ not for the commands.
   "cut-text": null,
   "drop": false,
   "encoding": null,
-  "front": 400,
   "locked": false,
   "ssh": {"refuse": false, "accessibility": true, "list-needs-sudo": false}
 }
@@ -75,7 +74,6 @@ not for the commands.
 | `menubar` | `false` | Draws the menu bar strip |
 | `windows` | none | Listed front to back. `id` (0 to 4294967295), `x`, `y`, `width`, `height` (points) and `color` (`#rrggbb`) draw the picture. `pid` (0 to 2147483647), `app`, `bundle`, `title` (all empty or 0 by default) and `layer` (0) are what the window list says. `resizable` and `closable` (both `true`) say whether a resize and a close are taken. `minimized` (`false`) puts the window in the Dock: it is not drawn, and the window list gives it after every on-screen window, off screen. `icon` (`#rrggbb`, none by default) is the colour of its app's icon. A window id is listed once |
 | `displays` | the screen as one display | Each `{"id", "x", "y", "width", "height", "scale", "main"}` in points, `id` from 1 and unique, `scale` above 0, exactly one `main`. Without it the window list has one main display at the origin, as large as `screen` in points |
-| `front` | the pid of the first on-screen layer 0 window, else 0 | The frontmost app's pid in the window list |
 | `locked` | `false` | The window list's `locked` |
 | `pasteboard` | `""` | What `pbpaste` prints, until a `pbcopy` after it |
 | `cut-text` | `null` | A string is sent as ServerCutText: once to each connected client when it changes to that string, and once to a client that connects while it is set. Back to `null` and then to the same string is a change |
@@ -86,6 +84,7 @@ not for the commands.
 | `ssh.list-needs-sudo` | `false` | `true` makes a plain `osascript` run of `window-list`, `raise`, `close` or `resize` act as an SSH session with no desktop session; only the `sudo` path works |
 | `ssh.list-lag` | `0` | Seconds, 0 to 10, from a change of the world or the state to the line `window-list` prints for it: the Mac draws a change at once and its list script reads it a poll later. The picture is not delayed |
 | `ssh.window-list` | `null` | A string is what the window-list script prints in place of its line, for a scenario that needs a line the parser refuses |
+| `ssh.error-line` | `null` | A string is the last line `bin/ssh` prints on stderr when it fails, in place of `Permission denied (publickey).` for a refusal and of `Killed by signal N.` for a `window-list` that SIGTERM ends. It is JSON text, so a lone surrogate `\udcXX` stands for the byte `XX`, which lets a scenario print bytes that are not UTF-8 |
 
 A change of `screen.width` or `screen.height` sends DesktopSize to the clients
 that asked for it; clients that did not keep the size they were told, the new
@@ -197,7 +196,7 @@ It takes ssh's own options, reads the ones it needs and ignores the rest
 letter or after the host). The host and user are not looked at. Every
 invocation except `-O` and `-V` first reads the world, and fails with 255 when
 `CANVAS_STANDIN_MAC` is unset or unreadable or when `ssh.refuse` is set, in
-which case it prints `Permission denied (publickey).` on stderr and does
+which case it prints `Permission denied (publickey).` (or `ssh.error-line`) on stderr and does
 nothing else (a real ssh prefixes `user@host: `).
 
 | Invocation | Does |
@@ -249,18 +248,18 @@ numbers (a wrong count exits 1).
 | Script | Arguments | Does |
 |---|---|---|
 | `window-list` | none | Prints the window list's line now, and another on each change of the world or the state, until its stdout closes; after two silent seconds it prints an empty line instead, as the Mac's script does |
-| `raise` | `pid window` | Moves the window to the front of its layer and makes `pid` the front app; a minimized window is restored first |
+| `raise` | `pid window` | Moves the window to the front of its layer; a minimized window is restored first |
 | `close` | `pid window` | Removes the window, a minimized one too |
 | `resize` | `pid window width height` | Gives the window that size, in points, a minimized one too |
 | `app-icon` | `bundle <identifier>` or `pid <number>`, then each size | Prints the app's icon at each size; see The icons |
 
-With `ssh.list-needs-sudo` set, a plain run of any of the first four (not through `sudo`) behaves as an SSH session with no desktop session: `window-list` prints `{"displays":[],"windows":[],"front":0,"locked":false}` and then only its quiet lines, whatever the world holds, and the others answer `no GUI session`.
+With `ssh.list-needs-sudo` set, a plain run of any of the first four (not through `sudo`) behaves as an SSH session with no desktop session: `window-list` prints `{"displays":[],"windows":[],"locked":false}` and then only its quiet lines, whatever the world holds, and the others answer `no GUI session`.
 
-**The line** is `{"displays": [...], "windows": [...], "front": <pid>, "locked": <bool>}`,
+**The line** is `{"displays": [...], "windows": [...], "locked": <bool>}`,
 compact on one line, from the world: its displays, its windows with the menu bar's window
 when `menubar` is set (id 4294967295, pid 150, app `Window Server`, title `Menubar`, layer 24,
 the top 24 points of the main display, in front of the on-screen windows of lower layers),
-`front` and `locked`. The on-screen windows come first, front to back, the minimized ones
+and `locked`. The on-screen windows come first, front to back, the minimized ones
 after them in the world's order. A window's members are `id`, `pid`, `app`, `bundle`, `title`,
 `x`, `y`, `width`, `height`, `layer` and `onscreen` (`false` for a minimized window).
 When `ssh.window-list` is text, that text is printed in place of the line.
@@ -272,7 +271,8 @@ When `ssh.window-list` is text, that text is printed in place of the line.
 |---|---|
 | `no GUI session` | `ssh.list-needs-sudo` is `true` and the run is plain; checked first |
 | `Accessibility is not granted to the SSH side` | `ssh.accessibility` is `false` |
-| `no window <window> of pid <pid> on screen` | No layer 0 window of that id and pid is in the world, a minimized one included |
+| `no window <window> of pid <pid> on screen` | `raise` or `resize`, and no layer 0 window of that id and pid is in the world, a minimized one included |
+| `no window <window> of pid <pid>` | `close`, and no layer 0 window of that id and pid is in the world; a minimized one is in it, so a close of it is taken |
 | `the window has no close button` | `close`, and the window's `closable` is `false` |
 | `AXSize was refused (-25205)` | `resize`, and the window's `resizable` is `false` |
 | `<width> x <height> is no size` | `resize` with a side that is not above 0; checked before the window |
@@ -309,14 +309,14 @@ start; with no `mac.py` running before it, nothing is logged.
 written whole through a lock (`<world>.state.lock`) and renamed into place:
 
 ```json
-{"raised": [102], "closed": [101], "restored": [103], "sizes": {"102": {"width": 100, "height": 40}}, "front": 401}
+{"raised": [102], "closed": [101], "restored": [103], "sizes": {"102": {"width": 100, "height": 40}}}
 ```
 
 It is laid over the world each time either is read, by `mac.py` for the picture
 and by `bin/ssh` for the line and the answers: closed windows are gone, sized
 ones have their new size, restored ones (a raise of a minimized window) are no longer
-minimized, raised ones come first among the windows of their layer (the latest raise first),
-and `front` replaces the world's. A change to either
+minimized, and raised ones come first among the windows of their layer (the latest raise first).
+A change to either
 file is taken at once. The state lasts until it is deleted: a scenario that
 reuses a window id after closing it, or wants its sizes back, removes
 `<world>.state`.

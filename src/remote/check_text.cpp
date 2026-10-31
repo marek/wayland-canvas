@@ -100,9 +100,9 @@ std::string part_line(const CheckPart &part) {
 		json_builder_set_member_name(builder, "label");
 		json_builder_add_string_value(builder, part.label.c_str());
 		json_builder_set_member_name(builder, "detail");
-		json_builder_add_string_value(builder, part.detail.c_str());
+		json_builder_add_string_value(builder, bounded_line(part.detail, max_check_text_bytes).c_str());
 		json_builder_set_member_name(builder, "fix");
-		json_builder_add_string_value(builder, part.fix.c_str());
+		json_builder_add_string_value(builder, bounded_line(part.fix, max_check_text_bytes).c_str());
 	});
 }
 
@@ -251,7 +251,8 @@ CheckPart raise_done(std::string_view window) {
 }
 
 CheckPart raise_refused(std::string_view window, std::string_view reason) {
-	return failed(MacPart::raise, std::format("The Mac refused to bring {} to the front: {}", window, reason),
+	return failed(MacPart::raise, std::format("The Mac refused to bring {} to the front: {}", window,
+			bounded_line(reason, max_reason_bytes)),
 		accessibility_steps());
 }
 
@@ -262,10 +263,12 @@ CheckPart raise_no_command(const MacAccess &access, std::string_view window) {
 }
 
 std::string window_words(std::string_view app, std::string_view title) {
-	if (title.empty()) {
-		return std::format("a window of {}", app);
+	const std::string app_words = bounded_line(app, max_window_word_bytes);
+	const std::string title_words = bounded_line(title, max_window_word_bytes);
+	if (title_words.empty()) {
+		return std::format("a window of {}", app_words);
 	}
-	return std::format("\"{}\" of {}", title, app);
+	return std::format("\"{}\" of {}", title_words, app_words);
 }
 
 CheckPart windows_machine() {

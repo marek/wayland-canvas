@@ -23,9 +23,9 @@ constexpr unsigned first_line_ms = 20000;
 
 MacWindows::MacWindows(Children &children, MacShell &shell, const SshTarget &target, wl::Display &display,
 		wl::AppSession *app_session, std::string account_id, RfbLink &link, Keys keys,
-		MacWindowsEvents &events)
+		EndingProbe &ending, MacWindowsEvents &events)
 	: account_id_(std::move(account_id)), display_(display), app_session_(app_session), link_(link),
-	  keys_(keys), events_(events),
+	  keys_(keys), ending_(ending), events_(events),
 	  icons_(mac::icon_cache_directory(account_id_),
 		[&shell](std::string command, std::string input, mac::AppIcons::Reply reply) {
 			shell.run(std::move(command), std::move(input), std::move(reply));
@@ -38,6 +38,10 @@ MacWindows::MacWindows(Children &children, MacShell &shell, const SshTarget &tar
 	deadline_.after(first_line_ms, [this] { lose("the window list script printed nothing in time"); });
 	const mac::Command script = mac::window_list_command();
 	command_ = std::make_unique<LineCommand>(children, command_argv(target, script.line), script.input, *this);
+}
+
+MacWindows::~MacWindows() {
+	release_surfaces();
 }
 
 RemoteWindow *MacWindows::window(std::int64_t id) const {
@@ -59,11 +63,12 @@ void MacWindows::line(std::string text) {
 	list_ = std::move(*list);
 	classes_ = mac::classify(*list_);
 	popups_.listed(*list_, classes_);
-	events_.windows_scale(main_scale(*list_));
 	if (picture_seen_) {
 		apply();
 	}
-	hold_.list_changed();
+	if (!lost_) {
+		hold_.list_changed();
+	}
 }
 
 void MacWindows::ended(std::string error_text, int exit_status) {
@@ -79,18 +84,18 @@ bool MacWindows::in_front(std::int64_t window) const {
 	if (!list_ || classes_.windows.empty()) {
 		return false;
 	}
-	const mac::Window &first = list_->windows[classes_.windows.front()];
-	return first.id == window && first.pid == list_->front;
+	return list_->windows[classes_.windows.front()].id == window;
 }
 
 // A window the Mac no longer lists cannot be raised: the hold is told so once the call is over.
+// The raise is for the hold's wait, so it runs only while the hold still waits for it.
 void MacWindows::raise(std::int64_t window) {
 	const RemoteWindow *open = this->window(window);
 	if (open == nullptr) {
 		gone_.after(0, [this, window] { hold_.raised(window, false); });
 		return;
 	}
-	commands_.raise(open->pid(), window);
+	commands_.raise(open->pid(), window, [this, window] { return hold_.waiting_for(window); });
 }
 
 void MacWindows::raise_answered(std::int64_t window, bool worked) {
@@ -114,7 +119,8 @@ void MacWindows::show_again(std::int64_t window) {
 	}
 }
 
-// The same raise the hold asks for: it brings a minimized window back as well
+// The same raise the hold asks for, which brings a minimized window back as well. No wait ends it:
+// it runs whenever its turn comes.
 void MacWindows::restore_on_mac(std::int64_t window) {
 	if (const RemoteWindow *open = this->window(window); open != nullptr) {
 		commands_.raise(open->pid(), window);
@@ -123,7 +129,27 @@ void MacWindows::restore_on_mac(std::int64_t window) {
 
 void MacWindows::close_requested(std::int64_t window) {
 	const auto entry = std::ranges::find(wanted_, window, &Entry::id);
-	if (entry == wanted_.end() || entry->menu_bar) {
+	if (entry == wanted_.end() || entry->menu_bar || !closing_.insert(window).second) {
+		return;
+	}
+	ending_.ask([this, token = life_.token(), window](bool ending) {
+		if (token.expired()) {
+			return;
+		}
+		if (ending) {
+			closing_.erase(window);
+			events_.windows_ending();
+			return;
+		}
+		close_on_mac(window);
+	});
+}
+
+// The window may be gone by the time the compositor has answered: the Mac has closed it already.
+void MacWindows::close_on_mac(std::int64_t window) {
+	const auto entry = std::ranges::find(wanted_, window, &Entry::id);
+	if (entry == wanted_.end()) {
+		closing_.erase(window);
 		return;
 	}
 	commands_.close(entry->pid, window);
@@ -131,11 +157,12 @@ void MacWindows::close_requested(std::int64_t window) {
 
 // A refusal for a window that is no longer here is the Mac having closed it already.
 void MacWindows::close_answered(std::int64_t window, const mac::Reply &reply) {
+	closing_.erase(window);
 	if (reply.ok) {
 		return;
 	}
 	std::fprintf(stderr, "wayland-canvas-remote: %s: the Mac did not close window %lld: %s\n",
-		account_id_.c_str(), static_cast<long long>(window), reply.reason.c_str());
+		account_id_.c_str(), static_cast<long long>(window), bounded_line(reply.reason, max_reason_bytes).c_str());
 	if (!list_ || this->window(window) == nullptr) {
 		return;
 	}
@@ -170,7 +197,7 @@ void MacWindows::resize_answered(std::int64_t window, const mac::Reply &reply) {
 	resizes_.erase(found);
 	if (!reply.ok) {
 		std::fprintf(stderr, "wayland-canvas-remote: %s: the Mac did not resize window %lld: %s\n",
-			account_id_.c_str(), static_cast<long long>(window), reply.reason.c_str());
+			account_id_.c_str(), static_cast<long long>(window), bounded_line(reply.reason, max_reason_bytes).c_str());
 		if (RemoteWindow *open = this->window(window); open != nullptr) {
 			open->use_mac_size();
 		}
@@ -187,11 +214,18 @@ void MacWindows::lose(std::string why) {
 	}
 	lost_ = true;
 	deadline_.cancel();
-	popups_.close_all();
-	windows_.clear();
+	release_surfaces();
 	// the command's own callback may be what called, and it may be destroyed there
 	command_.reset();
 	events_.windows_lost(std::move(why));
+}
+
+// The popups go top down and then the windows, each letting go of the keys and buttons it holds;
+// what the hold kept back goes after them, as nothing is left to be waited for.
+void MacWindows::release_surfaces() {
+	popups_.close_all();
+	windows_.clear();
+	hold_.flush();
 }
 
 void MacWindows::picture(const rfb::Framebuffer &screen, std::span<const rfb::Rect> damage) {
@@ -230,8 +264,20 @@ std::vector<MacWindows::Entry> MacWindows::entries_of(const mac::WindowList &lis
 	return entries;
 }
 
+// A list that has no display to cut from, or whose main display is not the picture, is no list
+// the windows can be cut by: the screen shows as one window and says why. A locked Mac is shown
+// as the screen whatever the list says of its displays.
 void MacWindows::apply() {
-	const std::vector<WindowChange> changes = cut_.arrange(*list_, classes_, link_.screen(), std::chrono::steady_clock::now());
+	const rfb::Framebuffer &screen = link_.screen();
+	const std::expected<int, std::string> scale = picture_scale(*list_, screen);
+	if (!scale && !classes_.locked) {
+		lose("the window list was refused: " + scale.error());
+		return;
+	}
+	if (scale) {
+		events_.windows_scale(*scale);
+	}
+	const std::vector<WindowChange> changes = cut_.arrange(*list_, classes_, screen, std::chrono::steady_clock::now());
 	wanted_ = entries_of(*list_, classes_);
 	prune();
 	if (classes_.locked) {

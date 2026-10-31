@@ -92,6 +92,20 @@ void a_popup_the_classification_leaves_out_is_in_no_stack() {
 	check(stacks_of(locked).empty(), "and a locked Mac has none");
 }
 
+void a_stack_ends_at_the_depth_cap() {
+	// the menu at the back opens first; the Mac lists front to back
+	std::vector<mac::Window> windows;
+	const std::size_t listed = max_popup_depth + 20;
+	for (std::size_t i = listed; i >= 1; i--) {
+		windows.push_back(window(static_cast<std::int64_t>(100 + i), 400, mac::layer::popup_menu));
+	}
+	windows.push_back(window(1, 400, mac::layer::normal));
+	const PopupStacks stacks = stacks_of(list_of(std::move(windows)));
+	check(stacks.size() == 1 && stacks.at(1).size() == max_popup_depth, "the stack holds the most and no more");
+	check(stacks.at(1).front().id == 101 && stacks.at(1).back().id == static_cast<std::int64_t>(100 + max_popup_depth),
+		"the popups that open first are the ones kept");
+}
+
 } // namespace
 
 int main() {
@@ -101,6 +115,7 @@ int main() {
 	a_tooltip_never_grabs();
 	each_window_has_its_own_stack();
 	an_app_with_no_window_opens_its_menu_from_the_menu_bar();
+	a_stack_ends_at_the_depth_cap();
 	a_popup_the_classification_leaves_out_is_in_no_stack();
 	return unit::summary();
 }

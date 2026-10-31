@@ -81,6 +81,14 @@ public:
 	// keyboard in place (an xdg popup's) swallows the move, so the keyboard
 	// goes to the last target when the grab ends.
 	void focus_keyboard(wlr_surface *surface);
+	// A popup's grab on the seat ends, its client told it is done, and the
+	// keyboard goes to the last target. A drag-and-drop in progress holds the
+	// seat too and is left to its drop.
+	void end_popup_grab();
+	// The compositor gives the keyboard to a surface of its own (the session
+	// lock's, an exclusive layer surface): a popup's grab ends first, so the
+	// keyboard moves to it instead of staying with the popup's client.
+	void take_keyboard(wlr_surface *surface);
 	// A shell surface that takes the keyboard, on map or by a click, gets it
 	// and is recorded as the holder, so the keyboard goes back to the window
 	// when the surface goes; an exclusive holder elsewhere keeps it.

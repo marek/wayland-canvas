@@ -83,7 +83,7 @@ def state_path(world_path):
 
 
 def read_state(world_path):
-    state = {"raised": [], "closed": [], "restored": [], "sizes": {}, "front": None}
+    state = {"raised": [], "closed": [], "restored": [], "sizes": {}}
     try:
         with open(state_path(world_path), encoding="utf-8") as handle:
             stored = json.load(handle)
@@ -114,8 +114,7 @@ def log_path_file(world_path):
 
 def apply_state(raw, state):
     """The world with the state over it: closed windows gone, resized ones at their new size,
-    restored ones no longer minimized, raised ones first among the windows of their layer, and
-    the app a raise named in front."""
+    restored ones no longer minimized, and raised ones first among the windows of their layer."""
     if not isinstance(raw, dict):
         return raw
     entries = []
@@ -134,8 +133,6 @@ def apply_state(raw, state):
         raise_first_of_layer(entries, window_id)
     result = dict(raw)
     result["windows"] = entries
-    if state["front"] is not None:
-        result["front"] = state["front"]
     return result
 
 
@@ -264,10 +261,10 @@ LINE_WINDOW_KEYS = ("id", "pid", "app", "bundle", "title", "x", "y", "width", "h
 
 
 def mac_list(raw):
-    """What the Mac's window-list script reads in `raw`: its displays, its windows, the frontmost
-    app's pid and whether the screen is locked. The on-screen windows come front to back, with
-    `onscreen` true, then the minimized ones, with it false. A world with `menubar` set lists the
-    menu bar's window, in front of the on-screen windows of lower layers."""
+    """What the Mac's window-list script reads in `raw`: its displays, its windows and whether the
+    screen is locked. The on-screen windows come front to back, with `onscreen` true, then the
+    minimized ones, with it false. A world with `menubar` set lists the menu bar's window, in front
+    of the on-screen windows of lower layers."""
     displays = world_displays(raw)
     windows = world_windows(raw)
     shown = [window for window in windows if not window["minimized"]]
@@ -276,11 +273,6 @@ def mac_list(raw):
     if bar is not None:
         index = next((i for i, w in enumerate(shown) if w["layer"] < MENUBAR_LAYER), len(shown))
         shown.insert(index, bar)
-    front = raw.get("front")
-    if front is None:
-        front = next((w["pid"] for w in shown if w["layer"] == 0), 0)
-    elif isinstance(front, bool) or not isinstance(front, int) or not 0 <= front <= PID_LIMIT:
-        raise ValueError("front must be a process id")
     listed = [(window, True) for window in shown] + [(window, False) for window in away]
     return {
         "displays": displays,
@@ -288,7 +280,6 @@ def mac_list(raw):
             {**{key: window[key] for key in LINE_WINDOW_KEYS}, "onscreen": onscreen}
             for window, onscreen in listed
         ],
-        "front": front,
         "locked": typed(raw, "locked", bool, False),
     }
 
@@ -298,6 +289,9 @@ def ssh_settings(raw):
     text = ssh.get("window-list")
     if text is not None and not isinstance(text, str):
         raise ValueError("ssh.window-list must be text or null")
+    error_line = ssh.get("error-line")
+    if error_line is not None and not isinstance(error_line, str):
+        raise ValueError("ssh.error-line must be text or null")
     lag = ssh.get("list-lag", 0)
     if isinstance(lag, bool) or not isinstance(lag, (int, float)) or not 0 <= lag <= 10:
         raise ValueError("ssh.list-lag must be a number of seconds from 0 to 10")
@@ -307,6 +301,7 @@ def ssh_settings(raw):
         "list-needs-sudo": typed(ssh, "list-needs-sudo", bool, False),
         "list-lag": lag,
         "window-list": text,
+        "error-line": error_line,
     }
 
 

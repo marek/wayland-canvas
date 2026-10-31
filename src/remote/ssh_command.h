@@ -36,6 +36,8 @@ std::vector<std::string> command_argv(const SshTarget &target, std::string_view 
 
 // The sentence an ssh that failed to connect, or a tunnel that failed to open, gives the row,
 // from what it printed on stderr and how it ended. `address` is the account's address as written.
+// The words of that stderr that the Mac chose, such as an sshd banner's last line, are
+// bounded_line() to max_reason_bytes.
 std::string ssh_failure(std::string_view error_text, std::string_view address, int exit_status);
 
 } // namespace remote

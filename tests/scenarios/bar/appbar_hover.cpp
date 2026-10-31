@@ -49,7 +49,7 @@ std::vector<harness::Step> appbar_hover_steps() {
 			cairo_surface_t *s = load_png("app-bar-hover");
 			// The chip sits one gap right of the strip, level with the entry.
 			std::vector<Run> runs = s != nullptr ? bar_runs(s,
-				{strip.x + toolbar_button, strip.y, 240, toolbar_button})
+				{strip.x + toolbar_button, strip.y, app_bar_flyout_width, toolbar_button})
 				: std::vector<Run>{};
 			if (s != nullptr) {
 				cairo_surface_destroy(s);
@@ -80,7 +80,7 @@ std::vector<harness::Step> appbar_hover_steps() {
 		}},
 		{"appbar_hover_nothing_of_the_rows_is", [] {
 			auto [x, y] = app_bar_flyout_row(app_bar_entry, app_bar_target);
-			wlr_box card{int(x - 120), app_bar_entry.y, 240,
+			wlr_box card{int(x - app_bar_flyout_width / 2), app_bar_entry.y, app_bar_flyout_width,
 				std::min(settings_row, screen_h - app_bar_entry.y)};
 			cairo_surface_t *s = load_png("app-bar-flyout");
 			bool inside = nothing_right_of(s, card, 80);

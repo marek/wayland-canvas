@@ -1,12 +1,12 @@
 // Arguments: pid, window id.
 function closeWindow(pid, id) {
 	const found = find(pid, id)
-	if (found === null || !found.onscreen) {
-		return `no window ${id} of pid ${pid} on screen`
+	if (found === null) {
+		return `no window ${id} of pid ${pid}`
 	}
 	const target = axWindow($.AXUIElementCreateApplication(pid), found)
 	if (target === null) {
-		return `the app has no accessibility window titled "${found.title}"`
+		return `the app has no accessibility window ${id}`
 	}
 	const button = ax(target, 'AXCloseButton')
 	if (button === null) {

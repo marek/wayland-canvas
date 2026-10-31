@@ -86,7 +86,7 @@ public:
 	void pointer_motion(wl::Point at) override;
 	void pointer_button(std::uint32_t button, bool pressed, std::uint32_t) override;
 	void scroll(wl::Axis axis, int steps) override;
-	void keyboard_enter() override { events_.remote_keyboard_entered(); }
+	void keyboard_enter(std::span<const std::uint32_t> held) override;
 	void keyboard_leave(std::span<const std::uint32_t> held) override;
 	void key(const wl::Key &key) override;
 	void configure(const wl::Configure &configure) override;

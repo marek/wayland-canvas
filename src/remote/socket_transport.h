@@ -24,16 +24,22 @@ public:
 	SocketTransport(const Endpoint &endpoint, TransportEvents &events);
 	~SocketTransport() override;
 	void write(std::span<const std::uint8_t> bytes) override;
+	// Once what was written is out, closes the sending side with a shutdown, and waits for the
+	// machine to close its own: a close with unread picture in the socket would reset the
+	// connection, which can take what was just sent with it.
+	void finish(std::function<void()> done) override;
 
 private:
 	void connected(GSocketConnection *connection);
 	void over(std::string detail);
+	void tell_finished();
 
 	TransportEvents &events_;
 	Handle<GCancellable, g_object_unref> cancel_;
 	Handle<GSocketConnection, g_object_unref> connection_;
 	std::unique_ptr<StreamReader> in_;
 	std::unique_ptr<StreamWriter> out_;
+	std::function<void()> finished_;
 	bool over_ = false;
 	Lifetime life_;
 };

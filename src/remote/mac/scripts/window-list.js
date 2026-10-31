@@ -100,12 +100,10 @@ function read() {
 	const onscreen = windows()
 	// a window that is not drawn at all is none
 	const list = onscreen.filter(w => w.kCGWindowAlpha > 0)
-	const ordinary = list.find(w => w.kCGWindowLayer === 0)
 	const away = offscreenWindows(onscreen).filter(w => isRegular(w.kCGWindowOwnerPID, w.kCGWindowOwnerName || ''))
 	return {
 		displays: displays(),
 		windows: list.map(w => entry(w, true)).concat(away.map(w => entry(w, false))),
-		front: ordinary ? ordinary.kCGWindowOwnerPID : 0,
 		locked: locked(list),
 	}
 }

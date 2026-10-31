@@ -16,6 +16,14 @@ void RfbLink::key(RemoteKey key) {
 	flush();
 }
 
+void RfbLink::finish(std::function<void()> done) {
+	if (transport_ == nullptr) {
+		done();
+		return;
+	}
+	transport_->finish(std::move(done));
+}
+
 void RfbLink::received(std::span<const std::uint8_t> bytes) {
 	client_.receive(bytes);
 	flush();

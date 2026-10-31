@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <format>
 
+#include "platform/ipc_address.h"
 #include "remote/mac/window_list.h"
 #include "remote/screen_link.h"
 #include "remote/sentences.h"
@@ -22,11 +23,15 @@ constexpr unsigned grace_ms = 2000;
 // nothing by then is shown at scale 1 rather than waited for.
 constexpr unsigned scale_wait_ms = 5000;
 
+// How long the Mac gets, once the keys and buttons let go at the end are written, to close the
+// connection itself. A Mac that does not is left: its Screen Sharing sees the connection drop.
+constexpr unsigned link_close_ms = 1000;
+
 } // namespace
 
 Session::Session(Account account, std::string directory, Finished finished)
 	: account_(std::move(account)), directory_(std::move(directory)), finished_(std::move(finished)),
-	  state_(directory_, account_.id) {}
+	  state_(directory_, account_.id), compositor_ending_(control_socket_path()) {}
 
 void Session::start() {
 	state_.connecting();
@@ -127,13 +132,14 @@ void Session::open_window(const rfb::Framebuffer &screen) {
 // what the screen's scale is with each line.
 void Session::open_windows() {
 	windows_ = std::make_unique<MacWindows>(children_, *shell_, target_, *display_, app_session_.get(),
-		account_.id, *link_, account_.keys, *this);
+		account_.id, *link_, account_.keys, compositor_ending_, *this);
 	if (picture_seen_) {
 		windows_->picture(link_->screen(), {});
 	}
 }
 
-// The Mac's density is its main display's, from one line of the window list, read at connect.
+// The Mac's density is its main display's, from one line of the window list, read at connect and
+// set against the picture when the screen opens.
 void Session::read_window_list() {
 	scale_timer_.after(scale_wait_ms, [this] { settle_scale(); });
 	list_probe_ = std::make_unique<WindowListProbe>(children_, target_,
@@ -148,8 +154,8 @@ void Session::window_list_read(WindowListProbe::Outcome outcome) {
 	// the probe is deep in its own callback
 	probe_timer_.after(0, [this] { list_probe_.reset(); });
 	if (!scale_settled_ && outcome.line) {
-		if (const std::expected<mac::WindowList, mac::Refused> list = mac::parse_window_list(*outcome.line)) {
-			set_screen_scale(main_scale(*list));
+		if (std::expected<mac::WindowList, mac::Refused> list = mac::parse_window_list(*outcome.line)) {
+			probed_list_ = std::move(*list);
 		}
 	}
 	settle_scale();
@@ -173,6 +179,12 @@ void Session::show_screen() {
 	const bool shown = showing_ == Showing::screen || showing_ == Showing::locked;
 	if (ending_ || !shown || !scale_settled_ || !picture_seen_ || window_ != nullptr) {
 		return;
+	}
+	if (probed_list_) {
+		if (const std::expected<int, std::string> scale = picture_scale(*probed_list_, link_->screen()); scale) {
+			set_screen_scale(*scale);
+		}
+		probed_list_.reset();
 	}
 	open_window(link_->screen());
 }
@@ -217,11 +229,24 @@ void Session::end(std::string reason, bool failure) {
 	teardown_timer_.after(0, [this, reason = std::move(reason), failure] { teardown(reason, failure); });
 }
 
-// Nothing of the session stays: the windows, the link, then every program it started.
+// What the user holds goes up first, and the Mac has it before the connection closes: the windows
+// let go of their keys and buttons as they go, the link writes them out and ends politely. Then
+// nothing of the session stays: the link, then every program it started.
 void Session::teardown(const std::string &reason, bool failure) {
 	windows_.reset();
 	window_.reset();
 	bridge_.reset();
+	if (link_ == nullptr) {
+		dismantle(reason, failure);
+		return;
+	}
+	const auto dismantled = [this, reason, failure] { dismantle(reason, failure); };
+	teardown_timer_.after(link_close_ms, dismantled);
+	// the link tells from deep inside its own callback
+	link_->finish([this, dismantled] { teardown_timer_.after(0, dismantled); });
+}
+
+void Session::dismantle(const std::string &reason, bool failure) {
 	link_.reset();
 	shell_.reset();
 	list_probe_.reset();
@@ -421,8 +446,10 @@ void Session::windows_locked() {
 	show_screen();
 }
 
+// What the window list gave up on is partly the Mac's own words, as the last line its command's ssh
+// printed.
 void Session::windows_lost(std::string why) {
-	fall_back(std::move(why));
+	fall_back(bounded_line(why, max_sentence_bytes));
 }
 
 // The notification does not wait for anything: there is nothing to do when it is shown.
@@ -431,6 +458,11 @@ void Session::close_refused(std::string sentence) {
 		return;
 	}
 	notifier_.send(account_.name, std::move(sentence), [] {});
+}
+
+// A log out is the user's own end of the session; the Mac's windows stay as they are.
+void Session::windows_ending() {
+	disconnect();
 }
 
 void Session::remote_keyboard_entered() {

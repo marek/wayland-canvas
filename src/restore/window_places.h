@@ -8,6 +8,7 @@
 #include <string_view>
 #include <vector>
 
+#include "restore/app_sessions.h"
 #include "restore/saved_session.h"
 #include "windows/launches.h"
 
@@ -108,6 +109,27 @@ private:
 	std::vector<SavedApp> apps_;
 	// In the saved order.
 	std::vector<Waiting> waiting_;
+};
+
+// The states the apps' own names for their windows hold, each under the key
+// its app id goes by. The keys are worked out when this is made, once for
+// every name, so asking whether a place is named is a comparison and never
+// another search for the app's entry.
+class NamedStates {
+public:
+	NamedStates() = default;
+	NamedStates(const AppSessions &sessions, WindowPlaces::KeyOf key_of);
+
+	// Whether a name in a session of an app found by `key` holds the state of
+	// `window`.
+	bool holds(std::string_view key, const SavedWindow &window) const;
+
+private:
+	struct Entry {
+		std::string key;
+		SavedWindow window;
+	};
+	std::vector<Entry> entries_;
 };
 
 } // namespace restore

@@ -347,6 +347,14 @@ std::vector<harness::Step> walk_steps() {
 		}},
 		{"walk_close_panel", [] {
 			Indicator &ind = indicators[current];
+			// The card the panel drew is the width this suite expects of it.
+			cairo_surface_t *drawn = load_png(ind.name);
+			int width = card_width_on_shot(drawn, ind.x, bar_height());
+			check(std::abs(width - ind.width) <= 1, std::format("the {} card is {} px wide, "
+				"{} expected", ind.name, width, ind.width));
+			if (drawn != nullptr) {
+				cairo_surface_destroy(drawn);
+			}
 			switch (ind.close_mode) {
 				case close_escape:
 				tap(KEY_ESC);

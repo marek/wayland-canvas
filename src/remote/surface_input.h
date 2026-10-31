@@ -19,13 +19,16 @@ public:
 	SurfaceInput(PointerMapper &pointer, Keys keys, RemoteInput &input)
 		: pointer_(pointer), key_mapper_(keys), input_(input) {}
 
-	// `view` is where the surface's picture lies, read by the caller at each event; nothing
-	// is sent while its content is empty.
+	// `view` is where the surface's picture lies, read by the caller at each event: nothing is
+	// sent while its content is empty, but the release of a button, which lets go of what the
+	// Mac holds.
 	void pointer_enter(const PointerView &view, wl::Point at) { pointer_motion(view, at); }
 	void pointer_leave();
 	void pointer_motion(const PointerView &view, wl::Point at);
-	void pointer_button(std::uint32_t button, bool pressed);
-	void scroll(wl::Axis axis, int steps);
+	void pointer_button(const PointerView &view, std::uint32_t button, bool pressed);
+	void scroll(const PointerView &view, wl::Axis axis, int steps);
+	// Presses the modifiers the keyboard came in with, which the user still holds.
+	void keyboard_enter(std::span<const std::uint32_t> held);
 	// Lifts every key this surface sent down.
 	void keyboard_leave();
 	void key(const wl::Key &key);

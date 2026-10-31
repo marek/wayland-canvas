@@ -125,14 +125,14 @@ path. Test names which grant is missing.
 |---|---|
 | Which | Each ordinary window of the Mac is a window here; its menus and tooltips open as popups of it. The Mac's menu bar is a window of its own, so every app's menus stay reachable; its Dock is left out |
 | Title bar | The Mac's own: the session negotiates no decoration, so a window has the bar the Mac drew |
-| Title, icon | The window's title, else its app's name; the Mac app's own icon in the app bar and the switcher |
+| Title, icon | The window's title, else its app's name, cut at 1000 bytes; the Mac app's own icon in the app bar and the switcher |
 | Opening | As any new window |
 | Size | The Mac window's, at the Mac screen's density: a Retina Mac's windows are drawn one to one at 100 % on a 2x screen |
 | Following | A window that opens, closes, resizes or is retitled on the Mac does the same here |
 | Moving | A move here moves nothing on the Mac |
 | Resizing | Resizes the Mac's window where Accessibility is granted; else the window keeps the Mac's size |
 | Input | A click or the keyboard on a window brings it to the front on the Mac first, and the input goes once it is there |
-| Closing | Closing a window here closes it on the Mac |
+| Closing | Closing a window here closes it on the Mac, a minimized one or one of a hidden app too; a log out does not |
 
 The ceiling is what a screen carries: the Mac's screen shows a window only where
 nothing covers it, so a part another window covers keeps what it last showed
@@ -151,10 +151,14 @@ shows everything the session does.
 ## Ending a session
 
 A session ends on Disconnect, when its last window is closed, when the Mac ends
-it, when the connection drops or when the compositor goes. Its windows close and
-the row says why: a refused login, an unreachable address named, SSH refused. A
-failed session also says so in a notification. A shell reload leaves a connected
-session connected, and the row shows it again.
+it, when the connection drops, on a log out or when the compositor goes. Its
+windows close and the row says why: a refused login, an unreachable address
+named, SSH refused. A failed session also says so in a notification. A shell
+reload leaves a connected session connected, and the row shows it again.
+
+A log out leaves the Mac's windows as they are: it ends the session, and the
+Mac keeps every window open. Closing a window here at any other time closes it
+on the Mac.
 
 ## One session per account
 

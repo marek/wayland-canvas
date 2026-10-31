@@ -17,8 +17,8 @@ const wl_keyboard_listener Keyboard::listener = {
 	.keymap = [](void *data, wl_keyboard *, std::uint32_t format, int fd, std::uint32_t size) {
 		static_cast<Keyboard *>(data)->keymap(format, fd, size);
 	},
-	.enter = [](void *data, wl_keyboard *, std::uint32_t serial, wl_surface *surface, wl_array *) {
-		static_cast<Keyboard *>(data)->enter(serial, surface);
+	.enter = [](void *data, wl_keyboard *, std::uint32_t serial, wl_surface *surface, wl_array *keys) {
+		static_cast<Keyboard *>(data)->enter(serial, surface, keys);
 	},
 	.leave = [](void *data, wl_keyboard *, std::uint32_t serial, wl_surface *surface) {
 		static_cast<Keyboard *>(data)->leave(serial, surface);
@@ -44,8 +44,7 @@ Keyboard::Keyboard(Seat &seat, wl_keyboard *keyboard, DisplayEvents &events) :
 
 void Keyboard::forget(const SurfaceRoute *route) {
 	if (focus_ == route) {
-		focus_ = nullptr;
-		held_.clear();
+		let_go();
 	}
 }
 
@@ -84,12 +83,13 @@ Modifiers Keyboard::active_modifiers() const {
 	};
 }
 
-void Keyboard::enter(std::uint32_t serial, wl_surface *surface) {
+void Keyboard::enter(std::uint32_t serial, wl_surface *surface, const wl_array *keys) {
 	seat_.note_serial(serial);
 	held_.clear();
 	focus_ = SurfaceRoute::of(surface);
 	if (focus_ != nullptr) {
-		focus_->events().keyboard_enter();
+		focus_->events().keyboard_enter({static_cast<const std::uint32_t *>(keys->data),
+			keys->size / sizeof(std::uint32_t)});
 	}
 }
 
@@ -99,10 +99,17 @@ void Keyboard::leave(std::uint32_t serial, wl_surface *surface) {
 	if (route == nullptr || route != focus_) {
 		return;
 	}
+	let_go();
+}
+
+// The surface loses the keyboard: by the compositor's leave, or because the surface is gone, which
+// the compositor does not tell.
+void Keyboard::let_go() {
 	std::vector<std::uint32_t> keysyms;
 	for (const Held &held : held_) {
 		keysyms.push_back(held.keysym);
 	}
+	SurfaceRoute *route = focus_;
 	focus_ = nullptr;
 	held_.clear();
 	route->events().keyboard_leave(keysyms);

@@ -107,6 +107,37 @@ void a_window_is_named_by_its_app_and_the_macs_id() {
 		"two windows of one app have two names");
 }
 
+void the_macs_text_is_bounded_at_a_character() {
+	const std::string prefix = "wayland-canvas-remote.m.";
+	const std::string huge(10000, 'x');
+
+	const WindowIdentity titled = window_identity("m", window("Notes", "com.apple.Notes", huge));
+	check(titled.title == std::string(max_title_bytes, 'x'), "a 10000-byte title is cut to max_title_bytes");
+	const std::string almost(max_title_bytes - 1, 'x');
+	check(window_identity("m", window("Notes", "com.apple.Notes", almost + "\xc3\xa9" "tail")).title == almost,
+		"a character straddling the cut goes whole");
+	check(window_identity("m", window(huge, "", "")).title == std::string(max_title_bytes, 'x'),
+		"an app's name taken as the title is cut too");
+	check(screen_identity("m", huge).title == std::string(max_title_bytes, 'x'), "and so is the screen's");
+
+	const WindowIdentity bundled = window_identity("m", window("Notes", std::string(10000, 'b'), "t"));
+	check(bundled.app_id == prefix + std::string(max_app_bytes, 'b'), "a 10000-byte bundle id is cut in the app id");
+	check(bundled.name == std::string(max_app_bytes, 'b') + ":7", "and in the name, which keeps the Mac's window id");
+	const std::string bundle_almost(max_app_bytes - 1, 'b');
+	check(window_identity("m", window("Notes", bundle_almost + "\xe6\x97\xa5", "t")).app_id == prefix + bundle_almost,
+		"a bundle id's character straddling the cut goes whole");
+
+	check(window_identity("m", window(huge, "", "t")).app_id == prefix + std::string(max_app_bytes, 'x'),
+		"a slug is cut to max_app_bytes");
+	check(window_identity("m", window(std::string(max_app_bytes - 1, 'a') + " b", "", "t")).app_id
+			== prefix + std::string(max_app_bytes - 1, 'a'),
+		"a slug cut after its dash has no dash at the end");
+
+	const WindowIdentity both = window_identity("account", window(huge, huge, huge));
+	check(both.title.size() + both.app_id.size() + both.name.size() < 4096,
+		"what is told the compositor stays under a Wayland message");
+}
+
 } // namespace
 
 int main() {
@@ -118,6 +149,7 @@ int main() {
 	a_slug_has_only_the_allowed_characters();
 	the_title_is_the_windows_else_the_apps_name();
 	a_window_is_named_by_its_app_and_the_macs_id();
+	the_macs_text_is_bounded_at_a_character();
 	the_menu_bar();
 	return unit::summary();
 }

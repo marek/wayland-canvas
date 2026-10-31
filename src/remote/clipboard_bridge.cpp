@@ -12,7 +12,7 @@ constexpr const char *paste_command = "LANG=en_US.UTF-8 pbpaste";
 } // namespace
 
 ClipboardBridge::ClipboardBridge(wl::Display &display, bool shared)
-	: display_(display), sync_(shared) {}
+	: display_(display), sync_(shared), shared_(shared) {}
 
 void ClipboardBridge::set_shell(MacShell *shell) {
 	shell_ = shell;
@@ -44,8 +44,12 @@ void ClipboardBridge::remote_changed() {
 
 // Reads the local selection first: whether to push it depends on its text. The compositor sends
 // the selection in the batch that carries the keyboard's entry, after it, so the read waits for
-// the batch to be done.
+// the batch to be done. An account that does not share the clipboard never reads it: the app that
+// owns the selection would be asked for text nothing is to do with.
 void ClipboardBridge::enter() {
+	if (!shared_) {
+		return;
+	}
 	const unsigned entry = ++entries_;
 	read_timer_.after(0, [this, entry] { read_selection(entry); });
 }

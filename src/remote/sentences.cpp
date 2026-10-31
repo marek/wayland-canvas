@@ -3,6 +3,7 @@
 #include <cctype>
 #include <format>
 
+#include "core/text.h"
 #include "remote/check_text.h"
 #include "remote/mac/scripts.h"
 
@@ -21,6 +22,11 @@ std::string_view trimmed(std::string_view text) {
 }
 
 } // namespace
+
+std::string bounded_line(std::string_view text, std::size_t max_bytes) {
+	const std::string plain = text::strip_controls(text::replace_invalid_utf8(text));
+	return std::string(text::truncate_utf8(plain, max_bytes));
+}
 
 std::string last_line(std::string_view text) {
 	text = trimmed(text);
@@ -60,7 +66,7 @@ std::string unreachable_sentence(std::string_view address, std::string_view what
 }
 
 std::string dropped_sentence(std::string_view address, std::string_view detail) {
-	const std::string words = last_line(detail);
+	const std::string words = bounded_line(last_line(detail), max_reason_bytes);
 	if (words.empty()) {
 		return std::format("The connection to {} dropped", address);
 	}
@@ -68,7 +74,8 @@ std::string dropped_sentence(std::string_view address, std::string_view detail) 
 }
 
 std::string close_refused_sentence(std::string_view window, std::string_view reason) {
-	std::string sentence = std::format("The Mac did not close {}: {}", window, reason);
+	std::string sentence = std::format("The Mac did not close {}: {}", window,
+		bounded_line(reason, max_reason_bytes));
 	if (reason == mac::accessibility_refusal) {
 		sentence += ". " + accessibility_steps();
 	}

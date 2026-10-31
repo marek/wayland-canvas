@@ -67,9 +67,27 @@ void StreamWriter::write(std::span<const std::uint8_t> bytes) {
 	}
 }
 
+void StreamWriter::drained(std::function<void()> done) {
+	if (broken_ || (!busy_ && queue_.empty())) {
+		done();
+		return;
+	}
+	drained_ = std::move(done);
+}
+
+void StreamWriter::tell_drained() {
+	if (drained_ == nullptr) {
+		return;
+	}
+	const std::function<void()> done = std::move(drained_);
+	drained_ = nullptr;
+	done();
+}
+
 void StreamWriter::next() {
 	if (queue_.empty()) {
 		busy_ = false;
+		tell_drained();
 		return;
 	}
 	busy_ = true;
@@ -88,6 +106,7 @@ void StreamWriter::next() {
 			broken_ = true;
 			queue_.clear();
 			failed_(error->message);
+			tell_drained();
 			return;
 		}
 		next();

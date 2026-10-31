@@ -50,14 +50,13 @@ Spec off_screen(Spec spec) {
 constexpr std::string_view one_display =
 	R"([{"id": 1, "x": 0, "y": 0, "width": 1680, "height": 1050, "scale": 2, "main": true}])";
 
-std::string line_of(const std::vector<Spec> &windows, int front = 400, bool locked = false,
-		std::string_view displays = one_display) {
+std::string line_of(const std::vector<Spec> &windows, bool locked = false, std::string_view displays = one_display) {
 	std::string list;
 	for (const Spec &spec : windows) {
 		list += (list.empty() ? "" : ", ") + window_json(spec);
 	}
-	return std::format(R"({{"displays": {}, "windows": [{}], "front": {}, "locked": {}}})",
-		displays, list, front, locked ? "true" : "false");
+	return std::format(R"({{"displays": {}, "windows": [{}], "locked": {}}})", displays, list,
+		locked ? "true" : "false");
 }
 
 // What the test Mac answered: 11 ordinary windows, the menu bar at 24, 23 status items at 25
@@ -130,14 +129,14 @@ std::int64_t parent_of(const WindowList &list, const Classification &result, std
 }
 
 Classification classified(const std::vector<Spec> &windows, bool locked = false) {
-	return classify(parsed(line_of(windows, 400, locked)));
+	return classify(parsed(line_of(windows, locked)));
 }
 
 void test_the_measured_line() {
 	const WindowList list = parsed(line_of(measured_windows()));
 	check(list.displays.size() == 1);
 	check(list.windows.size() == 1 + 23 + 1 + 11);
-	check(list.front == 400 && !list.locked);
+	check(!list.locked);
 	if (list.displays.size() != 1 || list.windows.size() != 36) {
 		return;
 	}
@@ -175,7 +174,7 @@ void test_text_is_kept_whole() {
 }
 
 void test_displays() {
-	const WindowList list = parsed(line_of({}, 0, false,
+	const WindowList list = parsed(line_of({}, false,
 		R"([{"id": 1, "x": 0, "y": 0, "width": 1512, "height": 982.5, "scale": 2, "main": true},
 		{"id": 2, "x": -1920, "y": -98, "width": 1920, "height": 1080, "scale": 1, "main": false}])"));
 	check(list.displays.size() == 2);
@@ -188,15 +187,15 @@ void test_displays() {
 }
 
 void test_no_display_is_a_list() {
-	const WindowList list = parsed(line_of({}, 0, false, "[]"));
-	check(list.displays.empty() && list.windows.empty() && list.front == 0);
+	const WindowList list = parsed(line_of({}, false, "[]"));
+	check(list.displays.empty() && list.windows.empty());
 }
 
 void test_nothing_is_half_applied() {
 	// the second window is wrong; the first is not returned
 	const std::string reason = refusal(
 		R"({"displays": [], "windows": [)" + window_json({1, 1, "A", "", "", {0, 0, 1, 1}})
-		+ R"(, {"id": 2}], "front": 1, "locked": false})");
+		+ R"(, {"id": 2}], "locked": false})");
 	check(reason == "window 2: \"pid\" is missing", reason);
 }
 
@@ -210,16 +209,8 @@ void test_malformed_lines() {
 	check(refusal(R"({"displays": []})") == "\"windows\" is missing");
 	check(refusal(R"({"displays": {}, "windows": []})") == "\"displays\" must be a list");
 	check(refusal(R"({"displays": [], "windows": "none"})") == "\"windows\" must be a list");
-	check(refusal(R"({"displays": [], "windows": []})") == "\"front\" is missing");
-	check(refusal(R"({"displays": [], "windows": [], "front": 1})") == "\"locked\" is missing");
-	check(refusal(R"({"displays": [], "windows": [], "front": "Finder", "locked": false})")
-		== "\"front\" must be a whole number");
-	check(refusal(R"({"displays": [], "windows": [], "front": -1, "locked": false})")
-		== std::format("\"front\" must be from 0 to {}", INT32_MAX));
-	check(refusal(R"({"displays": [], "windows": [], "front": 1, "locked": "yes"})")
-		== "\"locked\" must be true or false");
-	check(refusal(R"({"displays": [], "windows": [], "front": null, "locked": false})")
-		== "\"front\" is missing");
+	check(refusal(R"({"displays": [], "windows": []})") == "\"locked\" is missing");
+	check(refusal(R"({"displays": [], "windows": [], "locked": "yes"})") == "\"locked\" must be true or false");
 }
 
 // One window with `member` replaced by `text`, refused.
@@ -234,7 +225,7 @@ std::string window_refusal(std::string_view member, std::string_view text) {
 	const std::size_t from = at + key.size();
 	const std::size_t to = json.find_first_of(",}", json[from] == '"' ? json.find('"', from + 1) : from);
 	json.replace(from, to - from, text);
-	return refusal(std::format(R"({{"displays": [], "windows": [{}], "front": 0, "locked": false}})",
+	return refusal(std::format(R"({{"displays": [], "windows": [{}], "locked": false}})",
 		json));
 }
 
@@ -255,6 +246,41 @@ void test_malformed_windows() {
 	check(window_refusal("height", "-0.5") == "window 1: has a negative size");
 	check(window_refusal("layer", "1.5") == "window 1: \"layer\" must be a whole number");
 	check(window_refusal("layer", "2147483648").starts_with("window 1: \"layer\" must be from "));
+}
+
+void test_hostile_geometry_is_refused() {
+	const std::string beyond = std::format("must be from -{} to {}", static_cast<long>(max_extent), static_cast<long>(max_extent));
+	const std::vector<std::string_view> hostile = {"1e300", "-1e300", "4000000000", "-4000000000", "1000000.5", "-1000000.5"};
+	for (const std::string_view member : {"x", "y", "width", "height"}) {
+		for (const std::string_view value : hostile) {
+			check(window_refusal(member, value) == std::format("window 1: \"{}\" {}", member, beyond),
+				std::format("a window's {} of {} is refused", member, value));
+		}
+		check(window_refusal(member, "1e999") == std::format("window 1: \"{}\" must be a number", member),
+			std::format("a window's {} past any double is not a number", member));
+	}
+	check(parsed(line_of({{1, 1, "A", "", "", {-1e6, 1e6, 1e6, 1e6}}})).windows.size() == 1,
+		"the bounds themselves are read");
+	const auto displayed = [](std::string_view x, std::string_view y, std::string_view width,
+			std::string_view height, std::string_view scale) {
+		return refusal(std::format(R"({{"displays": [{{"id": 1, "x": {}, "y": {}, "width": {}, "height": {},
+			"scale": {}, "main": true}}], "windows": [], "locked": false}})", x, y, width, height, scale));
+	};
+	for (const std::string_view value : hostile) {
+		check(displayed(value, "0", "10", "10", "2") == "display 1: \"x\" " + beyond, std::format("a display's x of {} is refused", value));
+		check(displayed("0", value, "10", "10", "2") == "display 1: \"y\" " + beyond, std::format("a display's y of {} is refused", value));
+		check(displayed("0", "0", value, "10", "2") == "display 1: \"width\" " + beyond, std::format("a display's width of {} is refused", value));
+		check(displayed("0", "0", "10", value, "2") == "display 1: \"height\" " + beyond, std::format("a display's height of {} is refused", value));
+	}
+	const std::string dense = "display 1: \"scale\" must be from 0 to 16";
+	check(displayed("0", "0", "10", "10", "17") == dense, "a display denser than 16 is refused");
+	check(displayed("0", "0", "10", "10", "1e300") == dense, "so is one of 1e300");
+	check(displayed("0", "0", "10", "10", "4000000000") == dense, "and one of 4e9");
+	check(displayed("0", "0", "10", "10", "-4000000000") == dense, "and a negative one");
+	check(displayed("0", "0", "10", "10", "0") == "display 1: \"scale\" must be above 0", "and none");
+	const std::string edge = R"({"displays": [{"id": 1, "x": -1000000, "y": 1000000, "width": 1000000,
+		"height": 1000000, "scale": 16, "main": true}], "windows": [], "locked": false})";
+	check(parsed(edge).displays.size() == 1, "the bounds and the densest display are read");
 }
 
 void test_onscreen_may_be_left_out() {
@@ -288,23 +314,22 @@ void test_a_wrong_onscreen_applies_nothing() {
 	std::string bad = window_json({2, 1, "A", "", "", {0, 0, 1, 1}, layer::normal, true});
 	bad.replace(bad.rfind("true"), 4, "\"no\"");
 	const std::string reason = refusal(std::format(
-		R"({{"displays": [], "windows": [{}, {}], "front": 1, "locked": false}})", good, bad));
+		R"({{"displays": [], "windows": [{}, {}], "locked": false}})", good, bad));
 	check(reason == "window 2: \"onscreen\" must be true or false", reason);
 }
 
 void test_a_window_listed_twice() {
-	const std::string twice = std::format(R"({{"displays": [], "windows": [{}, {}], "front": 0,
-		"locked": false}})", window_json({5, 1, "A", "", "", {0, 0, 1, 1}}),
+	const std::string twice = std::format(R"({{"displays": [], "windows": [{}, {}], "locked": false}})",
+		window_json({5, 1, "A", "", "", {0, 0, 1, 1}}),
 		window_json({5, 2, "B", "", "", {0, 0, 1, 1}}));
 	check(refusal(twice) == "window 2: id 5 is listed twice");
-	check(refusal(R"({"displays": [], "windows": [3], "front": 0, "locked": false})")
+	check(refusal(R"({"displays": [], "windows": [3], "locked": false})")
 		== "window 1: is not an object");
 }
 
 void test_malformed_displays() {
 	const auto displays = [](std::string_view list) {
-		return refusal(std::format(R"({{"displays": {}, "windows": [], "front": 0,
-			"locked": false}})", list));
+		return refusal(std::format(R"({{"displays": {}, "windows": [], "locked": false}})", list));
 	};
 	check(displays(R"([{"id": 1, "x": 0, "y": 0, "width": 10, "height": 10, "scale": 2}])")
 		== "display 1: \"main\" is missing");
@@ -326,6 +351,30 @@ void test_malformed_displays() {
 	check(displays(R"([{"id": 1, "x": 0, "y": 0, "width": 10, "height": 10, "scale": 1,
 		"main": true}, {"id": 2, "x": 10, "y": 0, "width": 10, "height": 10, "scale": 1,
 		"main": true}])") == "2 displays are main, not one");
+}
+
+void test_a_list_over_the_counts_is_refused() {
+	const auto windows = [](std::size_t count) {
+		std::vector<Spec> specs;
+		for (std::size_t i = 0; i < count; i++) {
+			specs.push_back({static_cast<int>(i + 1), 400, "A", "", "", {0, 0, 1, 1}});
+		}
+		return line_of(specs);
+	};
+	check(parsed(windows(max_windows)).windows.size() == max_windows, "the most windows are read");
+	check(refusal(windows(max_windows + 1)) == std::format("{} windows: no more than {} are read",
+		max_windows + 1, max_windows), "one more is refused whole");
+	const auto displays = [](std::size_t count) {
+		std::string list;
+		for (std::size_t i = 0; i < count; i++) {
+			list += std::format(R"({}{{"id": {}, "x": {}, "y": 0, "width": 10, "height": 10, "scale": 1,
+				"main": {}}})", i == 0 ? "" : ", ", i + 1, i * 10, i == 0 ? "true" : "false");
+		}
+		return line_of({}, false, "[" + list + "]");
+	};
+	check(parsed(displays(max_displays)).displays.size() == max_displays, "the most displays are read");
+	check(refusal(displays(max_displays + 1)) == std::format("{} displays: no more than {} are read",
+		max_displays + 1, max_displays), "one more is refused whole");
 }
 
 void test_ordinary_windows_are_windows() {
@@ -403,7 +452,7 @@ void test_the_menu_bar_is_the_main_displays() {
 	const std::string displays = R"([
 		{"id": 1, "x": 0, "y": 0, "width": 1680, "height": 1050, "scale": 2, "main": true},
 		{"id": 2, "x": 1680, "y": 0, "width": 1920, "height": 1080, "scale": 1, "main": false}])";
-	const Classification result = classify(parsed(line_of(specs, 0, false, displays)));
+	const Classification result = classify(parsed(line_of(specs, false, displays)));
 	check(result.menu_bar.has_value());
 	if (result.menu_bar.has_value()) {
 		check(result.menu_bar->id == 700 && result.menu_bar->bounds == Rect{0, 0, 1680, 24});
@@ -417,7 +466,7 @@ void test_no_menu_bar_without_one_on_screen() {
 		.menu_bar.has_value());
 	// without a display there is no main one
 	const WindowList list = parsed(line_of({
-		{700, 150, "Window Server", "", "Menubar", {0, 0, 1680, 24}, layer::menu_bar}}, 0, false, "[]"));
+		{700, 150, "Window Server", "", "Menubar", {0, 0, 1680, 24}, layer::menu_bar}}, false, "[]"));
 	check(!classify(list).menu_bar.has_value());
 }
 
@@ -511,7 +560,7 @@ void test_popups_keep_their_order() {
 }
 
 void test_locked_is_one_screen() {
-	const WindowList list = parsed(line_of(locked_windows(), 17, true));
+	const WindowList list = parsed(line_of(locked_windows(), true));
 	check(list.locked && list.windows.size() == 39);
 	const Classification result = classify(list);
 	check(result.locked);
@@ -520,7 +569,7 @@ void test_locked_is_one_screen() {
 
 void test_the_lock_screens_layers_are_left_out_when_not_locked() {
 	// the line says unlocked, and the lock screen's windows are still none
-	const WindowList list = parsed(line_of(locked_windows(), 17, false));
+	const WindowList list = parsed(line_of(locked_windows(), false));
 	const Classification result = classify(list);
 	check(!result.locked && result.windows.size() == 11);
 }
@@ -607,9 +656,9 @@ void test_locked_leaves_nothing_hidden() {
 	std::vector<Spec> specs = locked_windows();
 	specs.push_back(off_screen({201, 401, "Safari", "com.apple.Safari", "Minimized",
 		{0, 0, 500, 400}}));
-	const Classification locked = classify(parsed(line_of(specs, 17, true)));
+	const Classification locked = classify(parsed(line_of(specs, true)));
 	check(locked.locked && locked.hidden.empty() && locked.windows.empty());
-	check(classify(parsed(line_of(specs, 17, false))).hidden.size() == 1);
+	check(classify(parsed(line_of(specs, false))).hidden.size() == 1);
 }
 
 void test_layer_constants() {
@@ -667,7 +716,7 @@ void test_scripts_use_what_was_measured() {
 		&& has(Script::app_icon, "URLForApplicationWithBundleIdentifier")
 		&& has(Script::app_icon, "runningApplicationWithProcessIdentifier"));
 	// each script has only its own work
-	check(!has(Script::raise, "AXSize") && !has(Script::close, "AXRaise")
+	check(!has(Script::raise, "AXValueCreate") && !has(Script::close, "AXRaise")
 		&& !has(Script::resize, "AXPress") && !has(Script::window_list, "AXUIElement")
 		&& !has(Script::app_icon, "AXUIElement") && !has(Script::raise, "NSBitmapImageRep"));
 	// the icon is drawn in memory: no file is written, and sips is not run
@@ -780,11 +829,13 @@ int main() {
 	test_nothing_is_half_applied();
 	test_malformed_lines();
 	test_malformed_windows();
+	test_hostile_geometry_is_refused();
 	test_onscreen_may_be_left_out();
 	test_a_non_boolean_onscreen_is_refused();
 	test_a_wrong_onscreen_applies_nothing();
 	test_a_window_listed_twice();
 	test_malformed_displays();
+	test_a_list_over_the_counts_is_refused();
 	test_ordinary_windows_are_windows();
 	test_the_dock_and_the_window_server_are_left_out();
 	test_a_window_without_area_is_left_out();

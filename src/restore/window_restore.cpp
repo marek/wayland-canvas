@@ -22,10 +22,11 @@ void WindowRestore::start() {
 		return;
 	}
 	server_.desktop_entries.refresh();
-	places_ = restore::WindowPlaces(session->windows,
-		[this](std::string_view app_id) { return key_of(app_id); },
+	auto key_of_app = [this](std::string_view app_id) { return key_of(app_id); };
+	named_ = restore::NamedStates(server_.app_session_keeper.sessions(), key_of_app);
+	places_ = restore::WindowPlaces(session->windows, key_of_app,
 		[this](std::string_view key, const restore::SavedWindow &window) {
-			return name_holds(key, window);
+			return named_.holds(key, window);
 		});
 
 	std::vector<RelaunchApp> apps;
@@ -54,9 +55,12 @@ void WindowRestore::start() {
 			static_cast<WindowRestore *>(data)->end();
 			return 0;
 		}, this));
-	if (timer_) {
-		wl_event_source_timer_update(timer_.get(), config::restore_wait_ms);
+	if (!timer_) {
+		// Nothing would end the restore, and the state would stay held.
+		end();
+		return;
 	}
+	wl_event_source_timer_update(timer_.get(), config::restore_wait_ms);
 }
 
 void WindowRestore::finish() {
@@ -67,16 +71,6 @@ void WindowRestore::finish() {
 std::string WindowRestore::key_of(std::string_view app_id) const {
 	const App *entry = server_.desktop_entries.find(app_id);
 	return entry != nullptr ? std::string{entry_id(*entry)} : std::string{app_id};
-}
-
-bool WindowRestore::name_holds(std::string_view key, const restore::SavedWindow &window) const {
-	const restore::AppSessions &sessions = server_.app_session_keeper.sessions();
-	return std::ranges::any_of(sessions.all(), [&](const restore::AppSession &session) {
-		return std::ranges::any_of(session.toplevels, [&](const restore::SavedToplevel &toplevel) {
-			return key_of(toplevel.window.app_id) == key
-				&& restore::same_state(toplevel.window, window);
-		});
-	});
 }
 
 std::optional<restore::Place> WindowRestore::claim(
@@ -179,6 +173,7 @@ void WindowRestore::end() {
 	active_ = false;
 	timer_.reset();
 	places_.clear();
+	named_ = {};
 	server_.changed(Change::restore);
 	// Every window is back, so what a fullscreen window covers is known.
 	std::vector<View *> fullscreen;

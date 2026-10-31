@@ -10,8 +10,8 @@
 //
 // Run with `failures`, each way a session fails says why in its state file and in a
 // notification, and leaves no process behind: a refused login, an address that does not answer,
-// Remote Login refused, a password the keyring lacks, this machine's own address, a connection
-// that drops and a compositor that goes.
+// Remote Login refused, Remote Login refused with a last line that is hostile text, a password the
+// keyring lacks, this machine's own address, a connection that drops and a compositor that goes.
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -40,6 +40,7 @@
 #include "harness/child.h"
 #include "harness/devices.h"
 #include "harness/files.h"
+#include "harness/hostile_line.h"
 #include "harness/image.h"
 #include "harness/layout.h"
 #include "harness/mac_log.h"
@@ -76,6 +77,7 @@ constexpr Account accounts[] = {
 	{"refused", "Refused Mac", address, "one-screen", true},
 	{"silent", "Silent Mac", address, "one-screen", true},
 	{"sshrefused", "Locked Mac", address, "one-screen", true},
+	{"banner", "Banner Mac", address, "one-screen", true},
 	{"nopassword", "Nameless Mac", address, "one-screen", false},
 	{"loopback", "Loopback Mac", "127.0.0.1", "one-screen", true},
 	{"localhost", "Localhost Mac", "localhost", "one-screen", true},
@@ -93,6 +95,8 @@ std::size_t desktops_before = 0;
 
 struct World {
 	bool refuse_login = false, ssh_refuse = false, drop = false;
+	// What bin/ssh ends with on stderr when it fails, as JSON text: null is its own words
+	std::string ssh_error_line = "null";
 	// The Mac's main display's scale, which the session draws the screen at
 	int scale = 1;
 	std::string pasteboard = "text from before";
@@ -102,9 +106,10 @@ struct World {
 void write_world() {
 	std::string json = std::format(
 		R"({{"user": "marek", "password": "{}", "refuse-login": {}, "screen": {{"width": {}, "height": {}, "scale": {}}}, )"
-		R"("windows": {}, "pasteboard": "{}", "cut-text": {}, "drop": {}, "ssh": {{"refuse": {}}}}})",
+		R"("windows": {}, "pasteboard": "{}", "cut-text": {}, "drop": {}, "ssh": {{"refuse": {}, "error-line": {}}}}})",
 		password, world.refuse_login, mac_w, mac_h, world.scale, windows_json, world.pasteboard,
-		world.cut_text ? std::format("\"{}\"", *world.cut_text) : "null", world.drop, world.ssh_refuse);
+		world.cut_text ? std::format("\"{}\"", *world.cut_text) : "null", world.drop, world.ssh_refuse,
+		world.ssh_error_line);
 	write_file(world_path + ".new", json);
 	std::filesystem::rename(world_path + ".new", world_path);
 }
@@ -122,6 +127,11 @@ bool keys_hold(std::size_t from, const KeyRun &run) {
 // Whether the pointer was logged after `from` at (x, y), give or take a pixel, with `buttons`.
 bool pointer_was(std::size_t from, int x, int y, int buttons) {
 	return harness::pointer_was(mac_events(log_path), from, x, y, buttons);
+}
+
+// Whether the pointer was logged after `from` at (x, y) with `held`, and let go there after it.
+bool pointer_then(std::size_t from, int x, int y, int held, int then) {
+	return harness::pointer_then(mac_events(log_path), from, x, y, held, then);
 }
 
 // The output point where the Mac's pixel (x, y) is drawn.
@@ -311,13 +321,13 @@ Result clicks() {
 }
 
 Result clicks_arrived() {
-	if (auto wait = wait_for(pointer_was(inputs_before, 100, 100, 0) && pointer_was(inputs_before, 100, 100, 4))) {
+	if (auto wait = wait_for(pointer_then(inputs_before, 100, 100, 4, 0))) {
 		return *wait;
 	}
 	check(pointer_was(inputs_before, 250, 175, 0), "the pointer moved to the Mac's pixel under it");
 	check(pointer_was(inputs_before, 250, 175, 1), "a left press arrived there");
 	check(pointer_was(inputs_before, 100, 100, 4), "a right press at the second point, as the right button");
-	check(pointer_was(inputs_before, 100, 100, 0), "and the buttons were let go");
+	check(pointer_then(inputs_before, 100, 100, 4, 0), "and the buttons were let go after it");
 	return after(100);
 }
 
@@ -569,6 +579,13 @@ void build_failures() {
 		restart_mac();
 		world.ssh_refuse = true;
 	}, [] { return "Remote Login refused the connection: Permission denied (publickey)"; });
+	// the sentence carries what the Mac's sshd printed without its escape sequence, with its invalid
+	// bytes replaced and cut at 200 bytes
+	failure_case("Remote Login refused with hostile words", "banner", [] {
+		reset_world();
+		world.ssh_refuse = true;
+		world.ssh_error_line = hostile_line_json;
+	}, [] { return "Remote Login refused the connection: " + hostile_words(200); });
 	failure_case("a password the keyring lacks", "nopassword", [] { reset_world(); },
 		[] { return "No password is kept for this account: save one on the Remote page"; });
 	failure_case("this machine's address", "loopback", [] { reset_world(); },

@@ -2,7 +2,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <expected>
+#include <format>
 #include <optional>
+#include <string>
 
 #include "remote/pixel_regions.h"
 
@@ -16,11 +19,11 @@ const mac::Display *main_display(const mac::WindowList &list) {
 }
 
 // The Mac's global space in points, read as the pixels of the screen: the main display's top left
-// is the screen's, and the display's scale is the screen's.
+// is the screen's, and `scale` pixels are a point.
 class Space {
 public:
-	Space(const mac::Display &main, const rfb::Framebuffer &screen)
-		: left_(main.bounds.x), top_(main.bounds.y), scale_(buffer_scale(main)),
+	Space(const mac::Display &main, const rfb::Framebuffer &screen, int scale)
+		: left_(main.bounds.x), top_(main.bounds.y), scale_(scale),
 		  main_(overlap(box(main.bounds), {0, 0, screen.width, screen.height})) {}
 
 	int scale() const { return scale_; }
@@ -140,13 +143,22 @@ void copy_pieces(const rfb::Framebuffer &screen, WindowImage &image, std::span<c
 
 } // namespace
 
-int buffer_scale(const mac::Display &display) {
-	return std::max(static_cast<int>(std::lround(display.scale)), 1);
-}
-
-int main_scale(const mac::WindowList &list) {
+std::expected<int, std::string> picture_scale(const mac::WindowList &list, const rfb::Framebuffer &screen) {
 	const mac::Display *main = main_display(list);
-	return main != nullptr ? buffer_scale(*main) : 1;
+	if (main == nullptr) {
+		return std::unexpected("it lists no display");
+	}
+	const mac::Rect &bounds = main->bounds;
+	// clamped before it is rounded, so a hostile size is no overflow
+	const double ratio = bounds.empty() ? 0 : std::clamp(screen.width / bounds.width, 0.0, mac::max_display_scale + 1);
+	const int scale = static_cast<int>(std::lround(ratio));
+	const bool fits = scale >= 1 && scale <= mac::max_display_scale
+		&& std::abs(screen.width - scale * bounds.width) <= 1 && std::abs(screen.height - scale * bounds.height) <= 1;
+	if (!fits) {
+		return std::unexpected(std::format("its main display of {} x {} points is not the screen's {} x {} pixels at any whole scale",
+			bounds.width, bounds.height, screen.width, screen.height));
+	}
+	return scale;
 }
 
 std::vector<WindowChange> WindowCut::arrange(const mac::WindowList &list,
@@ -195,8 +207,8 @@ std::vector<WindowChange> WindowCut::rebuild(const rfb::Framebuffer &screen, Ins
 	recent = united(recent);
 	std::vector<WindowChange> changes;
 	std::vector<Surface> arranged;
-	if (const mac::Display *main = main_display(list_); main != nullptr) {
-		const Space space(*main, screen);
+	if (const std::expected<int, std::string> scale = picture_scale(list_, screen); scale) {
+		const Space space(*main_display(list_), screen, *scale);
 		std::vector<PixelArea> boxes;
 		boxes.reserve(list_.windows.size());
 		for (const mac::Window &window : list_.windows) {

@@ -59,16 +59,20 @@ Point Pointer::at(wl_fixed_t x, wl_fixed_t y) const {
 	return {wl_fixed_to_double(x) + focus_->offset.x, wl_fixed_to_double(y) + focus_->offset.y};
 }
 
+// The surface is gone, which the compositor does not tell: what holds the pointer there lets go.
 void Pointer::forget(const SurfaceRoute *route) {
 	if (focus_ == route) {
 		focus_ = nullptr;
 	}
-	if (entered_ == &route->events()) {
-		entered_ = nullptr;
-	}
-	if (left_ == &route->events()) {
+	SurfaceEvents *events = &route->events();
+	if (left_ == events) {
 		left_ = nullptr;
 	}
+	if (entered_ != events) {
+		return;
+	}
+	entered_ = nullptr;
+	events->pointer_leave();
 }
 
 void Pointer::batch_done() {

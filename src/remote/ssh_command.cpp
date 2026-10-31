@@ -117,7 +117,7 @@ std::string ssh_failure(std::string_view error_text, std::string_view address, i
 		return unreachable_sentence(address, "the name does not resolve");
 	}
 	if (const std::string_view line = find("connect to host"); !line.empty()) {
-		return unreachable_sentence(address, words_after_colon(line));
+		return unreachable_sentence(address, bounded_line(words_after_colon(line), max_reason_bytes));
 	}
 	if (!find("administratively prohibited").empty()) {
 		return unreachable_sentence(address, "Remote Login does not allow the tunnel to Screen Sharing");
@@ -128,7 +128,8 @@ std::string ssh_failure(std::string_view error_text, std::string_view address, i
 	if (lines.empty()) {
 		return std::format("Remote Login refused the connection: ssh ended with status {}", exit_status);
 	}
-	return std::format("Remote Login refused the connection: {}", refusal_words(lines.back()));
+	return std::format("Remote Login refused the connection: {}",
+		bounded_line(refusal_words(lines.back()), max_reason_bytes));
 }
 
 } // namespace remote
