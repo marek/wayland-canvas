@@ -173,7 +173,7 @@ Each, once made, is written into the intent.
 - [x] The read-only pass over a plain SSH session, nothing granted and nothing changed on the Mac (findings below)
 - [x] Screen Recording and Accessibility granted to Remote Login on the test Mac (the user)
 - [x] With those grants: titles; raising a window and its app through Accessibility and through activation, and the time until the screen shows it; the layer of an open menu; the findings written into the intent
-- [ ] With a login (the account's password): the framebuffer's size, the encodings the Mac sends, cut text both ways beside `pbcopy`, the modifier keysyms, and the layer of a tooltip with the pointer driven over RFB; with a second display attached, what an RFB 3.8 client gets of both
+- [ ] With a login (the account's password): the encodings the Mac sends, cut text both ways beside `pbcopy`, the modifier keysyms, and the layer of a tooltip with the pointer driven over RFB; with a second display attached, what an RFB 3.8 client gets of both
 
 The test Mac and what the two passes found:
 
@@ -191,7 +191,10 @@ The test Mac and what the two passes found:
 | Clipboard, icons | `pbpaste` and `sips` run over SSH |
 | Bonjour | The Mac announces Remote Login and Screen Sharing, but its `.local` name resolves to its loopback addresses; its IP works |
 | Screen Sharing's own protocol | No window list for a viewer: zDesk's measured notes of Apple's revision name none, the viewer's App Windows button is App Exposé, the server captures displays, and its one window-level path is SharePlay's ShareWindow, chosen on the Mac itself. From the Mac's screensharingd, ScreensharingAgent, AppleVNCServer and Screen Sharing, read and not run |
-| Our session against it | `check` passes all six parts: the address, Apple's login with the 128-byte block, Remote Login (macOS 15.7.7), the window list (31 windows, 7 ordinary), titles (7 of 7) and a raise. The screen as one window connected, drew the Mac's screen fullscreen and scaled to fit, and Disconnect left nothing running. No key, pointer or clipboard input was sent: it would have typed into the Mac's focused app |
+| Our session against it | `check` passes all six parts: the address, Apple's login with the 128-byte block, Remote Login (macOS 15.7.7), the window list (31 windows, 7 ordinary), titles (7 of 7) and a raise. The screen as one window connected, drew the Mac's screen fullscreen and scaled to fit, and Disconnect left nothing running. No key, pointer or clipboard input was sent: it would have typed into the Mac's focused app. Windows one by one, connected while the Mac was at its lock screen, showed its screen as one window, as it should; unlocked, it stayed one window, as the indicator below counted as the lock screen. Disconnect closed nothing on the Mac |
+| The picture | One display of 1680×1050 points at 2x arrives as a 3360×2100 framebuffer: Screen Sharing sends the display's backing pixels, and the session presents them at buffer scale 2 |
+| Being watched | While a viewer is connected, the Window Server shows `StatusIndicator`, 10×18 points in the menu bar at layer 2147483630; the session dictionary still says unlocked and on the console |
+| Asleep | Pings answered in 200 to 680 ms and SSH did not connect within 30 s: a sleeping Mac does not wake for a session |
 
 ## Intents
 
@@ -244,6 +247,7 @@ The test Mac and what the two passes found:
 - [x] Menus and tooltips as xdg popups of their window, exactly where the Mac put them, under the grab of the press that opened them
 - [x] A window that leaves the Mac's screen (minimized to the Dock, its app hidden, on another Space) and comes back
 - [x] The Mac locked or at its login window: its screen as one window until it is unlocked, then the windows one by one again
+- [ ] Unlocking a locked Mac from the session, on a per-account switch, off by default: the account's password typed into the lock screen over Screen Sharing only while the window list says the account's own session is locked, then checked to have unlocked; never typed blind
 - [x] No window list (Remote Login refused or off on a direct account, the list unreadable): the screen as one window, the reason on the page
 
 ## Icons
@@ -295,6 +299,7 @@ it. Each box keeps RFB 3.8 working where the revision is refused.
 - [x] Super+I hung the settings card from a one-pixel anchor, so the card sat at the output's left margin: it hangs from the output's centre
 - [x] A log out with a session of windows one by one closes the Mac's windows, as each window's close turns into the Mac's close button, and then waits on the menu bar, which ignores a close. The compositor says on its control socket that the session is ending before it asks any window to close, and a remote session that is then asked to close disconnects and leaves the Mac's windows open
 - [x] The sanitizers found the compositor leaking an idle source at exit: the outputs the backend destroys after the output configuration has finished each scheduled a publish that never ran. Nothing is published after it finishes (`restoreprotocol` and the `remoterestore` variants showed it)
+- [ ] While a viewer watches, macOS shows its indicator window (`StatusIndicator`, 10×18 points at layer 2147483630), and the window-list script took any window at layer 2000 or above for the lock screen's shield: a connected Mac always looked locked, so windows one by one never showed on a real Mac. A window above the lock layer counts only when it covers a display, as the lock screen's do
 
 ## Review findings
 
