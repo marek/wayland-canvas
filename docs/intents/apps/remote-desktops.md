@@ -66,6 +66,10 @@ session ends. A Windows machine is reached over RDP through FreeRDP.
   therefore reaches Screen Sharing through Remote Login, which carries it
   encrypted; an account on a trusted network may connect directly, and the
   page says what that gives up.
+- **The picture stays ahead of the round trip.** A session keeps more than
+  one request for the next picture outstanding with the machine, so it can
+  start the next one the moment it finishes the last, rather than sit idle
+  for a round trip while this session asks again.
 - **The panel is the plugin's.** `canvas.remote` contributes its own button
   on the overview toolbar and the panel it opens, beside the settings gear
   rather than inside the settings window, which knows nothing of accounts

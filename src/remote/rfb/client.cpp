@@ -30,6 +30,10 @@ constexpr std::size_t cut_text_header_bytes = 8;
 constexpr std::size_t max_server_words = 4096;
 // The longest clipboard text taken from the server; more is dropped.
 constexpr std::size_t max_cut_text_bytes = std::size_t{1} << 20;
+// Requests kept ahead of the server's answers: one more past the one it is
+// answering, so it can start the next picture the moment it finishes the
+// current one, rather than wait a round trip for this client to ask again.
+constexpr int pipelined_requests = 2;
 
 constexpr std::uint8_t framebuffer_update = 0;
 constexpr std::uint8_t set_colour_map_entries = 1;
@@ -310,6 +314,10 @@ private:
 		message::set_pixel_format(out_);
 		message::set_encodings(out_);
 		message::update_request(out_, false, {0, 0, screen_.width, screen_.height});
+		// One ahead of it already, so it need not wait a round trip to be asked again.
+		for (int ahead = 1; ahead < pipelined_requests; ahead++) {
+			message::update_request(out_, true, {0, 0, screen_.width, screen_.height});
+		}
 		stage_ = Stage::message;
 		ready_ = true;
 		events_.ready(screen_, latin1::server_words(data.subspan(server_init_bytes, name_bytes)));

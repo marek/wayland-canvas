@@ -701,6 +701,7 @@ Bytes mac_output() {
 	out.u8(0).pad(3).u8(32).u8(24).u8(0).u8(1).u16(255).u16(255).u16(255).u8(16).u8(8).u8(0).pad(3);
 	out.u8(2).pad(1).u16(7).s32(16).s32(6).s32(1).s32(0).s32(-239).s32(-223).s32(-224);
 	out.wire(update_request(false, 200, 170));
+	out.wire(update_request(true, 200, 170)); // the extra request sent ahead, pipelined_requests deep
 	out.wire(update_request(true, 200, 170));
 	out.wire(update_request(true, 200, 170));
 	out.wire(update_request(false, 100, 80));
