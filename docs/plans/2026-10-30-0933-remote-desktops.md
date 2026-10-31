@@ -272,7 +272,7 @@ it. Each box keeps RFB 3.8 working where the revision is refused.
 ## Packaging and the guide
 
 - [x] Both packages and the flake: the new program, OpenSSL's libcrypto, zlib, libsecret and openssh
-- [ ] The guide: a Remote desktops page (Screen Sharing and Remote Login on the Mac, who may share the screen, the SSH key, the grants for the SSH side, the keys, what windows one by one can and cannot show); the settings page and the index rows
+- [x] The guide: a Remote desktops page (Screen Sharing and Remote Login on the Mac, who may share the screen, the SSH key, the grants for the SSH side, the keys, what windows one by one can and cannot show); the settings page and the index rows
 
 ## Verification
 
