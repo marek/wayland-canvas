@@ -294,6 +294,7 @@ it. Each box keeps RFB 3.8 working where the revision is refused.
 - [x] Nix's shared wlroots hides `xdg_toplevel_interface`, which the session protocol's code needs: the compositor carries xdg-shell's interface code
 - [x] Super+I hung the settings card from a one-pixel anchor, so the card sat at the output's left margin: it hangs from the output's centre
 - [x] A log out with a session of windows one by one closes the Mac's windows, as each window's close turns into the Mac's close button, and then waits on the menu bar, which ignores a close. The compositor says on its control socket that the session is ending before it asks any window to close, and a remote session that is then asked to close disconnects and leaves the Mac's windows open
+- [x] The sanitizers found the compositor leaking an idle source at exit: the outputs the backend destroys after the output configuration has finished each scheduled a publish that never ran. Nothing is published after it finishes (`restoreprotocol` and the `remoterestore` variants showed it)
 
 ## Review findings
 
