@@ -308,9 +308,9 @@ The review of the first wave found these; each is fixed with a test that would h
 - [x] The settings card stays on the screen however many pages plugins contribute
 - [x] The stand-in Mac exits 2 on a missing world, as its README says
 
-## Review of windows one by one
+## Second review
 
-The review of windows one by one and the session's input found these; each is fixed with a test that would have caught it.
+The review of windows one by one, the session's input and the compositor's changes of the day found these; each is fixed with a test that would have caught it.
 
 - [ ] What the Mac sends is bounded: the window list's line, its windows and displays, how deep popups hang (the compositor recurses down a chain), geometry that would overflow, and the length of a title or app id; a list with no display falls back to the screen as one window with its reason
 - [ ] A key or button held when its window goes, when the session ends or when the list falls back is let go on the Mac, and modifiers still held as the keyboard enters another of the Mac's windows are pressed there again
@@ -318,7 +318,10 @@ The review of windows one by one and the session's input found these; each is fi
 - [ ] A Mac window that comes back by itself does not take the keyboard from a local app: its activation names the session's focused window, and nothing is asked when none of its windows has the focus
 - [ ] Close and resize act on the Mac window they mean, matched by its own id rather than its place among windows of the same title; a second close of a closing window says nothing
 - [ ] The Mac's text in a notification or a check line is escaped, and control characters are dropped
-- [ ] Input that cannot reach the window it was for is dropped: the queue of a raise that failed or timed out, and a press for a window the Mac has closed; a wheel over the covered part of a window raises it first
+- [ ] Input that cannot reach the window it was for is dropped: the queue of a raise that failed or timed out, a press for a window the Mac has closed, a press on a window with no picture yet; a wheel over the covered part of a window raises it first
 - [ ] The clipboard is not read at all for an account that does not share it
 - [ ] A session's popups close from the top down however the session ends
 - [ ] The buffer scale comes from the framebuffer and the main display's size together, and a list whose sizes disagree with the picture falls back to the screen as one window
+- [ ] The Mac's own state: a restore's second counts from the restore and each window has a second of its own; a minimized window closes from the canvas; the window in front is the first window kept
+- [ ] A popup's grab ends when the session locks or a dialog takes the keyboard, which sent the password to the app whose menu was open, and when the compositor keeps a press for itself: a title bar, the empty canvas, Super+drag, the overview
+- [ ] The settings card's scenario takes the card's width from the settings window's own rule, and runs on a second output at scale 2

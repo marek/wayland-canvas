@@ -227,3 +227,5 @@ The review of the first landing found these; each is fixed with a test that woul
 ## Found later
 
 - [x] The Log out switch widened the power panel to 310 px, but the bar scenarios kept a second copy of its width at 260, so bar-shared read an empty card: one width, the one it is drawn at
+- [ ] The restore works out each saved window's key once rather than once per place, and ends at once when its timer cannot be made
+- [ ] The bar scenarios read a panel's width from the panel itself, so no copy of a width can agree with a wrong one
