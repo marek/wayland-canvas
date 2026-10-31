@@ -11,7 +11,7 @@
 				"icon": "\uf013",
 				"label": "Settings",
 				"panel": "settings",
-				"order": 4
+				"order": 1000
 			}
 		],
 		"surfaces": [

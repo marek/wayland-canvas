@@ -399,7 +399,8 @@ int mapped_views_of(std::string_view app_id) {
 std::pair<int, int> settings_card_origin(int height) {
 	LayerSurface *toolbar = toolbar_layer();
 	wlr_box strip = toolbar != nullptr ? toolbar_strip_box(toolbar->geo) : wlr_box{};
-	double gear = 4 * toolbar_button + toolbar_button / 2.0; // along the strip
+	// the gear is the strip's last button
+	double gear = (strip.width == toolbar_button ? strip.height : strip.width) - toolbar_button / 2.0;
 	if (strip.width == toolbar_button) { // a column
 		int x = strip.x > screen_w / 2 ? strip.x - beside_gap - settings_panel
 			: strip.x + toolbar_button + beside_gap;
@@ -613,7 +614,7 @@ std::vector<harness::Step> settings_steps() {
 				return end_run("the toolbar does not hold the settings gear, so no "
 					"position can be trusted");
 			}
-			settings_gear_y = buttons[4].centre();
+			settings_gear_y = toolbar_gear_centre();
 			click(strip_left + toolbar_button / 2.0, settings_gear_y);
 			return after(400);
 		}},

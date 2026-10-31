@@ -37,7 +37,7 @@ and your own.
   (started from a TTY or a login manager), it also sets the applications'
   preference, GNOME's `color-scheme`, which GTK, Qt through the portal and
   browsers follow; nested and headless runs leave it alone.
-- **Settings**: the toolbar's gear, or Super+I in either view, opens the settings window — every keyboard
+- **Settings**: the toolbar's gear, always its last button, or Super+I in either view, opens the settings window — every keyboard
   shortcut, the swipe presets, the toolbar's edge and which bar widgets show
   ([Configuration](configuration.md)).
 - **Remote desktops**: the toolbar's desktop button opens the Remote desktops

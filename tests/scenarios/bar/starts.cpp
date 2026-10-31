@@ -134,7 +134,7 @@ double toolbar_gear_centre() {
 		return 0;
 	}
 	wlr_box strip = toolbar_strip_box(toolbar->geo);
-	return strip.y + 4 * toolbar_button + toolbar_button / 2.0; // the settings gear, the strip's fifth button
+	return strip.y + strip.height - toolbar_button / 2.0; // the settings gear, the strip's last button
 }
 
 } // namespace bar

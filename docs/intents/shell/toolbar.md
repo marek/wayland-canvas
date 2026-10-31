@@ -41,7 +41,7 @@ of remote desktop accounts
 | When | Slides in as that screen enters the overview and out as it leaves; each screen on its own |
 | Below it | In the overview, the compositor's shelf and help line stay clear of a bottom toolbar ([../canvas/overview.md](../canvas/overview.md)) |
 | Button | A glyph in a 44 px square; hovering shows its label beside it, toward the screen's centre |
-| Order | The config's `toolbar.order`, then the rest by plugin id and manifest order |
+| Order | The config's `toolbar.order`, then the rest by their declared `order`, then their name. The settings gear declares the largest order of the built-in buttons, so it is the last one, below or after every other |
 | Action button | Runs the named action; the toolbar stays |
 | Panel button | Opens the named panel on the toolbar's inner side, toward the screen's centre, level with the button and kept on the screen, through the common trigger |
 | Submenu button | Expands a flyout from the toolbar on its inner side, level with the button: rows of a glyph or colour swatch and a label. Choosing an entry runs its action and folds the flyout; a second click of the button or a click outside folds it (Escape is not the toolbar's to catch: it never takes the keyboard, so in the overview Escape leaves the overview, folding everything) |

@@ -21,12 +21,12 @@ rest of this page is about a Mac.
 
 ## The Remote desktops panel
 
-The Remote desktops button on the overview toolbar, after the settings gear,
-opens the panel beside the toolbar; leaving the overview closes it. It lists
-the accounts: a row each, with its name, its system and address, its state and
-a Connect or Disconnect button. The state is not connected, connecting,
-connected, or why the last session ended. Click a row to edit it; Add opens an
-empty form.
+The Remote desktops button on the overview toolbar, just before the settings
+gear, opens the panel beside the toolbar; leaving the overview closes it. It
+lists the accounts: a row each, with its name, its system and address, its
+state and a Connect or Disconnect button. The state is not connected,
+connecting, connected, or why the last session ended. Click a row to edit it;
+Add opens an empty form.
 
 | Field | Holds |
 |---|---|
