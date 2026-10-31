@@ -22,12 +22,12 @@ public:
 	explicit FullscreenDesktops(Server &server);
 
 	// `view` is going fullscreen over `covers`. With other windows standing
-	// there it moves, its dialogs with it, to a new desktop beside its own,
-	// and the screen showing it goes there; alone there, or not yet mapped,
+	// there, or `force`, it moves, its dialogs with it, to a new desktop beside its own,
+	// and the screen showing it goes there; alone there with no `force`, or not yet mapped,
 	// it goes fullscreen in place. With Follow::none the screens stay where
 	// they look and the focus where it is: a restore at login puts the window
 	// where it was, and the views as they were saved are its own.
-	void enter(View &view, wlr_box covers, Follow follow = Follow::screen);
+	void enter(View &view, wlr_box covers, Follow follow = Follow::screen, bool force = false);
 	// The desktop `view` holds for itself while fullscreen; nullptr for none.
 	Desktop *own_desktop(const View &view) const;
 	// Its frame.

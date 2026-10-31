@@ -1,4 +1,5 @@
 #include <atomic>
+#include <string_view>
 #include "core/box.h"
 #include "platform/layer.h"
 #include "platform/output.h"
@@ -28,6 +29,11 @@ bool grab_allowed(const Server &server, const View &view) {
 }
 
 } // namespace
+
+bool is_remote_screen(std::string_view app_id) {
+	constexpr std::string_view prefix = "wayland-canvas-remote.";
+	return app_id.starts_with(prefix) && app_id.find('.', prefix.size()) == std::string_view::npos;
+}
 
 wlr_box View::content_box() const {
 	wlr_box geo = shell_geometry();
@@ -218,9 +224,10 @@ void View::set_mode(WindowMode want) {
 	}
 	switch_mode(want);
 	if (want == WindowMode::fullscreen) {
-		// Over other windows it goes to a desktop of its own and covers that
-		// (canvas/fullscreen_desktops.h).
-		server.canvas.fullscreen_desktops.enter(*this, fullscreen_area(*this));
+		// Over other windows, or always for the Mac's screen, it goes to a desktop of its
+		// own and covers that (canvas/fullscreen_desktops.h).
+		server.canvas.fullscreen_desktops.enter(*this, fullscreen_area(*this), Follow::screen,
+			is_remote_screen(shell_app_id()));
 		// Fullscreen windows sit above everything else.
 		if (mapped) {
 			server.focus.raise(*this);

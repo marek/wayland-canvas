@@ -138,7 +138,7 @@ reopen one:
 
 | Subject | Rule |
 |---|---|
-| Switch | `canvas.remote`'s own, off by default and experimental: a window covered by another on the machine has no pixels until it is brought to the front, so it renders black. An account set to windows one by one connects with the screen as one window instead while the switch is off |
+| Switch | `canvas.remote`'s own Experimental Features, off by default: a window covered by another on the machine has no pixels until it is brought to the front, so it renders black. An account set to windows one by one connects with the screen as one window instead while the switch is off, and the form offers only One screen |
 | Which | Each of the machine's ordinary windows is a window on the canvas, and its menus and tooltips open as popups of it; a Mac's menu bar is a window of its own, so every app's menus stay reachable, and its Dock is left out |
 | Title | The remote window's title, else its app's name, cut at 1000 bytes at the end of a character. The app id and the window's name carry the machine's bundle id (an app with none: its slug), cut the same way at 900 bytes, so what the compositor is told stays far under the 4096 bytes of a Wayland message |
 | Icon | The remote app's own icon, in the app bar and the switcher, read from the Mac over Remote Login, drawn by the Mac in memory with no file written there; an app is asked once per session, and what was read is kept per account so the next connect shows the icons it has without asking the Mac |
@@ -171,7 +171,7 @@ reopen one:
 | Subject | Rule |
 |---|---|
 | Window | The machine's screen as one window, with the compositor's title bar |
-| Opening | The screen opens as a window and then goes fullscreen, so the compositor's rule for an open window going fullscreen applies ([../windows/window-management.md](../windows/window-management.md)): a desktop of its own when the desktop it opens on holds other windows, in place when it is alone; leaving fullscreen leaves a window like any other |
+| Opening | The screen opens as a window and then goes fullscreen, always to a desktop of its own, even alone there, since it stands for another machine: the compositor's rule for an open window going fullscreen ([../windows/window-management.md](../windows/window-management.md)) applies without its exception for an empty desktop. Leaving fullscreen leaves a window like any other |
 | Size | The screen scaled to the window, keeping its shape; at the screen's own size and density it is drawn one to one |
 | Pointer image | Over the screen's window the pointer is the Mac's own pointer image, its tip at the pointer, at the screen's density |
 

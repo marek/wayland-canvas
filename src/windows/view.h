@@ -3,6 +3,7 @@
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <string_view>
 #include "canvas/desktop.h"
 #include "restore/window_places.h"
 #include "windows/decoration.h"
@@ -239,6 +240,12 @@ private:
 	// The kind the window was last laid out as: the map's, then each change.
 	ViewKind laid_out_kind_ = ViewKind::normal;
 };
+
+// The Mac's screen as one window is `wayland-canvas-remote.<account id>`, with no further
+// dot, unlike a remote window one by one (`...<account id>.<bundle id>`) or its menu bar
+// (`...<account id>.menubar`); it stands for another machine, so it always gets a desktop of
+// its own on fullscreen (docs/intents/apps/remote-desktops.md, One screen).
+bool is_remote_screen(std::string_view app_id);
 
 // What a canvas point lies on: a surface of a view (surface-local coordinates), or a part
 // of its title bar and border.

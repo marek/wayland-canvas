@@ -165,7 +165,8 @@ void WindowRestore::restack() {
 }
 
 void WindowRestore::enter_fullscreen(View &view) {
-	server_.canvas.fullscreen_desktops.enter(view, fullscreen_area(view), Follow::none);
+	server_.canvas.fullscreen_desktops.enter(view, fullscreen_area(view), Follow::none,
+		is_remote_screen(view.shell_app_id()));
 	view.fit_area();
 }
 

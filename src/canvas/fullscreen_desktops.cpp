@@ -32,13 +32,13 @@ FullscreenDesktops::FullscreenDesktops(Server &server)
 	: server_(server) {
 }
 
-void FullscreenDesktops::enter(View &view, wlr_box covers, Follow follow) {
+void FullscreenDesktops::enter(View &view, wlr_box covers, Follow follow, bool force) {
 	// Back into fullscreen before the last exit was reconciled: it is still
 	// on its own desktop.
 	if (!view.mapped || find(view) != nullptr) {
 		return;
 	}
-	if (std::ranges::none_of(server_.canvas.views_in(covers),
+	if (!force && std::ranges::none_of(server_.canvas.views_in(covers),
 			[&view](const View *other) { return covered_by(*other, view); })) {
 		return;
 	}
