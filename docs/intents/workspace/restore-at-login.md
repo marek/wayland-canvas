@@ -116,8 +116,12 @@ Each place is taken once. The restore lasts until every reopened app has its
 windows back or a time has passed (a constant in `src/core/config.h`), and
 the places still unclaimed are then dropped: the places of an app that was not
 reopened do not hold it, and a restore that reopened no app waits the time for
-the windows of the others. A window with no app id has no place: nothing
-could match it.
+the windows of the others. A place whose state a name of the protocol holds
+(rule 1) does hold it, whether its app was reopened or not: an app that names
+its windows has asked for them back, and an app the restore did not start,
+such as a remote desktop session the shell connects
+([../apps/remote-desktops.md](../apps/remote-desktops.md)), brings them when
+it is up. A window with no app id has no place: nothing could match it.
 
 | A window saved | Comes back |
 |---|---|
@@ -126,6 +130,20 @@ could match it.
 | Minimized | On the shelf |
 | In a slice | In that slice of its desktop's board |
 | In the stack | In the saved stacking order, the focus on the window that had it |
+
+### What a restore reports
+
+The control socket's state says whether a restore lasts and which apps it
+still waits for ([../platform/ipc.md](../platform/ipc.md)), so a client that
+starts an app of its own knows whether a window of it is expected:
+
+| While | `restore` |
+|---|---|
+| A restore lasts | `{"active": true, "waiting": [<app key>, …]}`: the key of each saved app that has a place no window has taken yet, the desktop entry's id its app id names, else the app id |
+| None lasts, or the login brought nothing back | `{"active": false}` |
+
+A `restore` event goes out as the state changes: when the restore starts,
+when the last place of an app is taken, and when it ends.
 
 ### The protocol
 

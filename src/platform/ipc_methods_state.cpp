@@ -51,6 +51,10 @@ IpcServer::Reply state(Server &server) {
 		} else {
 			json_builder_add_null_value(builder);
 		}
+		json_builder_set_member_name(builder, "restore");
+		json_builder_begin_object(builder);
+		add_restore_members(builder, server);
+		json_builder_end_object(builder);
 	});
 }
 

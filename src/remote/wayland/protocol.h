@@ -4,6 +4,7 @@
 #include "core/handle.h"
 #include "viewporter-client-protocol.h"
 #include "xdg-decoration-unstable-v1-client-protocol.h"
+#include "xdg-session-management-v1-client-protocol.h"
 #include "xdg-shell-client-protocol.h"
 #include "xdg-toplevel-icon-v1-client-protocol.h"
 
@@ -18,6 +19,7 @@ using ViewporterPtr = Handle<wp_viewporter, wp_viewporter_destroy>;
 using DecorationManagerPtr = Handle<zxdg_decoration_manager_v1, zxdg_decoration_manager_v1_destroy>;
 using DataDeviceManagerPtr = Handle<wl_data_device_manager, wl_data_device_manager_destroy>;
 using IconManagerPtr = Handle<xdg_toplevel_icon_manager_v1, xdg_toplevel_icon_manager_v1_destroy>;
+using SessionManagerPtr = Handle<xdg_session_manager_v1, xdg_session_manager_v1_destroy>;
 using RegistryPtr = Handle<wl_registry, wl_registry_destroy>;
 
 using SurfacePtr = Handle<wl_surface, wl_surface_destroy>;
@@ -33,5 +35,7 @@ using KeyboardPtr = Handle<wl_keyboard, wl_keyboard_release>;
 using DataDevicePtr = Handle<wl_data_device, wl_data_device_release>;
 using DataSourcePtr = Handle<wl_data_source, wl_data_source_destroy>;
 using DataOfferPtr = Handle<wl_data_offer, wl_data_offer_destroy>;
+using AppSessionPtr = Handle<xdg_session_v1, xdg_session_v1_destroy>;
+using ToplevelSessionPtr = Handle<xdg_toplevel_session_v1, xdg_toplevel_session_v1_destroy>;
 
 } // namespace remote::wl

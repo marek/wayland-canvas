@@ -21,6 +21,7 @@
 #include "remote/ssh_command.h"
 #include "remote/ssh_master.h"
 #include "remote/state_reporter.h"
+#include "remote/wayland/app_session.h"
 #include "remote/wayland/display.h"
 
 namespace remote {
@@ -28,9 +29,11 @@ namespace remote {
 // One account's session with a Mac (docs/intents/apps/remote-desktops.md, A session): the Mac's
 // screen as one window on the canvas, from the password in the keyring to the Mac's answer, until
 // the session ends and says why in its state file and, when it failed, in a notification. The
-// caller holds the account's lock for the session's life.
+// caller holds the account's lock for the session's life. The window is named `screen` in the
+// account's session of xdg-session-management-v1, whose id is kept between runs
+// (session_id.h), so a restore at login places it.
 class Session : public rfb::Events, public wl::DisplayEvents, public RfbLinkEvents,
-		public SshMasterEvents, public ScreenEvents {
+		public SshMasterEvents, public ScreenEvents, public wl::AppSessionEvents {
 public:
 	// Called once, from the main loop, when the session is over and nothing of it is left:
 	// 0 for an end the user chose, 1 for a failure.
@@ -77,6 +80,8 @@ private:
 	void screen_keyboard_entered() override;
 	void screen_keyboard_left() override;
 
+	void session_created(std::string_view id) override;
+
 	Account account_;
 	std::string directory_;
 	Finished finished_;
@@ -91,6 +96,7 @@ private:
 	SshTarget target_;
 	std::string password_;
 	std::unique_ptr<wl::Display> display_;
+	std::unique_ptr<wl::AppSession> app_session_; // null when the compositor offers none
 	std::unique_ptr<ClipboardBridge> bridge_;
 	std::unique_ptr<SshMaster> master_;
 	std::unique_ptr<MacShell> shell_;

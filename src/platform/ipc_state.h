@@ -36,6 +36,10 @@ void add_desktops_array(JsonBuilder *builder, Server &server);
 // allocates only while it grows.
 void collect_windows(Server &server, std::vector<WindowRow> &rows);
 void add_windows_array(JsonBuilder *builder, const std::vector<WindowRow> &rows);
+// The restore at login: `active`, and while one lasts `waiting`, the keys of
+// the saved apps with a place no window has taken yet. The members of the
+// state's `restore` object and of the `restore` event's params alike.
+void add_restore_members(JsonBuilder *builder, Server &server);
 // The settings as settings.get returns them: the file, its ignored lines,
 // every action with its keys and defaults in the registry's order, the
 // commands, the plugin actions, each section's settings and what each

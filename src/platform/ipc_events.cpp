@@ -21,11 +21,13 @@ void IpcEvents::flush() {
 	bool theme = changes.take(Change::theme);
 	bool settings = changes.take(Change::settings);
 	bool recording = changes.take(Change::recording);
+	bool restore = changes.take(Change::restore);
 	if (!ipc_.has_subscriber()) {
 		for (const std::unique_ptr<Output> &output : server_.outputs) {
 			output->overview.take_changed();
 		}
 		windows_told_ = false;
+		told_restore_.clear();
 		return;
 	}
 	if (outputs) {
@@ -60,6 +62,9 @@ void IpcEvents::flush() {
 	}
 	if (recording) {
 		flush_recording();
+	}
+	if (restore) {
+		flush_restore();
 	}
 }
 
@@ -105,6 +110,17 @@ void IpcEvents::flush_recording() {
 	if (!active) {
 		recording_path_.clear();
 	}
+}
+
+void IpcEvents::flush_restore() {
+	std::string params = object_text([&](JsonBuilder *builder) {
+		add_restore_members(builder, server_);
+	});
+	if (params == told_restore_) {
+		return;
+	}
+	told_restore_ = params;
+	ipc_.push_event("restore", params);
 }
 
 void IpcEvents::emit_action(std::string_view name, std::string_view args_json) {

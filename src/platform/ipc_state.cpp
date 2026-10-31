@@ -247,6 +247,21 @@ void add_windows_array(JsonBuilder *builder, const std::vector<WindowRow> &rows)
 	json_builder_end_array(builder);
 }
 
+void add_restore_members(JsonBuilder *builder, Server &server) {
+	const bool active = server.window_restore.active();
+	json_builder_set_member_name(builder, "active");
+	json_builder_add_boolean_value(builder, active);
+	if (!active) {
+		return;
+	}
+	json_builder_set_member_name(builder, "waiting");
+	json_builder_begin_array(builder);
+	for (const std::string &key : server.window_restore.waiting()) {
+		json_builder_add_string_value(builder, key.c_str());
+	}
+	json_builder_end_array(builder);
+}
+
 void add_settings(JsonBuilder *builder, Server &server) {
 	auto add_string = [builder](const char *name, std::string_view text) {
 		json_builder_set_member_name(builder, name);

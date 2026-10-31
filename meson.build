@@ -331,6 +331,7 @@ remote_lib = static_library(
 	'src/remote/key_mapper.cpp',
 	'src/remote/keyring.cpp',
 	'src/remote/pointer_mapper.cpp',
+	'src/remote/session_id.cpp',
 	'src/remote/session_lock.cpp',
 	'src/remote/state_file.cpp',
 	include_directories: src_inc,
@@ -360,6 +361,7 @@ remote_rfb_lib = static_library(
 # no wlroots; the client protocol code it speaks is generated into it.
 remote_wl_lib = static_library(
 	'canvas-remote-wayland',
+	'src/remote/wayland/app_session.cpp',
 	'src/remote/wayland/clipboard.cpp',
 	'src/remote/wayland/cursor_image.cpp',
 	'src/remote/wayland/damage.cpp',
@@ -377,6 +379,7 @@ remote_wl_lib = static_library(
 	'src/remote/wayland/wayland_source.cpp',
 	'src/remote/wayland/window.cpp',
 	client_protocols,
+	session_management_code,
 	include_directories: src_inc,
 	dependencies: [wayland_client, xkbcommon, glib],
 )
@@ -713,6 +716,10 @@ unit_tests = {
 		'link_with': remote_lib,
 		'dependencies': [glib, json_glib],
 	},
+	'remote-session-id': {
+		'link_with': remote_lib,
+		'dependencies': [glib, json_glib],
+	},
 	'remote-state-file': {
 		'link_with': remote_lib,
 		'dependencies': [glib, json_glib],
@@ -943,6 +950,7 @@ scenarios = ['gestures', 'input',
 	'restoreprotocol',
 	'remotewindow',
 	'remotescreen',
+	'remoterestore',
 	'remotecheck',
 	# adds the capture core, the capture protocols and the portal; skips its
 	# portal phase itself when the tooling is missing
@@ -954,7 +962,7 @@ shell_scenarios = {'bar': [], 'session': ['notify-send']}
 bus_scenarios = ['lid', 'shutdown']
 # The session program and its check against the stand-in Mac, Secret Service and notification
 # server: they need a dbus-daemon and what the stand-ins need of the system python.
-remote_scenarios = ['remotescreen', 'remotecheck']
+remote_scenarios = ['remotescreen', 'remoterestore', 'remotecheck']
 remote_scenario_lacks = remote_keyring_lacks
 if remote_scenario_lacks.length() == 0 and run_command(standin_python, '-c', 'import cryptography', check: false).returncode() != 0
 	remote_scenario_lacks += '/usr/bin/python3 has no cryptography'
@@ -971,6 +979,10 @@ foreach scenario : scenarios
 	endif
 	if bus_scenarios.contains(scenario) or remote_scenarios.contains(scenario)
 		needs += ['dbus-daemon']
+	endif
+	# The restore at login runs the shell, for the plugin that reconnects.
+	if scenario == 'remoterestore'
+		needs += ['qs']
 	endif
 	missing = []
 	foreach tool : needs
@@ -1334,7 +1346,7 @@ if runnable.length() > 0
 			scenario_sources,
 			protocol_headers,
 			include_directories: [src_inc, harness_inc],
-			link_with: scenario == 'remotescreen' ? [harness_lib, core_lib, remote_lib] : [harness_lib, core_lib],
+			link_with: ['remotescreen', 'remoterestore'].contains(scenario) ? [harness_lib, core_lib, remote_lib] : [harness_lib, core_lib],
 			dependencies: core_deps,
 		)
 		# Scenarios run side by side: each has its own display, control
@@ -1356,6 +1368,12 @@ if runnable.length() > 0
 			# remotescreen is the screen as one window; its variant is the ways a session fails
 			if scenario == 'remotescreen'
 				test('remotescreen-failures', exe, args: ['failures'], suite: 'scenarios',
+					depends: needs_built, timeout: 180, env: scenario_env)
+			endif
+			# remoterestore is a login that brings a remote session back; its variant is the
+			# login with restore = off, which brings nothing back
+			if scenario == 'remoterestore'
+				test('remoterestore-off', exe, args: ['off'], suite: 'scenarios',
 					depends: needs_built, timeout: 180, env: scenario_env)
 			endif
 			# restorecanvas runs with both screens, with one of them, and with

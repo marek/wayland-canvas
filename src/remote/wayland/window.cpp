@@ -23,7 +23,7 @@ const xdg_toplevel_listener Window::toplevel_listener = {
 	.wm_capabilities = [](void *, xdg_toplevel *, wl_array *) {},
 };
 
-Window::Window(Display &display, Role role, WindowEvents &events) :
+Window::Window(Display &display, Role role, WindowEvents &events, const Identity &identity) :
 	display_(display), role_(role), events_(events),
 	surface_(wl_compositor_create_surface(display.globals().compositor)),
 	viewport_(wp_viewporter_get_viewport(display.globals().viewporter, surface_.get())),
@@ -38,6 +38,15 @@ Window::Window(Display &display, Role role, WindowEvents &events) :
 	toplevel_(xdg_surface_get_toplevel(xdg_.get())) {
 	xdg_surface_add_listener(xdg_.get(), &surface_listener, this);
 	xdg_toplevel_add_listener(toplevel_.get(), &toplevel_listener, this);
+	if (!identity.title.empty()) {
+		set_title(identity.title);
+	}
+	if (!identity.app_id.empty()) {
+		set_app_id(identity.app_id);
+	}
+	if (identity.session != nullptr) {
+		toplevel_session_.reset(identity.session->name(toplevel_.get(), identity.name));
+	}
 	// A window the remote drew the frame of negotiates nothing: no bar is added to it.
 	if (role == Role::screen) {
 		decoration_.reset(zxdg_decoration_manager_v1_get_toplevel_decoration(

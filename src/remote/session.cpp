@@ -5,6 +5,7 @@
 
 #include "remote/screen_link.h"
 #include "remote/sentences.h"
+#include "remote/session_id.h"
 
 namespace remote {
 
@@ -12,6 +13,9 @@ namespace {
 
 // How long a program gets to end on its own after SIGTERM.
 constexpr unsigned grace_ms = 2000;
+
+// What the screen window is called in the account's session, which a restore places it by.
+constexpr std::string_view screen_name = "screen";
 
 } // namespace
 
@@ -37,6 +41,7 @@ void Session::start() {
 		return;
 	}
 	display_ = std::move(*display);
+	app_session_ = wl::AppSession::open(*display_, read_session_id(account_.id), *this);
 	bridge_ = std::make_unique<ClipboardBridge>(*display_, account_.clipboard);
 	keyring_.lookup(account_.id, [this](Password password) { password_found(std::move(password)); });
 }
@@ -95,7 +100,10 @@ void Session::open_connection() {
 }
 
 void Session::open_window(const rfb::Framebuffer &screen) {
-	window_ = std::make_unique<ScreenWindow>(*display_, account_.name, account_.keys, *link_, *this);
+	const std::string app_id = std::format("wayland-canvas-remote.{}", account_.id);
+	const wl::Identity identity{.title = account_.name, .app_id = app_id,
+		.session = app_session_.get(), .name = screen_name};
+	window_ = std::make_unique<ScreenWindow>(*display_, identity, account_.keys, *link_, *this);
 	window_->show(screen, {});
 	connected_ = true;
 	state_.connected(note());
@@ -131,6 +139,7 @@ void Session::teardown(const std::string &reason, bool failure) {
 	bridge_.reset();
 	link_.reset();
 	shell_.reset();
+	app_session_.reset();
 	display_.reset();
 	pending_ = failure ? 2 : 1;
 	children_.end_all(grace_ms, [this] { part_done(); });
@@ -259,6 +268,13 @@ void Session::screen_keyboard_entered() {
 
 void Session::screen_keyboard_left() {
 	bridge_->keyboard_left();
+}
+
+void Session::session_created(std::string_view id) {
+	if (!write_session_id(account_.id, id)) {
+		std::fprintf(stderr, "wayland-canvas-remote: %s: cannot keep the session id in %s\n",
+			account_.id.c_str(), session_id_path(account_.id).c_str());
+	}
 }
 
 } // namespace remote

@@ -351,7 +351,8 @@ Result screen_opens_fullscreen() {
 	if (view == nullptr) {
 		return finish();
 	}
-	check(std::string_view(view->shell_app_id()) == "wayland-canvas-remote", "its app id is wayland-canvas-remote");
+	check(std::string_view(view->shell_app_id()) == "wayland-canvas-remote.mac-mini",
+		"its app id is wayland-canvas-remote and the account's id");
 	check(view->mode == WindowMode::fullscreen, "it opened fullscreen");
 	Desktop *own = server->canvas.fullscreen_desktops.own_desktop(*view);
 	check(own != nullptr && server->canvas.desktops.size() == desktops_before + 1,

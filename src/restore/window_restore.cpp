@@ -9,6 +9,7 @@
 #include "canvas/desktop.h"
 #include "core/config.h"
 #include "core/server.h"
+#include "restore/app_sessions.h"
 #include "restore/relaunch.h"
 #include "windows/placement.h"
 #include "windows/view.h"
@@ -22,7 +23,10 @@ void WindowRestore::start() {
 	}
 	server_.desktop_entries.refresh();
 	places_ = restore::WindowPlaces(session->windows,
-		[this](std::string_view app_id) { return key_of(app_id); });
+		[this](std::string_view app_id) { return key_of(app_id); },
+		[this](std::string_view key, const restore::SavedWindow &window) {
+			return name_holds(key, window);
+		});
 
 	std::vector<RelaunchApp> apps;
 	for (const restore::SavedApp &app : places_.apps()) {
@@ -41,6 +45,7 @@ void WindowRestore::start() {
 		return;
 	}
 	active_ = true;
+	server_.changed(Change::restore);
 	// The windows are not back yet: a write of the changes now would take
 	// the canvas without them.
 	server_.session_keeper.hold();
@@ -64,11 +69,30 @@ std::string WindowRestore::key_of(std::string_view app_id) const {
 	return entry != nullptr ? std::string{entry_id(*entry)} : std::string{app_id};
 }
 
+bool WindowRestore::name_holds(std::string_view key, const restore::SavedWindow &window) const {
+	const restore::AppSessions &sessions = server_.app_session_keeper.sessions();
+	return std::ranges::any_of(sessions.all(), [&](const restore::AppSession &session) {
+		return std::ranges::any_of(session.toplevels, [&](const restore::SavedToplevel &toplevel) {
+			return key_of(toplevel.window.app_id) == key
+				&& restore::same_state(toplevel.window, window);
+		});
+	});
+}
+
 std::optional<restore::Place> WindowRestore::claim(
 		View &view, const std::optional<restore::SavedWindow> &named) {
 	if (!active_ || view.kind() != ViewKind::normal) {
 		return std::nullopt;
 	}
+	std::optional<restore::Place> place = take_place(view, named);
+	if (place.has_value()) {
+		server_.changed(Change::restore);
+	}
+	return place;
+}
+
+std::optional<restore::Place> WindowRestore::take_place(
+		View &view, const std::optional<restore::SavedWindow> &named) {
 	const char *shell_app_id = view.shell_app_id();
 	std::string key = key_of(shell_app_id != nullptr ? shell_app_id : "");
 	// The app's own name for the window: the place that name gave back.
@@ -155,6 +179,7 @@ void WindowRestore::end() {
 	active_ = false;
 	timer_.reset();
 	places_.clear();
+	server_.changed(Change::restore);
 	// Every window is back, so what a fullscreen window covers is known.
 	std::vector<View *> fullscreen;
 	for (View *view : server_.views) {

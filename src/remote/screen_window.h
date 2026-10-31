@@ -28,7 +28,7 @@ public:
 // window that was open on a desktop with others a desktop of its own.
 class ScreenWindow : public wl::WindowEvents {
 public:
-	ScreenWindow(wl::Display &display, std::string_view title, Keys keys, RemoteInput &input,
+	ScreenWindow(wl::Display &display, const wl::Identity &identity, Keys keys, RemoteInput &input,
 		ScreenEvents &events);
 
 	// Shows the screen; `damage` is what changed since the last call, empty for all of it.

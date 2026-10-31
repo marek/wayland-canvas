@@ -29,6 +29,7 @@ struct Globals {
 	zxdg_decoration_manager_v1 *decorations = nullptr;
 	wl_data_device_manager *data_devices = nullptr;
 	xdg_toplevel_icon_manager_v1 *icons = nullptr; // null when the compositor offers none
+	xdg_session_manager_v1 *sessions = nullptr; // null when the compositor offers none
 };
 
 // The connection to the compositor, on the default glib main context, with the
@@ -83,6 +84,7 @@ private:
 	DecorationManagerPtr decorations_;
 	DataDeviceManagerPtr data_devices_;
 	IconManagerPtr icons_;
+	SessionManagerPtr sessions_;
 	Globals globals_;
 	std::unique_ptr<Seat> seat_;
 	std::unique_ptr<Clipboard> clipboard_;

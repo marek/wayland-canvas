@@ -199,6 +199,17 @@ std::string state_mismatch(const std::string &text, std::string_view want_theme,
 				json_array_get_length(json_node_get_array(desktops)));
 		}
 	}
+	// no restore at login lasts in this run: the state says so
+	JsonNode *restore = json_object_get_member(object, "restore");
+	if (restore == nullptr || json_node_get_node_type(restore) != JSON_NODE_OBJECT) {
+		return "the result has no restore object";
+	}
+	JsonObject *restore_object = json_node_get_object(restore);
+	if (!json_object_has_member(restore_object, "active")
+			|| json_object_get_boolean_member(restore_object, "active")
+			|| json_object_has_member(restore_object, "waiting")) {
+		return "restore is not {\"active\":false} while no restore lasts";
+	}
 	return {};
 }
 

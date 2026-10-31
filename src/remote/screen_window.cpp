@@ -2,18 +2,10 @@
 
 namespace remote {
 
-namespace {
-
-constexpr const char *app_id = "wayland-canvas-remote";
-
-} // namespace
-
-ScreenWindow::ScreenWindow(wl::Display &display, std::string_view title, Keys keys,
+ScreenWindow::ScreenWindow(wl::Display &display, const wl::Identity &identity, Keys keys,
 		RemoteInput &input, ScreenEvents &events)
 	: input_(input), events_(events), key_mapper_(keys),
-	  window_(display, wl::Role::screen, *this) {
-	window_.set_title(title);
-	window_.set_app_id(app_id);
+	  window_(display, wl::Role::screen, *this, identity) {
 }
 
 void ScreenWindow::show(const rfb::Framebuffer &screen, std::span<const rfb::Rect> damage) {
@@ -86,12 +78,15 @@ void ScreenWindow::key(const wl::Key &key) {
 
 // The first configure comes with the picture on screen, so the window is mapped by the time it
 // asks to be fullscreen, and the compositor places it as an open window that went fullscreen.
-void ScreenWindow::configure(const wl::Configure &) {
+void ScreenWindow::configure(const wl::Configure &configure) {
 	if (asked_fullscreen_ || screen_width_ == 0) {
 		return;
 	}
 	asked_fullscreen_ = true;
-	window_.set_fullscreen(true);
+	// a window the compositor restored fullscreen has nothing to ask
+	if (!configure.fullscreen) {
+		window_.set_fullscreen(true);
+	}
 }
 
 void ScreenWindow::close() {

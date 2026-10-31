@@ -11,8 +11,10 @@ Item {
 	readonly property string path: Quickshell.env("WAYLAND_CANVAS_SOCKET") || ""
 
 	// The compositor's state: outputs (with the overview flag), desktops,
-	// windows, the theme mode and the recording (null, or {path}).
-	property var state: ({outputs: [], desktops: [], windows: [], theme: "dark", recording: null})
+	// windows, the theme mode, the recording (null, or {path}) and the restore
+	// at login ({active}, with `waiting` while one lasts).
+	property var state: ({outputs: [], desktops: [], windows: [], theme: "dark", recording: null,
+		restore: {active: false}})
 
 	// Every event, with its name and params, after the state was updated.
 	signal event(string name, var params)
@@ -140,7 +142,8 @@ Item {
 		"theme": function(current, params) { return {theme: params.mode} },
 		"capture.recording": function(current, params) {
 			return {recording: params.active === true ? {path: params.path || ""} : null}
-		}
+		},
+		"restore": function(current, params) { return {restore: params} }
 	})
 
 	// The whole state object is reassigned: a var property mutated in

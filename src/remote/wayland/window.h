@@ -5,6 +5,7 @@
 #include <span>
 #include <string_view>
 #include <vector>
+#include "remote/wayland/app_session.h"
 #include "remote/wayland/display.h"
 #include "remote/wayland/events.h"
 #include "remote/wayland/layout.h"
@@ -16,6 +17,17 @@
 
 namespace remote::wl {
 
+// What a toplevel is called, given before its first commit, which is when the compositor
+// reads the app id and gives a restore at login its place: its title and app id, and its name
+// in a session of the app (docs/intents/workspace/restore-at-login.md). A window with no
+// session is named in none.
+struct Identity {
+	std::string_view title;
+	std::string_view app_id;
+	AppSession *session = nullptr;
+	std::string_view name;
+};
+
 // An xdg toplevel showing one picture. The window is the size the compositor
 // configures; the picture is drawn at its own density when that is the
 // window's size, else scaled to fit it keeping its shape, with bars of the
@@ -25,7 +37,7 @@ namespace remote::wl {
 // loop and may destroy the window.
 class Window {
 public:
-	Window(Display &display, Role role, WindowEvents &events);
+	Window(Display &display, Role role, WindowEvents &events, const Identity &identity = {});
 	~Window();
 	Window(const Window &) = delete;
 	Window &operator=(const Window &) = delete;
@@ -73,6 +85,8 @@ private:
 	SurfaceRoute surface_route_;
 	SurfaceRoute picture_route_;
 	Picture picture_;
+	// Outlives the toplevel, whose last state the compositor then keeps
+	ToplevelSessionPtr toplevel_session_;
 	XdgSurfacePtr xdg_;
 	ToplevelPtr toplevel_;
 	DecorationPtr decoration_;

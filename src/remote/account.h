@@ -69,9 +69,11 @@ Accounts read_accounts(std::string_view text);
 // The account with `id`; null when there is none.
 const Account *find_account(std::span<const Account> accounts, std::string_view id);
 
-// $XDG_STATE_HOME/wayland-canvas/plugins/canvas.remote/accounts.json, with $HOME/.local/state
-// for $XDG_STATE_HOME when it is unset or not an absolute path; empty when $HOME is no
-// absolute path either.
+// The directory $XDG_STATE_HOME names, $HOME/.local/state when it is unset or not an absolute
+// path; empty when $HOME is no absolute path either.
+std::string state_home();
+
+// $XDG_STATE_HOME/wayland-canvas/plugins/canvas.remote/accounts.json, by state_home's rule.
 std::string accounts_path();
 
 // The host and port `address` names, `default_port` where it names none; null when it is

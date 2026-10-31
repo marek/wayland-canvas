@@ -64,7 +64,7 @@ request; responses come in request order.
 
 | Method | Params | Result |
 |---|---|---|
-| `state` | — | `{"outputs": […], "cursor": …, "desktops": […], "windows": […], "theme": "dark", "recording": null}` |
+| `state` | — | `{"outputs": […], "cursor": …, "desktops": […], "windows": […], "theme": "dark", "recording": null, "restore": {"active": false}}` |
 | `subscribe` | — | `true`; from then on every event goes to this connection |
 | `launcher.toggle` | `output` (optional; default the output under the cursor) | `true` |
 | `overview.toggle` | `output` (optional, as above) | `true`; an error without an output |
@@ -131,6 +131,7 @@ settings of [../input/config-file.md](../input/config-file.md):
 | `desktops` | `id`, `number`, `x`, `y`, `width`, `height` (canvas px) |
 | `windows` | `id` (the session id), `appId`, `entry` (the id of the desktop entry the app id names — the file name without `.desktop` — by the rule in [../apps/desktop-entries.md](../apps/desktop-entries.md), or null when none), `icon` (the icon the window set for itself, [below](#window-icons)), `title`, `desktop` (its desktop's id, or null on free canvas), `minimized`, `focused`, in the order the windows opened. Where a window is on the canvas is the compositor's to act on, not a client's to read ([../shell/app-bar.md](../shell/app-bar.md)) |
 | `recording` | `null`, or `{"path": …}` while a recording runs |
+| `restore` | `{"active": false}`, or while a restore at login lasts `{"active": true, "waiting": ["<app key>", …]}`: the key of each saved app that has a place no window has taken yet, in the order the apps were saved — the desktop entry's id its app id names, else the app id itself ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)). A client that starts an app of its own reads it to learn which windows the login still expects |
 
 ### Events
 
@@ -143,6 +144,7 @@ settings of [../input/config-file.md](../input/config-file.md):
 | `theme` | `mode` | The mode changes, by any client; the shell adopts it — [../shell/theme.md](../shell/theme.md) |
 | `action` | `name`, `args` | A client ran `action.run`; the host runs the named plugin action |
 | `capture.recording` | `active`, `path` | A recording started (the file it writes) or stopped |
+| `restore` | `active`, `waiting`, as in the state | A restore at login starts, a window takes the last place waiting for its app, or the restore ends |
 | `settings` | The settings, as `settings.get` returns them | The effective settings change: the file saved by hand or deleted, or a `settings.set` |
 
 Every event but `action` is told once per frame and carries the state at

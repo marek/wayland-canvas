@@ -1,6 +1,9 @@
 #pragma once
 
 #include <optional>
+#include <string>
+#include <string_view>
+#include <vector>
 
 #include "core/util.h"
 #include "restore/window_places.h"
@@ -12,9 +15,10 @@ class View;
 // (docs/intents/workspace/restore-at-login.md): the apps of the session a
 // login brings back are relaunched, and each window that comes up takes the
 // place of one saved window. The restore lasts until every app it relaunched
-// has its windows back, or, when it relaunched none, every place has its
-// window, or config::restore_wait_ms has passed; the places left are then
-// dropped. With nothing brought back it does nothing.
+// has its windows back and every place a name of the protocol holds is taken,
+// or, when it relaunched none, every place has its window, or
+// config::restore_wait_ms has passed; the places left are then dropped. With
+// nothing brought back it does nothing.
 class WindowRestore {
 public:
 	explicit WindowRestore(Server &server);
@@ -27,6 +31,11 @@ public:
 	void start();
 	// Releases the timer before the display goes.
 	void finish();
+
+	// Whether a restore lasts, and the keys of the saved apps that have a place
+	// no window has taken yet: what the control socket reports.
+	bool active() const { return active_; }
+	std::vector<std::string> waiting() const { return places_.waiting(); }
 
 	// A window's first commit, before it is placed: the place it takes, by the
 	// rules of the matching (docs/intents/workspace/restore-at-login.md), or
@@ -54,6 +63,12 @@ private:
 	// The key an app id goes by in the places: its desktop entry's id, else
 	// the app id itself.
 	std::string key_of(std::string_view app_id) const;
+	// The place `claim` gives `view`, by the rules in the order they apply.
+	std::optional<restore::Place> take_place(
+		View &view, const std::optional<restore::SavedWindow> &named);
+	// Whether a name of the protocol, in a session of an app found by `key`,
+	// holds the state of `window`: its app asks for the window back.
+	bool name_holds(std::string_view key, const restore::SavedWindow &window) const;
 	// The places that hold the restore are taken (WindowPlaces::settled) and
 	// every window that took a place has mapped.
 	bool complete() const;

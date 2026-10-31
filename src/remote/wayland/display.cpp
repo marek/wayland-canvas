@@ -71,6 +71,9 @@ void Display::bind(std::uint32_t name, std::string_view interface, std::uint32_t
 	} else if (interface == xdg_toplevel_icon_manager_v1_interface.name) {
 		icons_.reset(bind_global<xdg_toplevel_icon_manager_v1>(registry, name,
 			xdg_toplevel_icon_manager_v1_interface, version, 1));
+	} else if (interface == xdg_session_manager_v1_interface.name) {
+		sessions_.reset(bind_global<xdg_session_manager_v1>(registry, name,
+			xdg_session_manager_v1_interface, version, 1));
 	}
 }
 
@@ -121,6 +124,7 @@ std::expected<std::unique_ptr<Display>, std::string> Display::connect(DisplayEve
 		.decorations = display->decorations_.get(),
 		.data_devices = display->data_devices_.get(),
 		.icons = display->icons_.get(),
+		.sessions = display->sessions_.get(),
 	};
 	display->seat_ = std::make_unique<Seat>(display->globals_, events);
 	display->clipboard_ = std::make_unique<Clipboard>(display->globals_, events);

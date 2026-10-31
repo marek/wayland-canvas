@@ -5,7 +5,7 @@
 
 namespace restore {
 
-WindowPlaces::WindowPlaces(std::span<const SavedWindow> windows, KeyOf key_of) {
+WindowPlaces::WindowPlaces(std::span<const SavedWindow> windows, KeyOf key_of, NamedState named) {
 	for (std::size_t stack = 0; stack < windows.size(); stack++) {
 		const SavedWindow &window = windows[stack];
 		if (window.app_id.empty()) {
@@ -17,8 +17,13 @@ WindowPlaces::WindowPlaces(std::span<const SavedWindow> windows, KeyOf key_of) {
 			apps_.push_back({.token = apps_.size(), .key = key, .app_id = window.app_id});
 			known = apps_.end() - 1;
 		}
-		waiting_.push_back({known->token, {.window = window, .stack = stack}});
+		waiting_.push_back({.app = known->token, .place = {.window = window, .stack = stack},
+			.named = named(key, window)});
 	}
+}
+
+bool same_state(const SavedWindow &a, const SavedWindow &b) {
+	return a.box == b.box && a.mode == b.mode && a.minimized == b.minimized && a.seat == b.seat;
 }
 
 template <typename Pred>
@@ -49,10 +54,7 @@ std::optional<Place> WindowPlaces::take_named(std::string_view key, const SavedW
 		return std::nullopt;
 	}
 	auto taken = std::ranges::find_if(waiting_, [this, key, &named](const Waiting &waiting) {
-		const SavedWindow &window = waiting.place.window;
-		return apps_[waiting.app].key == key && window.box == named.box
-			&& window.mode == named.mode && window.minimized == named.minimized
-			&& window.seat == named.seat;
+		return apps_[waiting.app].key == key && same_state(waiting.place.window, named);
 	});
 	if (taken == waiting_.end()) {
 		return std::nullopt;
@@ -81,8 +83,21 @@ bool WindowPlaces::settled() const {
 	if (!std::ranges::any_of(apps_, &SavedApp::reopened)) {
 		return waiting_.empty();
 	}
-	return std::ranges::none_of(waiting_,
-		[this](const Waiting &place) { return apps_[place.app].reopened; });
+	return std::ranges::none_of(waiting_, [this](const Waiting &place) {
+		return place.named || apps_[place.app].reopened;
+	});
+}
+
+std::vector<std::string> WindowPlaces::waiting() const {
+	std::vector<std::string> keys;
+	for (const SavedApp &app : apps_) {
+		bool left = std::ranges::any_of(waiting_,
+			[&app](const Waiting &place) { return place.app == app.token; });
+		if (left) {
+			keys.push_back(app.key);
+		}
+	}
+	return keys;
 }
 
 } // namespace restore

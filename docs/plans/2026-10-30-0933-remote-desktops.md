@@ -217,7 +217,8 @@ The test Mac and what the two passes found:
 - [ ] The remote cursor's shape as the pointer's image over a remote window
 - [x] Text on the clipboard both ways while a remote window has the keyboard
 - [x] The password read from the Secret Service through libsecret; a failure said in the state file and in a notification
-- [ ] Restore at login ([2026-10-30-1010-restore-at-login.md](2026-10-30-1010-restore-at-login.md)): an account connected when the session was saved reconnects at login when the Session page's choice reopens it, its windows taking their saved places through xdg-session-management (a session per account, each window named by its remote window)
+- [x] Restore at login ([2026-10-30-1010-restore-at-login.md](2026-10-30-1010-restore-at-login.md)): an account connected when the session was saved reconnects at login when the Session page's choice reopens it, its screen window taking its saved place through xdg-session-management (a session per account); a named place holds the restore until its window comes back
+- [ ] Restore at login for windows one by one: each window named `<bundle id>:<Mac window id>` in its account's session, taking its saved place
 
 ## macOS: the screen as one window
 

@@ -29,6 +29,7 @@ private:
 	void flush_windows();
 	void flush_overview();
 	void flush_recording();
+	void flush_restore();
 
 	Server &server_;
 	IpcServer &ipc_;
@@ -39,4 +40,6 @@ private:
 	bool windows_told_ = false; // false while no subscriber has heard a list
 	// The file the recording last told writes: a stop names it too.
 	std::string recording_path_;
+	// The restore as last told: a change that leaves it as it was is no event.
+	std::string told_restore_;
 };

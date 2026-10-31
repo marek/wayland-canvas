@@ -410,6 +410,19 @@ function runsAs(cmdline) {
 	return name.slice(name.lastIndexOf("/") + 1) === program
 }
 
+// The accounts whose windows a restore at login waits for, in file order. `waiting` is the
+// compositor's list of app keys with a place left; an account's windows are the keys
+// `<program>.<id>` and `<program>.<id>.<more>`, and an id holds no dot, so one account's id is
+// never the start of another's.
+function accountsWaitedFor(waiting, accounts) {
+	return accounts.filter(function(account) {
+		var key = program + "." + account.id
+		return waiting.some(function(app) {
+			return app === key || app.indexOf(key + ".") === 0
+		})
+	})
+}
+
 function phaseLabel(phase) {
 	switch (phase) {
 	case "connecting": return "Connecting"

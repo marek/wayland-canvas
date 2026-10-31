@@ -110,6 +110,22 @@ anywhere a plugin action runs, a chord in `[actions]` among them
 | Connection | A Mac is reached through one SSH connection, with the user's own keys and config and never a question asked, that carries the way to Screen Sharing and the commands the session runs; an account set to connect directly reaches Screen Sharing on its own and keeps Remote Login for the commands where it answers |
 | Quiet ends | Disconnect and closing the screen's window end a session without a notification: the row says it was disconnected, or that the window was closed |
 | Nothing left behind | However a session ends, the SSH connection and every command on it end with it |
+| At login | A session reconnects when the restore at login waits for its window: the shell connects it once, as Connect does ([At login](#at-login)) |
+
+### At login
+
+A login that brings the session back
+([../workspace/restore-at-login.md](../workspace/restore-at-login.md)) brings
+back what a remote session had on the canvas too, though no desktop entry can
+reopen one:
+
+| Subject | Rule |
+|---|---|
+| Reconnect | While a restore lasts and the compositor's state says it waits for a window of an account (an app key `wayland-canvas-remote.<account id>`, or one that begins with it and a dot), `canvas.remote` connects that account, once, when it exists and is not connected. It does so from the shell's start, whether or not the settings window is open; a shell that starts or reloads after the restore ended connects nothing |
+| Choice | Only what the Session page's choice reopens reconnects: with `off`, or a login that reopens no windows, no restore waits and nothing connects |
+| Session | Each account has one session of xdg-session-management-v1, whose id the program keeps in `$XDG_STATE_HOME/wayland-canvas-remote/<account id>.session` (`~/.local/state` when it is unset or not absolute): made at the account's first connect, asked for at every connect after |
+| Names | Each window is named in its account's session, so a restore places it: the screen as one window is `screen`, and a window one by one is `<bundle id>:<Mac window id>` (an app with no bundle id: its slug, as in its app id) |
+| Place | A window that takes its saved place is placed as any restored window is ([../workspace/restore-at-login.md](../workspace/restore-at-login.md)); a connection that fails or comes after the restore's wait leaves its windows to open as new windows |
 
 ### Windows one by one
 

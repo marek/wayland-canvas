@@ -35,6 +35,14 @@ struct SavedApp {
 	bool reopened = false;
 };
 
+// Whether two saved windows are in the state a name of the protocol holds: the
+// box, mode, minimized and seat. The title and the focus are no name's.
+bool same_state(const SavedWindow &a, const SavedWindow &b);
+
+// Whether the window `named` is the state a name of the protocol holds for an
+// app whose windows are found by `key`.
+using NamedState = std::function_ref<bool(std::string_view key, const SavedWindow &window)>;
+
 // The places a restore at login keeps for the windows that have not come back
 // yet (docs/intents/workspace/restore-at-login.md), and the rules that give a
 // window its place: its app's next place by the launch trace, else a place of
@@ -47,9 +55,10 @@ public:
 
 	WindowPlaces() = default;
 	// The places of `windows`, topmost first, grouped into apps by `key_of` in
-	// the order the apps first appear. A window with no app id has no place:
-	// nothing could match it.
-	WindowPlaces(std::span<const SavedWindow> windows, KeyOf key_of);
+	// the order the apps first appear; a place is named when `named` says a
+	// name of the protocol holds its state. A window with no app id has no
+	// place: nothing could match it.
+	WindowPlaces(std::span<const SavedWindow> windows, KeyOf key_of, NamedState named);
 
 	const std::vector<SavedApp> &apps() const { return apps_; }
 
@@ -76,13 +85,19 @@ public:
 	std::size_t size() const { return waiting_.size(); }
 	// Every place of the apps the restore started has its window; the places
 	// of the others do not hold the restore, since nothing says when their
-	// windows come. With no app started, every place left holds it.
+	// windows come, unless a name of the protocol holds one: its app has asked
+	// for the window back. With no app started, every place left holds it.
 	bool settled() const;
+	// The keys of the apps that have a place left, in the order the apps were
+	// saved.
+	std::vector<std::string> waiting() const;
 
 private:
 	struct Waiting {
 		RestoreToken app;
 		Place place;
+		// A name of the protocol holds the place's state.
+		bool named = false;
 	};
 
 	// The place of the first of `waiting_` that `of_app` holds true for, its

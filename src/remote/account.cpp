@@ -227,7 +227,8 @@ bool valid_ipv6(std::string_view host) {
 	return inet_pton(AF_INET6, literal.c_str(), &parsed) == 1;
 }
 
-// The directory `$XDG_STATE_HOME` names when it is absolute, else $HOME/.local/state.
+} // namespace
+
 std::string state_home() {
 	if (const char *xdg = std::getenv("XDG_STATE_HOME"); xdg != nullptr && xdg[0] == '/') {
 		return xdg;
@@ -237,8 +238,6 @@ std::string state_home() {
 	}
 	return {};
 }
-
-} // namespace
 
 bool valid_id(std::string_view id) {
 	return !id.empty() && id.size() <= max_id_length && std::ranges::all_of(id, [](char c) {

@@ -16,9 +16,10 @@ enum class Change : std::size_t {
 	settings,
 	theme,
 	recording,
+	restore, // a restore at login started, ended or took a place
 };
 
-inline constexpr std::size_t change_kinds = static_cast<std::size_t>(Change::recording) + 1;
+inline constexpr std::size_t change_kinds = static_cast<std::size_t>(Change::restore) + 1;
 
 class Changes {
 public:

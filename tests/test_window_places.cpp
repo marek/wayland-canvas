@@ -2,8 +2,8 @@
 // grouped into apps, and the matching of a window to its place by the app's
 // own name for it, then by the launch trace, then by the app id, a matching
 // title first, each place taken once, a failed app's places dropped, the end
-// dropping the rest, and when the places left no longer hold a restore. Run
-// via `meson test` (test 'window-places').
+// dropping the rest, when the places left no longer hold a restore, and which
+// apps still wait for a window. Run via `meson test` (test 'window-places').
 
 #include <optional>
 #include <string>
@@ -52,13 +52,18 @@ std::vector<SavedWindow> saved() {
 	};
 }
 
+// The protocol's names hold no place's state, unless a test says one does.
+bool none_named(std::string_view, const SavedWindow &) {
+	return false;
+}
+
 int x_of(const std::optional<Place> &place) {
 	return place.has_value() ? place->window.box.x : -1;
 }
 
 void test_apps() {
 	std::vector<SavedWindow> windows = saved();
-	WindowPlaces places(windows, key_of);
+	WindowPlaces places(windows, key_of, none_named);
 	check(places.size() == 5, "every saved window with an app id has a place");
 	const std::vector<restore::SavedApp> &apps = places.apps();
 	check(apps.size() == 2, "the apps are the keys: firefox and foot; no window of no app id");
@@ -78,7 +83,7 @@ void test_apps() {
 
 void test_trace_first() {
 	std::vector<SavedWindow> windows = saved();
-	WindowPlaces places(windows, key_of);
+	WindowPlaces places(windows, key_of, none_named);
 	const std::size_t foot = places.apps()[1].token;
 	// A traced window takes its app's place whatever its own app id is.
 	std::optional<Place> place = places.take_traced(foot, "something else");
@@ -96,7 +101,7 @@ void test_trace_first() {
 
 void test_by_app_id() {
 	std::vector<SavedWindow> windows = saved();
-	WindowPlaces places(windows, key_of);
+	WindowPlaces places(windows, key_of, none_named);
 	std::optional<Place> place = places.take_by_key("foot", "logs");
 	check(x_of(place) == 3, "a window of a waiting app id takes the place with its title");
 	place = places.take_by_key("foot", "no such title");
@@ -114,7 +119,7 @@ void test_by_app_id() {
 
 void test_trace_does_not_take_other_apps() {
 	std::vector<SavedWindow> windows = saved();
-	WindowPlaces places(windows, key_of);
+	WindowPlaces places(windows, key_of, none_named);
 	const std::size_t firefox = places.apps()[0].token;
 	check(x_of(places.take_traced(firefox, "build")) == 0,
 		"a title that only another app saved gives nothing of that app");
@@ -124,7 +129,7 @@ void test_trace_does_not_take_other_apps() {
 
 void test_drop_and_end() {
 	std::vector<SavedWindow> windows = saved();
-	WindowPlaces places(windows, key_of);
+	WindowPlaces places(windows, key_of, none_named);
 	places.drop(places.apps()[1].token);
 	check(places.size() == 2, "a failed app's places are dropped");
 	check(!places.take_by_key("foot", "build").has_value(),
@@ -141,7 +146,7 @@ void test_drop_and_end() {
 void test_by_name() {
 	std::vector<SavedWindow> windows = saved();
 	windows[4].mode = WindowMode::maximized;
-	WindowPlaces places(windows, key_of);
+	WindowPlaces places(windows, key_of, none_named);
 	SavedWindow named = window("foot", "other title", 4);
 	check(!places.take_named("foot", named).has_value(),
 		"a state no place of the app holds takes none (mode differs)");
@@ -176,7 +181,7 @@ std::vector<SavedWindow> saved_with_unreopened() {
 
 void test_settled() {
 	std::vector<SavedWindow> windows = saved_with_unreopened();
-	WindowPlaces nothing_reopened(windows, key_of);
+	WindowPlaces nothing_reopened(windows, key_of, none_named);
 	check(nothing_reopened.size() == 4, "the window with no app id has no place");
 	check(!nothing_reopened.settled(), "with no app reopened every place left holds the restore");
 	nothing_reopened.take_by_key("calc", "sum");
@@ -186,7 +191,7 @@ void test_settled() {
 	nothing_reopened.take_by_key("foot", "build");
 	check(nothing_reopened.settled(), "none left, none holds it");
 
-	WindowPlaces places(windows, key_of);
+	WindowPlaces places(windows, key_of, none_named);
 	for (const restore::SavedApp &app : places.apps()) {
 		if (app.key == "firefox" || app.key == "foot") {
 			places.mark_reopened(app.token);
@@ -203,9 +208,56 @@ void test_settled() {
 		"the places of gimp and the autostarted app are still there until the restore ends");
 	check(x_of(places.take_by_key("gimp", "image")) == 1, "and still taken by a window");
 
-	WindowPlaces failed(windows, key_of);
+	WindowPlaces failed(windows, key_of, none_named);
 	failed.drop(failed.apps()[0].token);
 	check(!failed.settled(), "an app that failed to start is not reopened: the others' places hold");
+}
+
+// A place whose state a name of the protocol holds keeps the restore waiting
+// though its app was not reopened: the app asks for the window back.
+void test_named_places_hold_the_restore() {
+	std::vector<SavedWindow> windows = saved_with_unreopened();
+	auto gimp_named = [](std::string_view key, const SavedWindow &window) {
+		return key == "gimp" && window.box.x == 1;
+	};
+	WindowPlaces places(windows, key_of, gimp_named);
+	for (const restore::SavedApp &app : places.apps()) {
+		if (app.key == "firefox" || app.key == "foot") {
+			places.mark_reopened(app.token);
+		}
+	}
+	places.take_by_key("firefox", "mail");
+	places.take_by_key("foot", "build");
+	check(!places.settled(), "gimp's window is asked back by name: it holds the restore");
+	check(x_of(places.take_named("gimp", window("gimp", "", 1))) == 1, "and comes by that name");
+	check(places.settled(), "then every place that held the restore is taken");
+
+	WindowPlaces nothing_reopened(windows, key_of, gimp_named);
+	nothing_reopened.take_by_key("firefox", "mail");
+	nothing_reopened.take_by_key("foot", "build");
+	nothing_reopened.take_by_key("calc", "sum");
+	check(!nothing_reopened.settled(), "with no app reopened every place left holds it, a named one too");
+}
+
+// The apps with a place left, in the order they were saved: what a client that
+// starts an app of its own reads to know whether a window of it is expected.
+void test_waiting() {
+	std::vector<SavedWindow> windows = saved();
+	WindowPlaces places(windows, key_of, none_named);
+	check((places.waiting() == std::vector<std::string>{"firefox", "foot"}),
+		"every app with a place, in the order the apps were saved");
+	places.take_by_key("foot", "build");
+	check((places.waiting() == std::vector<std::string>{"firefox", "foot"}), "an app with places left still waits");
+	places.take_by_key("foot", "build");
+	places.take_by_key("foot", "logs");
+	check((places.waiting() == std::vector<std::string>{"firefox"}), "an app with its last place taken waits no more");
+	places.drop(places.apps()[0].token);
+	check(places.waiting().empty(), "a failed app's dropped places wait for nothing");
+	WindowPlaces nobody;
+	check(nobody.waiting().empty(), "no places, nothing waited for");
+	WindowPlaces ended(windows, key_of, none_named);
+	ended.clear();
+	check(ended.waiting().empty(), "the end drops every place");
 }
 
 } // namespace
@@ -218,5 +270,7 @@ int main() {
 	test_drop_and_end();
 	test_by_name();
 	test_settled();
+	test_named_places_hold_the_restore();
+	test_waiting();
 	return unit::summary();
 }
