@@ -1276,6 +1276,8 @@ if runnable.length() > 0
 	connect_redirect = shared_library(
 		'canvas-connect-redirect',
 		'tests/scenarios/remote-standins/connect_redirect.c',
+		# preloaded into programs built without sanitizers, so it carries none
+		override_options: ['b_sanitize=none'],
 	)
 	scenario_env.set('CANVAS_CONNECT_REDIRECT_SO', connect_redirect.full_path())
 	if standins_py != ''
