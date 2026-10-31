@@ -19,8 +19,6 @@ namespace bar {
 
 namespace {
 
-constexpr int power_panel = 310;
-
 // The switch's centre from the card's right edge: the card's padding, the row's inset, half the
 // switch.
 constexpr int power_row_inset = 8;

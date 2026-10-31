@@ -169,7 +169,7 @@ inline constexpr int weather_panel = 320;
 
 inline constexpr int bluetooth_panel = 300;
 
-inline constexpr int power_panel = 260;
+inline constexpr int power_panel = 310;
 
 inline constexpr int brightness_panel = 240;
 
