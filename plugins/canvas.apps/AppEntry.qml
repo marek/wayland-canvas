@@ -5,12 +5,19 @@ import WaylandCanvas.Ui
 // desktop entry's (the app id's first letter when neither gives one) with a
 // dot per window up to two, dimmed while all its windows are minimized and
 // accented while it holds the focus. A click goes to its window, or unfolds
-// the list of them when it has several (docs/intents/shell/app-bar.md).
+// the list of them when it has several (docs/intents/shell/app-bar.md). The
+// entry lives as long as its app and reads the app by key, so a title that
+// changes changes what it shows and nothing else.
 Item {
 	id: root
 
-	property var app: null // the grouped entry: key, appId, name, icon, windows
+	required property string key // the app's key, its row in the bar's model
 	property var surface: null // the app bar surface, which acts on clicks
+
+	// The grouped entry as the bar's list reads now: key, appId, name, icon,
+	// windows. Null in the moment between the app's last window closing and
+	// the entry going.
+	readonly property var app: surface != null ? surface.appFor(key) : null
 
 	// The strip lays the entry out; the square is its.
 	width: surface != null ? surface.squareSize : 0
@@ -86,11 +93,10 @@ Item {
 		id: mouse
 		anchors.fill: parent
 		hoverEnabled: true
-		onEntered: if (root.surface != null && root.app != null) {
-			root.surface.hoveredKey = root.app.key
+		onEntered: if (root.surface != null) {
+			root.surface.hoveredKey = root.key
 		}
-		onExited: if (root.surface != null && root.app != null
-				&& root.surface.hoveredKey === root.app.key) {
+		onExited: if (root.surface != null && root.surface.hoveredKey === root.key) {
 			root.surface.hoveredKey = ""
 		}
 		onClicked: if (root.surface != null && root.app != null) {

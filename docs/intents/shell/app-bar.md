@@ -24,6 +24,14 @@ anything, and the user can turn it off.
   (`canvas.apps`, [plugins.md](plugins.md)), holding entries the way
   `canvas.bar` holds widgets: the same UI kit, the same theme, the same
   live config.
+- **An entry keeps its hover and its click while the windows' titles
+  change, however often.** A terminal's spinner retitles its window about
+  twenty times a second, and every retitle is a new window list. An
+  entry, and a row of an app's window list, lives from the app's (or the
+  window's) opening to its closing and is updated in place, so the
+  pointer's hover and a press that is still held stay on the one entry
+  from the press to the release. Rebuilding the entries on every list
+  would lose the click and send the hover to another entry.
 - **Opposite the toolbar by default**, so the two do not fight for an
   edge: the toolbar's default is the right, the app bar's the left. On one
   edge they share a strip rather than overlapping, the apps last, because
@@ -45,11 +53,11 @@ anything, and the user can turn it off.
 | Below it | In the overview, the compositor's shelf and help line stay clear of a bottom app bar, as of a bottom toolbar ([../canvas/overview.md](../canvas/overview.md)) |
 | When | Slides in as that screen enters the overview and out as it leaves, each screen on its own, exactly as the toolbar does |
 | Off | `appbar.enabled` false: no surface on any screen |
-| Entries | One per open app, in the order the apps' first windows opened; the app's icon from its first window's own icon when that window set one, else from the desktop entry the window list names for it, and its name from that entry, else the app id as its name and the app id's first letter in the icon's place. A dot under the mark, a second one for an app holding more than one window; the focused app's mark takes the accent, a wholly minimized app's is dimmed |
-| Hovering | The app's name beside the entry, toward the screen's centre, as a toolbar button's label |
-| Click | One window: the view goes straight there. Several: the entry unfolds them (below) |
+| Entries | One per open app, in the order the apps' first windows opened; the app's icon from its first window's own icon when that window set one, else from the desktop entry the window list names for it, and its name from that entry, else the app id as its name and the app id's first letter in the icon's place. A dot under the mark, a second one for an app holding more than one window; the focused app's mark takes the accent, a wholly minimized app's is dimmed. An app opening or closing adds or removes its own entry only; a window's title changing changes none |
+| Hovering | The app's name beside the entry, toward the screen's centre, as a toolbar button's label; it stays at the entry the pointer rests on whatever changes in the window list |
+| Click | One window: the view goes straight there. Several: the entry unfolds them (below). A press and its release on one entry are a click however long apart and however often the windows' titles change between them |
 | Going to a window | The compositor focuses it and moves the view — to its desktop at that desktop's scale, else to a view centred on the window — leaving the overview as a shelf click does |
-| Windows of an app | A card beside the entry, one margin from the strip toward the screen's centre and kept on screen: a row per window with its title, the focused one marked, a minimized one saying so. A click on a row goes to that window; a second click of the entry, a click outside it, or leaving the overview folds the card |
+| Windows of an app | A card beside the entry, one margin from the strip toward the screen's centre and kept on screen: a row per window with its title, the focused one marked, a minimized one saying so. A row stays while its window does, and a title changing changes its text only. A click on a row goes to that window; a second click of the entry, a click outside it, or leaving the overview folds the card |
 | Minimized | An app whose windows are all minimized is still listed, marked as minimized; a click restores the window it goes to |
 | Shared edge | `appbar.position` equal to `toolbar.position`: one strip holds the toolbar's buttons first, then a separator — a short hairline across the strip, in the panel's border colour — then the apps. The strip stays centred on its edge as one unit, and whatever opens from a toolbar button opens toward the screen's centre as before |
 

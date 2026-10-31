@@ -120,13 +120,52 @@ EdgeStrip {
 		return -1
 	}
 
+	// The entries' model: the apps' keys, brought to the list's order row by
+	// row on every change, so an entry lives as long as its app and reads the
+	// rest of it by key.
+	ListModel {
+		id: appKeys
+		Component.onCompleted: root.syncApps()
+	}
+
+	onAppsChanged: syncApps()
+
+	function syncApps() {
+		syncKeys(appKeys, apps.map(function(app) { return app.key }))
+	}
+
+	// Brings the rows of `model` to `keys` in place: a key in both keeps its
+	// row, moved when out of order; a key that left loses its row and one
+	// that arrived gets one. A reset would destroy the items the pointer is
+	// on.
+	function syncKeys(model, keys) {
+		for (var i = model.count - 1; i >= 0; i--) {
+			if (keys.indexOf(model.get(i).key) < 0) {
+				model.remove(i)
+			}
+		}
+		for (var at = 0; at < keys.length; at++) {
+			if (at < model.count && model.get(at).key === keys[at]) {
+				continue
+			}
+			var from = -1
+			for (var row = at + 1; row < model.count && from < 0; row++) {
+				if (model.get(row).key === keys[at]) {
+					from = row
+				}
+			}
+			if (from < 0) {
+				model.insert(at, {key: keys[at]})
+			} else {
+				model.move(from, at, 1)
+			}
+		}
+	}
+
 	Repeater {
-		model: root.apps
+		model: appKeys
 
 		AppEntry {
-			required property var modelData
-
-			app: modelData
 			surface: root
 		}
 	}
@@ -134,6 +173,8 @@ EdgeStrip {
 	// An app's windows, listed beside its entry: one row per window, the
 	// focused one marked. A click goes to that window.
 	flyouts: Rectangle {
+		id: flyout
+
 		readonly property var app: root.appFor(root.flyoutKey)
 		readonly property var box: root.squareBox(root.indexOfKey(root.flyoutKey))
 		readonly property var spot: box != null
@@ -150,6 +191,25 @@ EdgeStrip {
 		x: spot.x
 		y: spot.y
 
+		// The rows' model: the ids of the app's windows, kept like the
+		// entries' keys, so a row lives as long as its window.
+		ListModel {
+			id: windowIds
+		}
+
+		onAppChanged: root.syncKeys(windowIds, app != null
+			? app.windows.map(function(w) { return w.id }) : [])
+
+		function windowFor(id) {
+			var windows = app != null ? app.windows : []
+			for (var i = 0; i < windows.length; i++) {
+				if (windows[i].id === id) {
+					return windows[i]
+				}
+			}
+			return null
+		}
+
 		// Swallow the card's own padding: only a click truly outside folds.
 		MouseArea {
 			anchors.fill: parent
@@ -162,22 +222,25 @@ EdgeStrip {
 			spacing: 2
 
 			Repeater {
-				model: parent.parent.app != null ? parent.parent.app.windows : []
+				model: windowIds
 
 				PanelRow {
-					required property var modelData
-					label: modelData.title !== "" ? modelData.title
-						: (modelData.appId !== "" ? modelData.appId : "A window")
-					marked: modelData.focused === true
-					detail: modelData.minimized === true ? "Minimized" : ""
-					onClicked: root.goToWindow(modelData.id)
+					required property int key
+					readonly property var win: flyout.windowFor(key)
+
+					label: win == null ? ""
+						: (win.title !== "" ? win.title
+							: (win.appId !== "" ? win.appId : "A window"))
+					marked: win != null && win.focused === true
+					detail: win != null && win.minimized === true ? "Minimized" : ""
+					onClicked: root.goToWindow(key)
 				}
 			}
 		}
 	}
 
 	// The entry the pointer is over, and the one whose window list is open,
-	// both by key: the list is rebuilt on every state change, so no entry
+	// both by key: the list is recomputed on every state change, so no app
 	// object is held across one.
 	property string hoveredKey: ""
 	property string flyoutKey: ""
