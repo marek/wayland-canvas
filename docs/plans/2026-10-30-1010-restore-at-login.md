@@ -208,7 +208,7 @@ Each is written whole to a temporary file and renamed through `fs::` in
 - [x] Scenario: a headless run without the option leaves the files untouched
 - [x] Scenario: a restored fullscreen window whose first buffer comes only after the restore's wait has lapsed still gets its desktop
 - [ ] On a real login: log out with apps open on several desktops, log back in, everything where it was, at 2x; and a nested run leaving the state files untouched (the user)
-- [ ] Warning-free build, every suite green, `tools/check.sh` clean
+- [x] Warning-free build, every suite green, `tools/check.sh` clean
 
 ## Review findings
 

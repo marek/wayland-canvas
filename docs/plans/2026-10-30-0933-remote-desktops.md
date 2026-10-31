@@ -285,7 +285,7 @@ it. Each box keeps RFB 3.8 working where the revision is refused.
 - [x] Scenario: a shell reload with a session connected leaves it connected, and its row says so
 - [x] Sanitizers over the session program: the buffers handed between the RFB decoders and the Wayland side
 - [ ] On screen with a real Mac, nested and on the TTY: both ways of showing it, typing, scrolling, menus and the clipboard, at 2x (the user)
-- [ ] Warning-free build, every suite green, `tools/check.sh` clean
+- [x] Warning-free build, every suite green, `tools/check.sh` clean
 
 ## Found along the way
 
