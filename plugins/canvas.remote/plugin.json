@@ -3,13 +3,21 @@
 	"name": "Remote",
 	"version": "1.0.0",
 	"apiVersion": 1,
-	"description": "The Remote page of the settings window: the remote desktop accounts, their passwords in the keyring, Connect, Disconnect and Test, the connect action, and the reconnect at login",
+	"description": "Remote desktops: the overview toolbar's Remote desktops button and the panel it opens, the remote desktop accounts, their passwords in the keyring, Connect, Disconnect and Test, the connect action, and the reconnect at login",
 	"contributes": {
-		"settingsPages": [
+		"toolbarButtons": [
 			{
 				"id": "remote",
-				"entry": "RemotePage.qml",
-				"label": "Remote"
+				"icon": "\uf108",
+				"label": "Remote desktops",
+				"panel": "remote",
+				"order": 5
+			}
+		],
+		"panels": [
+			{
+				"id": "remote",
+				"entry": "RemotePanel.qml"
 			}
 		],
 		"surfaces": [

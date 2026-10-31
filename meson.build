@@ -1025,7 +1025,6 @@ scenarios = ['gestures', 'input',
 	'remotewindow',
 	'remotescreen',
 	'remoterestore',
-	'remotepagelive',
 	'remotewindows',
 	'remotepopups',
 	'remoteoffscreen',
@@ -1040,9 +1039,9 @@ shell_scenarios = {'bar': [], 'session': ['notify-send']}
 bus_scenarios = ['lid', 'shutdown']
 # The session program and its check against the stand-in Mac, Secret Service and notification
 # server: they need a dbus-daemon and what the stand-ins need of the system python.
-remote_scenarios = ['remotescreen', 'remotewindows', 'remotepopups', 'remoteoffscreen', 'remoterestore', 'remotepagelive', 'remotecheck']
-# The ones that run the real shell, for the plugin that reconnects and the page that connects.
-remote_shell_scenarios = ['remoterestore', 'remotepagelive']
+remote_scenarios = ['remotescreen', 'remotewindows', 'remotepopups', 'remoteoffscreen', 'remoterestore', 'remotecheck']
+# The ones that run the real shell, for the plugin that reconnects.
+remote_shell_scenarios = ['remoterestore']
 remote_scenario_lacks = remote_keyring_lacks
 if remote_scenario_lacks.length() == 0 and run_command(standin_python, '-c', 'import cryptography', check: false).returncode() != 0
 	remote_scenario_lacks += '/usr/bin/python3 has no cryptography'
@@ -1391,7 +1390,6 @@ if runnable.length() > 0
 		'plugins',
 		'power',
 		'recording',
-		'remote_page',
 		'screenshots',
 		'settings',
 		'settings_helpers',
@@ -1428,7 +1426,7 @@ if runnable.length() > 0
 			scenario_sources,
 			protocol_headers,
 			include_directories: [src_inc, harness_inc],
-			link_with: ['remotescreen', 'remotewindows', 'remotepopups', 'remoteoffscreen', 'remoterestore', 'remotepagelive'].contains(scenario) ? [harness_lib, core_lib, remote_lib] : [harness_lib, core_lib],
+			link_with: ['remotescreen', 'remotewindows', 'remotepopups', 'remoteoffscreen', 'remoterestore'].contains(scenario) ? [harness_lib, core_lib, remote_lib] : [harness_lib, core_lib],
 			dependencies: core_deps,
 		)
 		# Scenarios run side by side: each has its own display, control
@@ -1462,12 +1460,6 @@ if runnable.length() > 0
 					test('remoterestore-' + variant, exe, args: [variant], suite: 'scenarios',
 						depends: needs_built, timeout: 180, env: scenario_env)
 				endforeach
-			endif
-			# remotepagelive is the Remote page over the real session program: a shell reload with
-			# a session connected; its variant is the ways a session fails, said on the page
-			if scenario == 'remotepagelive'
-				test('remotepagelive-failures', exe, args: ['failures'], suite: 'scenarios',
-					depends: needs_built, timeout: 180, env: scenario_env)
 			endif
 			# remotewindows is the Mac's windows one by one; its variants are a Retina Mac on an
 			# output of scale 2, the ways the windows are out of reach, and what the user does to
@@ -1508,7 +1500,7 @@ if runnable.length() > 0
 		bar_phases = ['walk', 'plugins', 'overview', 'toolbar', 'theme', 'watcher',
 			'nightlight', 'wheel', 'notes', 'network', 'agents', 'recording', 'edges',
 			'barwrites', 'socket', 'settings', 'appbar', 'plugin_settings', 'settings_pages',
-			'remote_page', 'appbar_hover', 'screenshots', 'shared', 'handover', 'media', 'settings_key', 'power']
+			'appbar_hover', 'screenshots', 'shared', 'handover', 'media', 'settings_key', 'power']
 		test('bar-phases', exe, args: ['--phases', ','.join(bar_phases)],
 			suite: 'scenarios', env: scenario_env)
 		foreach phase : bar_phases

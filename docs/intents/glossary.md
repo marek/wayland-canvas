@@ -32,7 +32,7 @@ and a narrower one here, the narrower one is given.
 | **Caption buttons** | Minimize, maximize/restore, close, in the title bar |
 | **Launcher** | The Start-style app panel opened by a tap of Super or Super+Space ([apps/launcher.md](apps/launcher.md)) |
 | **Desktop entry** | An XDG `.desktop` file; the standard unit of the app list ([apps/desktop-entries.md](apps/desktop-entries.md)) |
-| **Remote desktop account** | A remote machine and the user to log in as, kept on the settings window's Remote page ([apps/remote-desktops.md](apps/remote-desktops.md)) |
+| **Remote desktop account** | A remote machine and the user to log in as, kept in the Remote desktops panel the overview toolbar opens ([apps/remote-desktops.md](apps/remote-desktops.md)) |
 | **Remote session** | One connected account, run by `wayland-canvas-remote`: a Wayland client whose windows are the machine's. Not the login session ([workspace/session-services.md](workspace/session-services.md)) |
 | **One by one, one screen** | The two ways a remote session shows a machine: each remote window as a window of its own, or the machine's screen as one window ([apps/remote-desktops.md](apps/remote-desktops.md)) |
 | **Restore at login** | A login bringing back the desktops, the views, the apps and their windows a session ended with or saved ([workspace/restore-at-login.md](workspace/restore-at-login.md)). Not the restore of a minimized window |

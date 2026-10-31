@@ -7,14 +7,14 @@ namespace bar {
 
 namespace {
 
-// The window's tabs with the fixtures in: the eight of the card as it opens (Shortcuts to Input,
-// Remote, Plugins) and the fixtures' three pages. The pages follow their `order`, then their global
-// name (docs/intents/shell/settings.md): Other (order -1), Fixture (0, canvas.pages/page), Remote
-// (0, canvas.remote/remote), Unmade (1), then Plugins.
+// The window's tabs with the fixtures in: the seven of the card as it opens (Shortcuts to Input,
+// Plugins) and the fixtures' three pages. The pages follow their `order`, then their global name
+// (docs/intents/shell/settings.md): Other (order -1), Fixture (0, canvas.pages/page), Unmade (1),
+// then Plugins.
 constexpr int pages_tabs = settings_tabs + 3;
 constexpr int pages_other_tab = settings_input_tab + 1;
 constexpr int pages_tab = pages_other_tab + 1;
-constexpr int pages_unmade_tab = pages_tab + 2;
+constexpr int pages_unmade_tab = pages_tab + 1;
 constexpr int pages_plugins_tab = pages_unmade_tab + 1;
 static_assert(pages_plugins_tab == pages_tabs - 1);
 
@@ -515,8 +515,8 @@ std::vector<harness::Step> settings_pages_steps() {
 			if (s != nullptr) {
 				cairo_surface_destroy(s);
 			}
-			check(chosen == pages_plugins_tab, std::format("Plugins is the last tab, after the pages' "
-				"and Remote's, place {}: the skipped plugins' pages added no tab", pages_plugins_tab));
+			check(chosen == pages_plugins_tab, std::format("Plugins is the last tab, after the pages', "
+				"place {}: the skipped plugins' pages added no tab", pages_plugins_tab));
 			check(on, "the Plugins page shows the notification plugin's declared switch");
 			tap(KEY_ESC); // the settings panel closes; the overview stays
 			return after(600);

@@ -211,7 +211,7 @@ and `menu` is dropped when the plugins load.
 | `canvas.apps` | The app bar surface, one per output: every open app, and the jump to its window ([app-bar.md](app-bar.md)) |
 | `canvas.notes` | Sticky notes: a toolbar button with a colour menu, and the notes |
 | `canvas.settings` | The settings window: the gear toolbar button, its panel and the `toggle` action Super+I runs ([settings.md](settings.md)) |
-| `canvas.remote` | The Remote page of the settings window: the remote desktop accounts, their passwords in the keyring, Connect, Disconnect and Test, the `connect` action that takes an account's id, and the reconnect at login ([../apps/remote-desktops.md](../apps/remote-desktops.md)) |
+| `canvas.remote` | Remote desktops: its button on the overview toolbar and the panel it opens, the remote desktop accounts, their passwords in the keyring, Connect, Disconnect and Test, the `connect` action that takes an account's id, and the reconnect at login ([../apps/remote-desktops.md](../apps/remote-desktops.md)) |
 | `canvas.notifications` | The notification server: the popups, the bell widget with its history panel, and the dismiss and silence actions ([notifications.md](notifications.md)) |
 | `canvas.polkit` | The password dialog an app asking for admin rights gets ([password-dialog.md](password-dialog.md)) |
 | `canvas.lock` | The lock screen: the locker over every output and the `lock` action every trigger runs ([lock.md](lock.md)) |

@@ -3,7 +3,7 @@ import WaylandCanvas.Ui
 import "."
 import "accounts.js" as Accounts
 
-// The settings window's Remote page (docs/intents/apps/remote-desktops.md): the accounts
+// The Remote desktops panel's page (docs/intents/apps/remote-desktops.md): the accounts
 // as a list with their sessions' state, and a form to add, edit, remove and test one.
 // The accounts are accounts.json in the plugin's storage, the passwords the keyring's,
 // and a session is a `wayland-canvas-remote` process this page only starts and stops.

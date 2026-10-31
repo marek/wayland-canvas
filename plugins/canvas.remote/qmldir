@@ -10,4 +10,5 @@ FormChoice FormChoice.qml
 FormField FormField.qml
 FormSwitch FormSwitch.qml
 Keyring Keyring.qml
+RemotePage RemotePage.qml
 RemoteSession RemoteSession.qml

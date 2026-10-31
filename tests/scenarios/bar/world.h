@@ -710,18 +710,17 @@ inline constexpr int settings_footer = 2 * settings_detail + 2; // the two file 
 inline constexpr int settings_switch_w = 38; // PanelSwitch's width
 
 // Shortcuts, Gestures, Session, Toolbar, Bar, Input, then one tab per page a
-// plugin contributes, then Plugins while any plugin declares settings
-// (docs/intents/shell/plugins.md): canvas.remote contributes Remote, and
+// plugin contributes (no built-in plugin contributes one), then Plugins while
+// any plugin declares settings (docs/intents/shell/plugins.md):
 // canvas.notifications is the built-in plugin that declares settings.
-inline constexpr int settings_tabs = 8;
+inline constexpr int settings_tabs = 7;
 
 inline constexpr int settings_panel = settings_panel_width(settings_tabs);
 
 // The tabs' places in that row.
 inline constexpr int settings_session_tab = 2;
 inline constexpr int settings_input_tab = 5;
-inline constexpr int settings_remote_tab = 6;
-inline constexpr int settings_plugins_tab = 7;
+inline constexpr int settings_plugins_tab = 6;
 
 inline constexpr int settings_tabs_h = settings_row;
 
@@ -928,7 +927,6 @@ std::vector<harness::Step> settings_steps();
 std::vector<harness::Step> appbar_steps();
 std::vector<harness::Step> plugin_settings_steps();
 std::vector<harness::Step> settings_pages_steps();
-std::vector<harness::Step> remote_page_steps();
 std::vector<harness::Step> appbar_hover_steps();
 std::vector<harness::Step> screenshots_steps();
 std::vector<harness::Step> shared_steps();

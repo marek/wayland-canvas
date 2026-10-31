@@ -1,13 +1,13 @@
 # Remote desktops
 
-A Mac's windows on the canvas: the accounts the settings window's Remote page
+A Mac's windows on the canvas: the accounts the Remote desktops panel
 keeps, how a Mac is set up for them, the keys, and what a window cut from a
 Mac's screen can and cannot show.
 
 ## What it is
 
-The Remote page holds remote desktop accounts. A connected account brings its
-machine onto the canvas the way its Windows field says:
+The Remote desktops panel holds remote desktop accounts. A connected account
+brings its machine onto the canvas the way its Windows field says:
 
 | Windows | The canvas gets |
 |---|---|
@@ -16,20 +16,21 @@ machine onto the canvas the way its Windows field says:
 
 A Mac is served by its built-in Screen Sharing and Remote Login: nothing is
 installed on it, and nothing of wayland-canvas's stays running there once a
-session ends. The page also offers Windows as a system, reached over RDP; the
+session ends. The panel also offers Windows as a system, reached over RDP; the
 rest of this page is about a Mac.
 
-## The Remote page
+## The Remote desktops panel
 
-The settings window's Remote tab, opened with Super+I or the gear in the
-overview toolbar, lists the accounts: a row each, with its name, its system and
-address, its state and a Connect or Disconnect button. The state is not
-connected, connecting, connected, or why the last session ended. Click a row to
-edit it; Add opens an empty form.
+The Remote desktops button on the overview toolbar, after the settings gear,
+opens the panel beside the toolbar; leaving the overview closes it. It lists
+the accounts: a row each, with its name, its system and address, its state and
+a Connect or Disconnect button. The state is not connected, connecting,
+connected, or why the last session ended. Click a row to edit it; Add opens an
+empty form.
 
 | Field | Holds |
 |---|---|
-| Name | What the page and the notifications call the machine |
+| Name | What the panel and the notifications call the machine |
 | System | macOS or Windows |
 | Address | The host name or address; `host:port` or `[v6]:port` for a port that is not the protocol's own: SSH 22 (the default connection), Screen Sharing 5900 (a direct one), RDP 3389 (Windows) |
 | User | The account to log in as; on a Mac, a macOS account |
@@ -57,7 +58,7 @@ wayland-canvas msg action.run '{"name":"canvas.remote/connect","args":{"id":"mac
 
 The accounts are `accounts.json` in the plugin's storage,
 `$XDG_STATE_HOME/wayland-canvas/plugins/canvas.remote/accounts.json` (under
-`~/.local/state` by default). A hand edit shows on the page while it is open.
+`~/.local/state` by default). A hand edit shows in the panel while it is open.
 Passwords are never in that file, on a command line or in the environment.
 
 ## Adding a Mac
@@ -68,7 +69,7 @@ Passwords are never in that file, on a command line or in the environment.
 2. Install this machine's SSH key on the Mac: `ssh-copy-id user@address`.
    Remote Login is logged into with your own SSH keys and config, and a session
    never asks for an SSH password (`BatchMode`).
-3. On the Remote page, Add, fill in the fields, Save, then Test.
+3. In the Remote desktops panel, Add, fill in the fields, Save, then Test.
 
 When it fails:
 
@@ -83,7 +84,7 @@ When it fails:
 
 The password is kept by the Secret Service, the keyring a graphical login
 starts (gnome-keyring or KWallet, for example). Without one, or with one that
-refuses (a locked keyring), the page says so and keeps no password anywhere.
+refuses (a locked keyring), the panel says so and keeps no password anywhere.
 
 ## Through SSH or direct
 
@@ -93,7 +94,7 @@ the clear. The Connection field chooses how Screen Sharing is reached:
 | Connection | Screen Sharing | Window list and clipboard |
 |---|---|---|
 | SSH, the default | Carried through Remote Login, encrypted | Over Remote Login |
-| Direct | Straight to the Mac's Screen Sharing port, for a network you trust; the page says what that gives up | Still over Remote Login where it is on, else the screen shows as one window |
+| Direct | Straight to the Mac's Screen Sharing port, for a network you trust; the panel says what that gives up | Still over Remote Login where it is on, else the screen shows as one window |
 
 ## Two privacy grants on the Mac
 
@@ -167,6 +168,6 @@ nothing.
 
 ## See also
 
-[Configuration](configuration.md) for the settings window and its tabs,
-[Gestures, mouse and keyboard](controls.md) for Super+C and Super+V, and
-[The shell and its plugins](shell.md) for how a plugin adds a tab.
+[The shell and its plugins](shell.md) for the overview toolbar and how a
+plugin adds a button to it, and [Gestures, mouse and keyboard](controls.md)
+for Super+C and Super+V.

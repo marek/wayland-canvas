@@ -40,6 +40,9 @@ and your own.
 - **Settings**: the toolbar's gear, or Super+I in either view, opens the settings window — every keyboard
   shortcut, the swipe presets, the toolbar's edge and which bar widgets show
   ([Configuration](configuration.md)).
+- **Remote desktops**: the toolbar's desktop button opens the Remote desktops
+  panel, the Macs you connect to and their sessions
+  ([Remote desktops](remote-desktops.md)).
 
 ## Plugins
 

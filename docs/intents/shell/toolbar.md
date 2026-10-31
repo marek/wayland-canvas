@@ -11,8 +11,10 @@ While a screen shows the overview, a toolbar sits along one of its edges —
 the right by default, else the left, the top or the bottom, as the user
 chooses — holding buttons that plugins register. A button runs an action,
 opens a panel, or pops out a submenu; the sticky notes' colour choice is such
-a submenu, and the settings gear opens the settings window
-([settings.md](settings.md)).
+a submenu, the settings gear opens the settings window
+([settings.md](settings.md)), and the Remote desktops button opens the panel
+of remote desktop accounts
+([../apps/remote-desktops.md](../apps/remote-desktops.md)).
 
 ## Design considerations
 
@@ -72,5 +74,7 @@ A button names exactly one of `action`, `panel` and `menu`.
 - [notes.md](notes.md) — the note button and its colour submenu.
 - [settings.md](settings.md) — the settings gear, and the window that picks
   the edge.
+- [../apps/remote-desktops.md](../apps/remote-desktops.md) — the Remote
+  desktops button and its panel.
 - [../canvas/overview.md](../canvas/overview.md) — the overview the
   toolbar belongs to.

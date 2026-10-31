@@ -1,18 +1,20 @@
 # Remote desktops
 
 > Owns other machines on the canvas: the remote desktop accounts and the
-> settings page that keeps them, a remote session and the two ways it shows a
-> machine, how a Mac and a Windows machine are reached, the keys, the
-> clipboard and the passwords. The settings window around the page is
-> [../shell/settings.md](../shell/settings.md)'s; a remote window on the
+> Remote desktops panel that keeps them, a remote session and the two ways it
+> shows a machine, how a Mac and a Windows machine are reached, the keys, the
+> clipboard and the passwords. The toolbar the panel's button sits on is
+> [../shell/toolbar.md](../shell/toolbar.md)'s; a remote window on the
 > canvas is a window like any other
 > ([../windows/window-management.md](../windows/window-management.md)).
 
 ## Requirement
 
-The settings window keeps remote desktop accounts, for Macs and Windows
-machines, on its Remote page: each is added, edited, removed, tested and
-connected there. A connected account brings the machine's windows onto the
+Remote desktops are an entry of their own on the overview toolbar: its
+button opens the Remote desktops panel, whose Remote page keeps remote
+desktop accounts, for Macs and Windows machines. Each is added, edited,
+removed, tested and connected there, and none of it is in the settings
+window. A connected account brings the machine's windows onto the
 canvas one by one, each a window of its own that moves, tiles, minimizes and
 sits on desktops like any other. An account can instead show the machine's
 screen as one window, opened fullscreen on a desktop of its own, and a
@@ -62,9 +64,10 @@ session ends. A Windows machine is reached over RDP through FreeRDP.
   therefore reaches Screen Sharing through Remote Login, which carries it
   encrypted; an account on a trusted network may connect directly, and the
   page says what that gives up.
-- **The page is the plugin's.** `canvas.remote` contributes the Remote page
-  to the settings window, which knows nothing of accounts
-  ([../shell/settings.md](../shell/settings.md)).
+- **The panel is the plugin's.** `canvas.remote` contributes its own button
+  on the overview toolbar and the panel it opens, beside the settings gear
+  rather than inside the settings window, which knows nothing of accounts
+  ([../shell/toolbar.md](../shell/toolbar.md)).
 
 ## Behavior
 
@@ -90,6 +93,7 @@ while it is open.
 
 | Part | Rule |
 |---|---|
+| Opening | The toolbar's Remote desktops button, in the overview, opens the panel beside the toolbar as every panel button does; leaving the overview closes it |
 | List | A row per account: its name, system and address, its state (not connected, connecting, connected, or why its last session ended), and Connect or Disconnect |
 | Add, edit | The fields above; saving writes the file and the keyring together |
 | Remove | Takes the account from the file and its password from the keyring, disconnecting it first |

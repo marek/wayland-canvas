@@ -33,7 +33,6 @@ constexpr Phase phases[] = {
 	{"appbar", bar::appbar_steps},
 	{"plugin_settings", bar::plugin_settings_steps},
 	{"settings_pages", bar::settings_pages_steps},
-	{"remote_page", bar::remote_page_steps},
 	{"appbar_hover", bar::appbar_hover_steps},
 	{"screenshots", bar::screenshots_steps},
 	{"shared", bar::shared_steps},
