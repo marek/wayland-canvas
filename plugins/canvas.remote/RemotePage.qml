@@ -390,7 +390,8 @@ Flickable {
 				FormChoice {
 					width: parent.width / 2
 					label: "Windows"
-					choices: Accounts.windowChoices
+					choices: allowOneByOne ? Accounts.windowChoices
+						: Accounts.windowChoices.filter(function(c) { return c.id !== "one-by-one" })
 					current: draft.windows
 					onChosen: function(id) { draft.windows = id }
 				}
@@ -402,18 +403,6 @@ Flickable {
 					current: draft.connection
 					onChosen: function(id) { draft.connection = id }
 				}
-			}
-
-			PanelText {
-				x: UiTheme.rowInset
-				width: parent.width - 2 * UiTheme.rowInset
-				visible: draft.windows === "one-by-one" && !allowOneByOne
-				wrapMode: Text.WordWrap
-				color: UiTheme.attention
-				font.pixelSize: UiTheme.fontSmall
-				text: "Windows one by one is experimental and off: turn it on for Remote in "
-					+ "Settings > Plugins. Until then this account connects with the Mac's "
-					+ "screen as one window."
 			}
 
 			FormChoice {
