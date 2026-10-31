@@ -113,6 +113,7 @@ The contracts live in
 - [x] Quit asks first: its chord pressed again within a moment asks every window to close and quits once they have; windows still open are named in a hint and a further press quits
 - [x] The power panel asks before Restart, Power off and Log out, logs out the way the quit chord does, and shows why a command failed
 - [x] The lock screen finds the user's name without `$USER`
+- [ ] The app bar keeps its entries while the window list changes: terminals whose titles animate (agents' spinners) changed it about 20 times a second, and each change rebuilt every entry, the hovered one too, so the hover label jumped and clicks fell between rebuilds. Entries are keyed and kept in place, and a scenario hovers and clicks with a title changing 20 times a second
 
 ## Power and displays
 
