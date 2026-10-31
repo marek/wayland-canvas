@@ -165,6 +165,7 @@ Each, once made, is written into the intent.
 - [x] The Mac's menu bar and Dock with windows one by one (decided: the menu bar as a window of its own; the Dock left out)
 - [x] Remote apps in the app bar and the switcher (decided: the Mac's own icons, through xdg-toplevel-icon-v1 in the compositor)
 - [x] Where the window list comes from, given the SSH setup it costs (decided: Remote Login stays; a time-boxed search found no window list in Screen Sharing's own protocol, so nothing changes)
+- [x] Where the accounts live (decided: an entry of the plugin's own on the overview toolbar, a button after the settings gear that opens its own panel, never a tab of the settings window)
 - [ ] What the app bar calls a remote app: each Mac app is an app of its own here, `wayland-canvas-remote.<account>.<bundle id>`, with no desktop entry, and an app without one is named by its app id. Proposed: the app bar names an app without a desktop entry by its first window's app name as the session gives it, "Finder on Mac mini", through a name the session sets on its windows (the user to decide)
 - [ ] Windows the Mac has never shown: a window beneath others on the Mac has no pixels until the Mac shows it, so it is black, and as every window opens where the user is looking, those black windows land on top of the ones the Mac shows (on the test Mac, five black windows over its two Chrome windows). Proposed: the windows open in the Mac's order, its front window last, so the shown ones are on top, and a window never shown draws its app's icon and title in place of black (the user to decide)
 
@@ -203,7 +204,7 @@ The test Mac and what the two passes found:
 - [x] `shell/plugins.md` and `shell/settings.md`: the `settingsPages` contribution, contributed pages as tabs, the `canvas.remote` row, written with the code that adds them
 - [x] `platform/cpp-standards.md`: the `src/remote/` folder, written with its first code
 
-## The settings page
+## The settings page, then the Remote desktops panel
 
 - [x] `settingsPages` in the plugin model: the manifest kind, compiled and staged with the rest of its plugin so a plugin still loads whole or not at all, offered to the settings window as `api.shell.settingsPages`
 - [x] The settings window shows each contributed page as a tab after Input, built with its own plugin's `api` and the list height the card leaves; the tab row keeps every label on one row
@@ -211,6 +212,8 @@ The test Mac and what the two passes found:
 - [x] Passwords stored and cleared through the Secret Service (`secret-tool`, the password on stdin); a missing or locked keyring said on the page, and no password kept anywhere else
 - [x] Connect and Disconnect on each row, and the `connect` action with the account's id; one session per account; each row's state read from its session's state file, again after a shell reload
 - [x] Test: `wayland-canvas-remote check` run for the account, each line shown with what to change on the machine when it fails
+- [x] The Remote desktops panel: `canvas.remote` contributes a button on the overview toolbar (after the gear) and the panel it opens beside the strip, holding the Remote page; the plugin contributes no settings page, and the settings window has no Remote tab; the intents, the guide and the scenarios' settings tab count say so
+- [ ] The Remote page's scenarios open it from the toolbar button: `bar-remote_page` (`tests/scenarios/bar/remote_page.cpp`) and `remotepagelive` with its `failures` variant opened it as the settings window's Remote tab, so they are out of the build until they open the panel instead; their checks of the page itself stand, and remotepagelive's shell gains the toolbar; then their README entries
 
 ## The session program
 
